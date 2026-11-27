@@ -1,0 +1,341 @@
+import React from 'react';
+import { extname, fileCat } from '../../store.js';
+
+/* ============================================================
+   文件资源管理器 · 设计系统图标（阶段 A）
+   与可交互原型 index.html 的 <symbol> 符号表逐字对齐：
+     ① 16×16 线型图标（stroke: currentColor，圆头圆角）
+     ② 48×48 彩色文件图标（渐变 / 实色面，克制、微体积）
+   全部为静态内联 SVG：无外链、无位图、无 emoji、无网络。
+   ============================================================ */
+
+const uid = () => React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
+
+/* ---------------- 16×16 线型 ---------------- */
+
+const L = ({ size = 16, children, ...rest }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" {...rest}>
+    {children}
+  </svg>
+);
+const G = ({ sw = 1.4, children }) => (
+  <g fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">{children}</g>
+);
+
+export const IconBack = ({ size = 16 }) => <L size={size}><G sw={1.4}><path d="M13 8H3M7 4 3 8l4 4" /></G></L>;
+export const IconFwd = ({ size = 16 }) => <L size={size}><G sw={1.4}><path d="M3 8h10M9 4l4 4-4 4" /></G></L>;
+export const IconUp = ({ size = 16 }) => <L size={size}><G sw={1.4}><path d="M8 13V3M4 7l4-4 4 4" /></G></L>;
+export const IconPlus = ({ size = 16 }) => <L size={size}><G sw={1.6}><path d="M8 3v10M3 8h10" /></G></L>;
+export const IconUpload = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><path d="M8 10V3M5 5.5 8 3l3 2.5" /><path d="M3 12.5v.5A1.5 1.5 0 0 0 4.5 14.5h7A1.5 1.5 0 0 0 13 13v-.5" /></G></L>
+);
+export const IconDownload = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><path d="M8 3v8M5 8.5 8 11l3-2.5" /><path d="M3 13.5h10" /></G></L>
+);
+export const IconShare = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><circle cx="4" cy="8" r="1.8" /><circle cx="12" cy="4.5" r="1.8" /><circle cx="12" cy="11.5" r="1.8" /><path d="M5.7 7.2 10.3 5.3M5.7 8.8l4.6 2" /></G></L>
+);
+export const IconCut = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><circle cx="4.5" cy="12" r="2" /><circle cx="11.5" cy="12" r="2" /><path d="M6 10.6 12 2.5M10 10.6 4 2.5" /></G></L>
+);
+export const IconCopy = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><rect x="5.5" y="4.5" width="8" height="9.5" rx="1.5" /><path d="M3 11.2V3.8A1.3 1.3 0 0 1 4.3 2.5h6.2" /></G></L>
+);
+export const IconPaste = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><path d="M5.5 3.2H4.3A1.3 1.3 0 0 0 3 4.5v8.2A1.3 1.3 0 0 0 4.3 14h7.4a1.3 1.3 0 0 0 1.3-1.3V4.5a1.3 1.3 0 0 0-1.3-1.3h-1.2" /><rect x="5.5" y="1.8" width="5" height="2.6" rx="1" /></G></L>
+);
+export const IconRename = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><path d="M3.5 12.5 2.5 13l.5-1 7.2-7.2 1 1z" /><path d="M8.8 3.6l1 1 1.4-1.4a.7.7 0 0 0 0-1l-.6-.6a.7.7 0 0 0-1 0z" /><path d="M3 14.5h10" /></G></L>
+);
+export const IconDelete = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><path d="M3 4.5h10M6.2 4.5V3h3.6v1.5M4.4 4.5l.7 8.4A1.3 1.3 0 0 0 6.4 14h3.2a1.3 1.3 0 0 0 1.3-1.1l.7-8.4M6.8 7v4.2M9.2 7v4.2" /></G></L>
+);
+export const IconViewGrid = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><rect x="2" y="2" width="5.2" height="5.2" rx="1.2" /><rect x="8.8" y="2" width="5.2" height="5.2" rx="1.2" /><rect x="2" y="8.8" width="5.2" height="5.2" rx="1.2" /><rect x="8.8" y="8.8" width="5.2" height="5.2" rx="1.2" /></G></L>
+);
+export const IconViewList = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><path d="M6 4h8M6 8h8M6 12h8" /><path d="M3 4h.01M3 8h.01M3 12h.01" strokeWidth="2" /></G></L>
+);
+export const IconMore = ({ size = 16 }) => (
+  <L size={size}><g fill="currentColor"><circle cx="3.5" cy="8" r="1.15" /><circle cx="8" cy="8" r="1.15" /><circle cx="12.5" cy="8" r="1.15" /></g></L>
+);
+export const IconSearch = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><circle cx="7" cy="7" r="4.2" /><path d="m10.2 10.2 3.3 3.3" /></G></L>
+);
+export const IconClose = ({ size = 16 }) => <L size={size}><G sw={1.4}><path d="M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4" /></G></L>;
+export const IconMin = ({ size = 16 }) => <L size={size}><G sw={1.4}><path d="M3.5 8.5h9" /></G></L>;
+export const IconMax = ({ size = 16 }) => <L size={size}><G sw={1.3}><rect x="3.5" y="3.5" width="9" height="9" rx="1.6" /></G></L>;
+export const IconRestore = ({ size = 16 }) => (
+  <L size={size}><G sw={1.3}><rect x="3.5" y="5.5" width="7.5" height="7.5" rx="1.4" /><path d="M6 5.5V4.2A1.2 1.2 0 0 1 7.2 3h4.6A1.2 1.2 0 0 1 13 4.2v4.6A1.2 1.2 0 0 1 11.8 10H10.5" /></G></L>
+);
+export const IconChevDown = ({ size = 16 }) => <L size={size}><G sw={1.5}><path d="M4.5 6.5 8 10l3.5-3.5" /></G></L>;
+export const IconChevUp = ({ size = 16 }) => <L size={size}><G sw={1.5}><path d="M4.5 9.5 8 6l3.5 3.5" /></G></L>;
+export const IconCheck = ({ size = 16 }) => <L size={size}><G sw={1.5}><path d="M3.5 8.4 6.6 11.5 12.5 4.8" /></G></L>;
+export const IconRefresh = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><path d="M13 8.2A5.2 5.2 0 1 1 11.7 4" /><path d="M12.2 1.8v3H9.3" /></G></L>
+);
+export const IconHome = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><path d="M2.5 8 8 3.2 13.5 8M4 7.2V13h8V7.2" /></G></L>
+);
+export const IconClock = ({ size = 16 }) => (
+  <L size={size}><G sw={1.4}><circle cx="8" cy="8" r="5.5" /><path d="M8 5.2V8l2 1.6" /></G></L>
+);
+export const IconSun = ({ size = 16 }) => (
+  <L size={size}><G sw={1.3}><circle cx="8" cy="8" r="2.8" /><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.3 3.3l1 .9M11.7 11.7l1 1M3.3 12.7l1-.9M11.7 4.3l1-1" /></G></L>
+);
+export const IconMoon = ({ size = 16 }) => (
+  <L size={size}><G sw={1.3}><path d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6z" /></G></L>
+);
+export const IconFolderOutline = ({ size = 16 }) => (
+  <L size={size}><G sw={1.2}><path d="M1.8 4.8A1.4 1.4 0 0 1 3.2 3.4h3l1.4 1.4h6.4A1.4 1.4 0 0 1 15.4 6.2v6.2a1.4 1.4 0 0 1-1.4 1.4H3.2a1.4 1.4 0 0 1-1.4-1.4z" /></G></L>
+);
+export const IconSearchEmpty = ({ size = 16 }) => (
+  <L size={size}><G sw={1.2}><circle cx="6.8" cy="6.8" r="4.2" /><path d="m10 10 3.6 3.6M5.4 5.4l2.8 2.8M8.2 5.4 5.4 8.2" /></G></L>
+);
+export const IconInfo = ({ size = 16 }) => (
+  <L size={size}><G sw={1.3}><circle cx="8" cy="8" r="6" /><path d="M8 7.2V11" /></G><circle cx="8" cy="5.1" r=".8" fill="currentColor" /></L>
+);
+export const IconBin = ({ size = 16 }) => (
+  <L size={size}><G sw={1.3}><path d="M3 4.5h10M6.2 4.5V3h3.6v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" /></G></L>
+);
+
+/* ---------------- 48×48 彩色文件图标 ---------------- */
+
+const FOLDER_BACK_TOP = '#D4A85A', FOLDER_BACK_BOTTOM = '#A87830';
+const FOLDER_FRONT_TOP = '#E8C17A', FOLDER_FRONT_BOTTOM = '#C4923E';
+
+function FolderBody({ id }) {
+  return (
+    <>
+      <defs>
+        <linearGradient id={`${id}fb`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={FOLDER_BACK_TOP} />
+          <stop offset="1" stopColor={FOLDER_BACK_BOTTOM} />
+        </linearGradient>
+        <linearGradient id={`${id}ff`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={FOLDER_FRONT_TOP} />
+          <stop offset="1" stopColor={FOLDER_FRONT_BOTTOM} />
+        </linearGradient>
+      </defs>
+      <path d="M6 16.5A3.5 3.5 0 0 1 9.5 13h8.2c.6 0 1.1.2 1.5.6L22 16.5H38.5A3.5 3.5 0 0 1 42 20v16.5a3.5 3.5 0 0 1-3.5 3.5h-29A3.5 3.5 0 0 1 6 36.5z" fill={`url(#${id}fb)`} />
+      <path d="M6 19.5A3.5 3.5 0 0 1 9.5 16H38.5A3.5 3.5 0 0 1 42 19.5v17A3.5 3.5 0 0 1 38.5 40h-29A3.5 3.5 0 0 1 6 36.5z" fill={`url(#${id}ff)`} />
+      <path d="M9 20.5h30" stroke="#FFF6E0" strokeOpacity=".45" strokeWidth="1.2" strokeLinecap="round" />
+    </>
+  );
+}
+
+const F = ({ size = 48, children }) => (
+  <svg width={size} height={size} viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">{children}</svg>
+);
+
+export const FolderIcon = ({ size = 48 }) => {
+  const id = uid();
+  return <F size={size}><FolderBody id={id} /></F>;
+};
+
+export const HomeFolderIcon = ({ size = 48 }) => {
+  const id = uid();
+  return (
+    <F size={size}>
+      <FolderBody id={id} />
+      <path d="M18.5 33V25.2L24 20.8l5.5 4.4V33h-3.6v-5.2h-3.8V33z" fill="#8A5A18" opacity=".55" />
+      <path d="M18.5 33V25.2L24 20.8l5.5 4.4V33h-3.6v-5.2h-3.8V33z" fill="#FFF6E0" opacity=".9" />
+    </F>
+  );
+};
+
+export const TrashFolderIcon = ({ size = 48 }) => (
+  <F size={size}>
+    <path d="M10 14h28" stroke="#8A847A" strokeWidth="2.2" strokeLinecap="round" />
+    <path d="M19 14V10.5h10V14" fill="none" stroke="#8A847A" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M14 14.5 16.2 38a3 3 0 0 0 3 2.6h9.6a3 3 0 0 0 3-2.6L34 14.5" fill="#D8D2C8" stroke="#8A847A" strokeWidth="1.4" strokeLinejoin="round" />
+    <path d="M20 20.5v13M24 20.5v13M28 20.5v13" stroke="#8A847A" strokeWidth="1.8" strokeLinecap="round" opacity=".7" />
+  </F>
+);
+
+const PAPER_TOP = '#FFFCF7', PAPER_BOTTOM = '#F1E7D6', PAPER_STROKE = '#C9BBA4', PAPER_FOLD = '#E8DCC6';
+
+function PageBase({ id, children }) {
+  return (
+    <>
+      <defs>
+        <linearGradient id={`${id}p`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={PAPER_TOP} />
+          <stop offset="1" stopColor={PAPER_BOTTOM} />
+        </linearGradient>
+      </defs>
+      <path d="M13 5h15l10 10v26a3 3 0 0 1-3 3H13a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z" fill={`url(#${id}p)`} stroke={PAPER_STROKE} />
+      <path d="M28 5v8a2 2 0 0 0 2 2h8" fill={PAPER_FOLD} stroke={PAPER_STROKE} strokeLinejoin="round" />
+      {children}
+    </>
+  );
+}
+
+export const PageIcon = ({ size = 48 }) => {
+  const id = uid();
+  return <F size={size}><PageBase id={id} /></F>;
+};
+
+export const MdIcon = ({ size = 48 }) => {
+  const id = uid();
+  return (
+    <F size={size}>
+      <PageBase id={id} />
+      <rect x="8" y="26" width="22" height="14" rx="3" fill="#2A6B5C" />
+      <path d="M12 36.2V29.8l3.2 4 3.2-4v6.4M21.2 29.8v6.4M19 34.2l2.2 2.2 2.2-2.2" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </F>
+  );
+};
+
+export const TxtIcon = ({ size = 48 }) => {
+  const id = uid();
+  return (
+    <F size={size}>
+      <PageBase id={id} />
+      <path d="M16 20h16M16 25.5h16M16 31h11" stroke="#8A847A" strokeWidth="1.8" strokeLinecap="round" />
+    </F>
+  );
+};
+
+export const ZipIcon = ({ size = 48 }) => (
+  <F size={size}>
+    <path d="M14 8h20a3 3 0 0 1 3 3v26a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3z" fill="#C47A4A" stroke="#9A5A32" />
+    <path d="M22 8v3h4v3h-4v3h4v3h-4v3h4v3h-4" fill="none" stroke="#F3D7BE" strokeWidth="1.6" />
+    <rect x="21" y="27" width="6" height="8" rx="1.2" fill="#7A3E20" />
+    <rect x="22.6" y="29.2" width="2.8" height="3" rx=".5" fill="#F3D7BE" />
+  </F>
+);
+
+export const ImgIcon = ({ size = 48 }) => (
+  <F size={size}>
+    <rect x="6" y="10" width="36" height="28" rx="4" fill="#E8EEF6" stroke="#9AA8B8" />
+    <circle cx="33" cy="19" r="3.2" fill="#E8B84A" />
+    <path d="M6.5 30 16 20.5l7 7 4.5-4.5L41.5 36v.5A3.5 3.5 0 0 1 38 40H10a3.5 3.5 0 0 1-3.5-3.5z" fill="#4F8F62" />
+  </F>
+);
+
+export const DocIcon = ({ size = 48 }) => {
+  const id = uid();
+  return (
+    <F size={size}>
+      <PageBase id={id} />
+      <rect x="7" y="20" width="18" height="18" rx="3" fill="#3B6FD8" />
+      <path d="M11 26h10M11 30h10M11 34h6" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+    </F>
+  );
+};
+
+export const PdfIcon = ({ size = 48 }) => {
+  const id = uid();
+  return (
+    <F size={size}>
+      <PageBase id={id} />
+      <rect x="8" y="27" width="24" height="12" rx="2.5" fill="#C43C2C" />
+      <path d="M13 31.2h3.2c1.3 0 2.1.7 2.1 1.8s-.8 1.8-2.1 1.8H13zM20.2 35.8V31.2h1.3c1.8 0 2.6 1.1 2.6 2.3s-.8 2.3-2.6 2.3zm8.8 0V31.2" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinejoin="round" />
+    </F>
+  );
+};
+
+export const CodeIcon = ({ size = 48 }) => {
+  const id = uid();
+  return (
+    <F size={size}>
+      <PageBase id={id} />
+      <path d="M18 24 13 29l5 5M30 24l5 5-5 5M26 22l-4 14" fill="none" stroke="#5C574F" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </F>
+  );
+};
+
+export const JsonIcon = ({ size = 48 }) => {
+  const id = uid();
+  return (
+    <F size={size}>
+      <PageBase id={id} />
+      <rect x="8" y="27" width="24" height="12" rx="2.5" fill="#2F6BFF" />
+      <path d="M14 31.2c-2.2 0-3.2 1.4-3.2 3.8s1 3.8 3.2 3.8M26 31.2c2.2 0 3.2 1.4 3.2 3.8s-1 3.8-3.2 3.8" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+    </F>
+  );
+};
+
+export const VideoIcon = ({ size = 48 }) => {
+  const id = uid();
+  return (
+    <F size={size}>
+      <PageBase id={id} />
+      <rect x="8" y="27" width="24" height="12" rx="2.5" fill="#C2376B" />
+      <path d="M19.5 31.5v3l3-1.5z" fill="#fff" />
+    </F>
+  );
+};
+
+export const AudioIcon = ({ size = 48 }) => {
+  const id = uid();
+  return (
+    <F size={size}>
+      <PageBase id={id} />
+      <rect x="8" y="27" width="24" height="12" rx="2.5" fill="#7A4FD0" />
+      <path d="M17 36.5V31.2l4 1.6V31" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="15.5" cy="36.5" r="1.4" fill="#fff" />
+      <circle cx="22.5" cy="36.8" r="1.4" fill="#fff" />
+    </F>
+  );
+};
+
+export const SkillIcon = ({ size = 48 }) => {
+  const id = uid();
+  return (
+    <F size={size}>
+      <PageBase id={id} />
+      <path d="M24 20.5 25.8 25h4.7l-3.8 2.8 1.5 4.5L24 29.6l-4.2 2.7 1.5-4.5-3.8-2.8h4.7z" fill="#2F6BFF" />
+    </F>
+  );
+};
+
+export const PlugIcon = ({ size = 48 }) => (
+  <F size={size}>
+    <rect x="14" y="10" width="20" height="16" rx="3" fill="#6B5CA8" />
+    <path d="M20 10V6.5M28 10V6.5" stroke="#6B5CA8" strokeWidth="2.2" strokeLinecap="round" />
+    <path d="M24 26v6.5a6 6 0 0 0 6 6" fill="none" stroke="#6B5CA8" strokeWidth="2.2" strokeLinecap="round" />
+    <circle cx="20.5" cy="18" r="1.4" fill="#EDE8FF" />
+    <circle cx="27.5" cy="18" r="1.4" fill="#EDE8FF" />
+  </F>
+);
+
+export const AppIcon = ({ size = 48 }) => (
+  <F size={size}>
+    <rect x="8" y="8" width="14" height="14" rx="4" fill="#2F6BFF" />
+    <rect x="26" y="8" width="14" height="14" rx="4" fill="#2A6B5C" />
+    <rect x="8" y="26" width="14" height="14" rx="4" fill="#D4754E" />
+    <rect x="26" y="26" width="14" height="14" rx="4" fill="#C9A24A" />
+  </F>
+);
+
+/* ---------------- 类型分发 ---------------- */
+
+// 目录：普通文件夹 / 主目录 / 回收站；「最近」用普通文件夹（侧栏另有线型时钟）
+export function DirIcon({ name, size = 48 }) {
+  if (name === '主目录') return <HomeFolderIcon size={size} />;
+  return <FolderIcon size={size} />;
+}
+
+// 文件 → 设计稿的 SYM 映射 + 补全的类型（video/audio/json）
+export function FileTypeIcon({ name, type, size = 48, special }) {
+  if (type === 'dir') {
+    if (special === 'trash') return <TrashFolderIcon size={size} />;
+    return <DirIcon name={name} size={size} />;
+  }
+  const ext = extname(name);
+  const cat = fileCat(name, type);
+  if (ext === 'md') return <MdIcon size={size} />;
+  if (cat === 'text') return <TxtIcon size={size} />;
+  if (cat === 'archive' || ext === 'zip' || ext === 'gz' || ext === 'tar' || ext === '7z' || ext === 'rar') return <ZipIcon size={size} />;
+  if (cat === 'image') return <ImgIcon size={size} />;
+  if (cat === 'video') return <VideoIcon size={size} />;
+  if (cat === 'audio') return <AudioIcon size={size} />;
+  if (cat === 'pdf') return <PdfIcon size={size} />;
+  if (cat === 'code') return ext === 'json' ? <JsonIcon size={size} /> : <CodeIcon size={size} />;
+  if (cat === 'office') return <DocIcon size={size} />;
+  if (ext === 'skill') return <SkillIcon size={size} />;
+  if (ext === 'plug') return <PlugIcon size={size} />;
+  return <PageIcon size={size} />;
+}

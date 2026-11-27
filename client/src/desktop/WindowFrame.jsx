@@ -4,6 +4,7 @@ import {
   applySnap, beginMoveFromSpecial,
   SHELL_TOP_H, SHELL_BOTTOM_H, TITLEBAR_MIN_VISIBLE, SNAP_EDGE,
 } from '../store.js';
+import { FolderIcon, HomeFolderIcon, TrashFolderIcon, IconMin, IconMax, IconRestore, IconClose } from '../windows/finder/FinderIcons.jsx';
 
 // 顶部外壳（旧菜单栏）高度已归零：窗口可以拖到 y = 0（docs §7 R12）。
 // 底部让位给任务栏，拖动 / 缩放 / 最大化三处用同一组常量。
@@ -63,7 +64,7 @@ export default function WindowFrame({ win, focused, children }) {
 
   // 拖动/缩放：直接操作 DOM，pointerup 时提交，避免整棵树重渲染
   function startDrag(e) {
-    if (e.target.closest('.win-controls')) return;
+    if (e.target.closest('.win-controls, .finder-winctl')) return;
     e.preventDefault();
     focusWindow(win.id);
     setInteracting(true);
@@ -198,25 +199,52 @@ export default function WindowFrame({ win, focused, children }) {
     ? { left: 0, top: SHELL_TOP_H, width: '100vw', height: `calc(100vh - ${SHELL_BOTTOM_H}px)`, zIndex: win.z }
     : { left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: win.z };
 
+  // 文件窗口专用标题栏（48px、文件夹图标 + 16/600 名称、28×28 r8 控制按钮、独立拖拽区）
+  const isFinder = win.type === 'finder';
+  const titleIconKind = win.props?.titleIcon || 'folder';
+  const titleIcon = titleIconKind === 'home' ? <HomeFolderIcon size={22} />
+    : titleIconKind === 'trash' ? <TrashFolderIcon size={22} />
+    : <FolderIcon size={22} />;
+
   return (
     <div
       ref={ref}
-      className={`window${focused ? ' focused' : ''}${win.minimized ? ' minimized' : ''}${rect.max ? ' maximized' : ''}${win.snap ? ` snapped snap-${win.snap}` : ''}${interacting ? ' interacting' : ''}`}
+      className={`window${focused ? ' focused' : ''}${win.minimized ? ' minimized' : ''}${rect.max ? ' maximized' : ''}${win.snap ? ` snapped snap-${win.snap}` : ''}${interacting ? ' interacting' : ''}${isFinder ? ' finder-win' : ''}`}
       data-snap={win.snap || ''}
       data-win-id={win.id}
       style={style}
       onPointerDown={() => focusWindow(win.id)}
     >
-      <div className="window-titlebar" onPointerDown={startDrag} onDoubleClick={() => toggleMaxWindow(win.id)}>
-        <div className="win-controls">
-          <button className="tc tc-min" title="最小化" aria-label="最小化" onClick={(e) => { e.stopPropagation(); minimizeWindow(win.id); }} />
-          <button className="tc tc-max" title="最大化" aria-label="最大化" onClick={(e) => { e.stopPropagation(); toggleMaxWindow(win.id); }} />
-          <button className="tc tc-close" title="关闭" aria-label="关闭" onClick={(e) => { e.stopPropagation(); closeWindow(win.id); }} />
+      {isFinder ? (
+        <div className="finder-clip">
+          <div className="finder-titlebar" onPointerDown={startDrag} onDoubleClick={() => toggleMaxWindow(win.id)}>
+            <div className="finder-title-id">
+              <span className="finder-title-icon">{titleIcon}</span>
+              <span className="finder-title-name">{dirty ? `*${win.title}` : win.title}</span>
+            </div>
+            <div className="finder-title-drag" />
+            <div className="finder-winctl">
+              <button className="tc tc-min" title="最小化" aria-label="最小化" onClick={(e) => { e.stopPropagation(); minimizeWindow(win.id); }}><IconMin /></button>
+              <button className="tc tc-max" title="最大化" aria-label="最大化" onClick={(e) => { e.stopPropagation(); toggleMaxWindow(win.id); }}>{rect.max ? <IconRestore /> : <IconMax />}</button>
+              <button className="tc tc-close" title="关闭" aria-label="关闭" onClick={(e) => { e.stopPropagation(); closeWindow(win.id); }}><IconClose /></button>
+            </div>
+          </div>
+          <div className="window-body">{children}</div>
         </div>
-        <div className="window-title">{dirty ? `*${win.title}` : win.title}</div>
-        <div className="titlebar-spacer" />
-      </div>
-      <div className="window-body">{children}</div>
+      ) : (
+        <>
+          <div className="window-titlebar" onPointerDown={startDrag} onDoubleClick={() => toggleMaxWindow(win.id)}>
+            <div className="win-controls">
+              <button className="tc tc-min" title="最小化" aria-label="最小化" onClick={(e) => { e.stopPropagation(); minimizeWindow(win.id); }} />
+              <button className="tc tc-max" title="最大化" aria-label="最大化" onClick={(e) => { e.stopPropagation(); toggleMaxWindow(win.id); }} />
+              <button className="tc tc-close" title="关闭" aria-label="关闭" onClick={(e) => { e.stopPropagation(); closeWindow(win.id); }} />
+            </div>
+            <div className="window-title">{dirty ? `*${win.title}` : win.title}</div>
+            <div className="titlebar-spacer" />
+          </div>
+          <div className="window-body">{children}</div>
+        </>
+      )}
       {!rect.max && ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map((d) => (
         <div key={d} className={`resize-handle rh-${d}`} onPointerDown={(e) => startResize(e, d)} />
       ))}

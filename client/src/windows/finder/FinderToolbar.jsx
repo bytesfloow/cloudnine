@@ -1,92 +1,209 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { openContextMenu } from '../../store.js';
-import { IconChevron } from '../../icons.jsx';
+import {
+  IconBack, IconFwd, IconPlus, IconUpload, IconDownload, IconCut, IconCopy, IconPaste,
+  IconRename, IconDelete, IconViewGrid, IconViewList, IconMore, IconSearch, IconChevDown, IconClose,
+  IconRefresh,
+} from './FinderIcons.jsx';
 
-// 文件资源管理器 · 地址行（docs/design/finder-toolbar-v2.md 的 V3，高 36）
+// 文件资源管理器 · 工具栏（阶段 A 新设计，单行）
 //
-//   [←] [→] [↑] │ 主目录 › … › windows › finder
+//   后退 前进 │ 面包屑 │ 新建⌄ 上传 │ 下载 │ 剪切 复制 粘贴 重命名 删除 │ 查看⌄ ··· │ 搜索
 //
-// 后退/前进走本地历史栈；「↑」直接 act('goParent')，点地址药丸空白处 act('goFolder')，
-// 后退/前进之外的动作全部经 act()，与命令栏共用同一条执行路径。
+// 与可交互原型 index.html 的工具栏顺序与分组逐字对齐，仅有的两处差异是任务书规定：
+//   · 「分享」不做（设计稿自己注了「演示」，项目无此能力）
+//   · 「排序」不进工具栏（排序入口 = 列表列头点击 + 「查看」菜单，功能与快捷键不丢）
+//   · 粘贴是单按钮（不再是分裂按钮）
 //
-// 长路径折叠：段数放不下时折成「首段 … 末 N 段」。末 N 段跟着地址药丸的实测宽度走
-// （<620 保 1 段，否则保 2 段），点「…」弹出被折叠的段（不能横向铺开，否则挤成一排省略号），
-// 点其中一段仍然走 onCrumb(c.dir) —— 与直接点面包屑是同一条导航路径。
-//
-// ⚠️ R5：`.finder-search input` 那个选择器在命令栏（FinderCommandBar）里，`act('focus-search')`
-// 靠它做 DOM 查询（Ctrl+F / F3）。搜索框从地址行搬到了命令行，选择器本身没有改名。
+// 所有动作仍走 act()，落到 Finder.jsx 既有的分支 —— 行为零改变。
+// 下拉统一走全局 ContextMenu（支持分隔线 / 禁用态 / 键盘），这里只摆按钮。
+// 面包屑：段间 `/` 分隔、点击跳转、点空白或 Ctrl+L 进入编辑态（编辑态由 Finder.jsx 托管）。
+
+const mi = (label, action, extra = {}) => ({ label, action, ...extra });
+
+function openAt(e, items) {
+  const r = e.currentTarget.getBoundingClientRect();
+  openContextMenu(r.left, r.bottom + 4, items);
+}
+
+function Btn({ cmd, label, icon, onClick, disabled, title, primary, isIcon, cls = '', labelCls = '', style }) {
+  const c = ['tb-btn'];
+  if (primary) c[0] = 'tb-new';
+  if (isIcon) c.push('is-icon');
+  if (cls) c.push(cls);
+  return (
+    <button
+      type="button"
+      className={c.join(' ')}
+      data-cmd={cmd}
+      disabled={disabled}
+      title={title || label}
+      aria-label={label || title}
+      onClick={onClick}
+      style={style}
+    >
+      {icon ? <span className="tb-ico" aria-hidden="true">{icon}</span> : null}
+      {label ? <span className={`tb-label${labelCls ? ` ${labelCls}` : ''}`}>{label}</span> : null}
+    </button>
+  );
+}
+
 export default function FinderToolbar({
-  hIdx, history, back, fwd, crumbs, onCrumb, act, isTrash, query, searchMode,
+  hIdx, history, back, fwd,
+  crumbs, onCrumb, pathText,
+  pathEditing, pathError, onStartPathEdit, onCommitPathEdit, onCancelPathEdit,
+  act, isTrash, onDeleteForever,
+  selCount, clipboard, view, showHidden, sortItems,
+  query, setQuery, runSearch, searchMode,
+  upStats = { activeCount: 0, totalProgress: 0 },
 }) {
-  const pillRef = useRef(null);
-  const [pillW, setPillW] = useState(1200);
+  const hasSel = selCount > 0;
+  const cb = clipboard;
 
-  useEffect(() => {
-    const el = pillRef.current;
-    if (!el) return;
-    setPillW(el.clientWidth);
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setPillW(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  const viewItems = () => [
+    mi('图标', () => act('viewIcon'), { checked: view === 'icon' }),
+    mi('列表', () => act('viewList'), { checked: view === 'list' }),
+    '-',
+    mi('排序方式', () => {}, { items: sortItems() }),
+    '-',
+    mi('显示隐藏文件', () => act('toggleHidden'), { checked: !!showHidden }),
+    mi('刷新', () => act('refresh'), { hint: 'F5' }),
+  ];
 
-  const keep = pillW < 620 ? 1 : 2;
-  // 只有折叠能省下至少两段时才折：段数 = keep + 2 时折起来反而更占地方
-  const folding = crumbs.length > keep + 2;
-  const hidden = folding ? crumbs.slice(1, crumbs.length - keep) : [];
-  const shown = folding ? [crumbs[0], null, ...crumbs.slice(crumbs.length - keep)] : crumbs;
+  const moreItems = () => [
+    mi('全选', () => act('selectAll'), { hint: 'Ctrl+A' }),
+    mi('取消选择', () => act('clearSel'), { disabled: !hasSel }),
+    '-',
+    mi('粘贴为副本', () => act('pasteCopy'), { disabled: !cb || cb.mode !== 'copy' }),
+    mi('清空剪贴板', () => act('clearClipboard'), { disabled: !cb }),
+    '-',
+    mi('上传文件夹', () => act('uploadFolder'), { disabled: isTrash }),
+    mi('前往文件夹', onStartPathEdit, { hint: 'Ctrl+L' }),
+    mi('刷新', () => act('refresh'), { hint: 'F5' }),
+  ];
 
-  function openFolded(e) {
-    const r = e.currentTarget.getBoundingClientRect();
-    openContextMenu(r.left, r.bottom + 2, hidden.map((c) => ({
-      label: c.label,
-      action: () => { if (c.dir != null) onCrumb(c.dir); },
-    })));
+  const trashMoreItems = () => [
+    mi('全选', () => act('selectAll'), { hint: 'Ctrl+A' }),
+    mi('取消选择', () => act('clearSel'), { disabled: !hasSel }),
+    '-',
+    mi('前往文件夹', onStartPathEdit, { hint: 'Ctrl+L' }),
+    mi('刷新', () => act('refresh'), { hint: 'F5' }),
+  ];
+
+  const breadcrumb = (
+    <div className={`crumbs-wrap${pathEditing ? ' editing' : ''}`} aria-label="路径">
+      {pathEditing ? (
+        <input
+          className="addr-input"
+          autoFocus
+          defaultValue={pathText}
+          aria-label="路径"
+          spellCheck={false}
+          onFocus={(e) => e.target.select()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); onCommitPathEdit(e.target.value); }
+            else if (e.key === 'Escape') { e.preventDefault(); onCancelPathEdit(); }
+          }}
+          onBlur={() => onCancelPathEdit()}
+        />
+      ) : (
+        <div
+          className="crumbs-box"
+          title="单击路径可跳转，单击空白或按 Ctrl+L 可编辑"
+          onClick={(e) => {
+            if (e.target.closest('.crumb')) return;
+            onStartPathEdit();
+          }}
+        >
+          <ol className="crumbs">
+            {crumbs.map((c, i) => (
+              <li key={i}>
+                {c.dir == null ? (
+                  <span className="crumb">{c.label}</span>
+                ) : (
+                  <button type="button" className="crumb" data-dir={c.dir} onClick={(e) => { e.stopPropagation(); onCrumb(c.dir); }}>{c.label}</button>
+                )}
+                {i < crumbs.length - 1 && <span className="crumb-sep" aria-hidden="true">/</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {pathError && <div className="finder-path-err" role="alert">{pathError}</div>}
+    </div>
+  );
+
+  const search = (
+    <div className="finder-search">
+      <span className="search-ico" aria-hidden="true"><IconSearch size={13} /></span>
+      <input
+        value={query}
+        placeholder={isTrash ? '过滤回收站' : '搜索'}
+        aria-label="搜索"
+        onChange={(e) => { if (!searchMode) setQuery(e.target.value); }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') runSearch(e.target.value);
+          if (e.key === 'Escape') runSearch('');
+        }}
+      />
+      {query && (
+        <button type="button" className="search-clear" title="清空" onMouseDown={(e) => { e.preventDefault(); runSearch(''); }}>
+          <IconClose size={12} />
+        </button>
+      )}
+    </div>
+  );
+
+  if (isTrash) {
+    return (
+      <div className="finder-toolbar" role="toolbar" aria-label="工具栏">
+        <Btn cmd="后退" title="后退（Alt+←）" isIcon icon={<IconBack />} disabled={hIdx === 0} onClick={back} />
+        <Btn cmd="前进" title="前进（Alt+→）" isIcon icon={<IconFwd />} disabled={hIdx >= history.length - 1} onClick={fwd} />
+        {breadcrumb}
+        <span className="tb-sep" aria-hidden="true" />
+        <Btn cmd="还原" label="还原" title="放回原处" primary disabled={!hasSel} icon={<IconRefresh />} onClick={() => act('restore')} />
+        <Btn cmd="彻底删除" label="彻底删除" title="彻底删除选中的项目" disabled={!hasSel} icon={<IconDelete />} onClick={onDeleteForever} />
+        <Btn cmd="清空回收站" label="清空回收站" title="清空回收站" icon={<IconDelete />} onClick={() => act('emptyTrash')} />
+        <span className="tb-sep" aria-hidden="true" />
+        <Btn cmd="查看" label="查看" title="查看（图标 / 列表 / 排序 / 显示隐藏文件 / 刷新）" labelCls="tb-lab-opt"
+          icon={view === 'list' ? <IconViewList /> : <IconViewGrid />}
+          onClick={(e) => openAt(e, viewItems())} />
+        <Btn cmd="更多" title="更多操作" isIcon icon={<IconMore />} onClick={(e) => openAt(e, trashMoreItems())} />
+        {search}
+      </div>
+    );
   }
 
   return (
-    <div className="finder-toolbar" role="toolbar" aria-label="地址栏">
-      <div className="fx-nav">
-        <button className="tb-btn" disabled={hIdx === 0} onClick={back} title="后退（Alt+←）"><IconChevron dir="left" /></button>
-        <button className="tb-btn" disabled={hIdx >= history.length - 1} onClick={fwd} title="前进（Alt+→）"><IconChevron /></button>
-        <button className="tb-btn" onClick={() => act('goParent')} title="上一级（Alt+↑）"><IconChevron dir="up" /></button>
-      </div>
+    <div className="finder-toolbar" role="toolbar" aria-label="工具栏">
+      <Btn cmd="后退" title="后退（Alt+←）" isIcon icon={<IconBack />} disabled={hIdx === 0} onClick={back} />
+      <Btn cmd="前进" title="前进（Alt+→）" isIcon icon={<IconFwd />} disabled={hIdx >= history.length - 1} onClick={fwd} />
+      {breadcrumb}
       <span className="tb-sep" aria-hidden="true" />
-
-      {/* 点空白处 = 前往文件夹（Win11 地址栏点空白变可编辑路径） */}
-      <div
-        className="finder-address"
-        ref={pillRef}
-        data-act="goFolder"
-        title="点击空白处可输入路径（前往文件夹…）"
-        onClick={(e) => { if (e.target === e.currentTarget) act('goFolder'); }}
-      >
-        {shown.map((c, i) => (
-          <React.Fragment key={c ? `${c.label}-${c.dir}` : 'fold'}>
-            {i > 0 && <span className="crumb-sep" aria-hidden="true"><IconChevron size={9} /></span>}
-            {c === null ? (
-              <button
-                type="button"
-                className="crumb crumb-more"
-                data-crumb="folded"
-                title={`展开被折叠的 ${hidden.length} 级`}
-                aria-label={`展开被折叠的 ${hidden.length} 级路径`}
-                onClick={openFolded}
-              >…</button>
-            ) : c.dir == null ? (
-              <span className="crumb crumb-static">{c.label}</span>
-            ) : (
-              <button
-                type="button"
-                className={`crumb${i === shown.length - 1 ? ' current' : ''}`}
-                onClick={() => !isTrash && onCrumb(c.dir)}
-              ><span>{c.label}</span></button>
-            )}
-          </React.Fragment>
-        ))}
-        {searchMode && <span className="crumb-note">搜索“{query}”的结果</span>}
-      </div>
+      <Btn cmd="新建" label="新建" title="新建（文件夹 / 文本文档）" primary icon={<IconPlus />}
+        disabled={isTrash}
+        onClick={(e) => openAt(e, [
+          mi('文件夹', () => act('newFolder')),
+          mi('文本文档', () => act('newFile')),
+        ])} />
+      <Btn cmd="上传" label="上传" title="上传文件" labelCls="tb-lab-opt" icon={<IconUpload />}
+        cls={upStats.activeCount > 0 ? 'is-uploading' : ''}
+        style={upStats.activeCount > 0 ? { '--up': `${upStats.totalProgress}%` } : undefined}
+        disabled={isTrash} onClick={() => act('uploadFile')} />
+      <span className="tb-sep" aria-hidden="true" />
+      <Btn cmd="下载" title="下载（打包，需选 2 项以上）" isIcon icon={<IconDownload />} disabled={selCount < 2} onClick={() => act('download')} />
+      <span className="tb-sep" aria-hidden="true" />
+      <Btn cmd="剪切" title="剪切（Ctrl+X）" isIcon icon={<IconCut />} disabled={!hasSel} onClick={() => act('cut')} />
+      <Btn cmd="复制" title="复制（Ctrl+C）" isIcon icon={<IconCopy />} disabled={!hasSel} onClick={() => act('copy')} />
+      <Btn cmd="粘贴" title="粘贴（Ctrl+V）" isIcon icon={<IconPaste />} disabled={!cb} onClick={() => act('paste')} />
+      <Btn cmd="重命名" title="重命名（F2）" isIcon icon={<IconRename />} disabled={selCount !== 1} onClick={() => act('rename')} />
+      <Btn cmd="删除" title="删除（Delete）" isIcon icon={<IconDelete />} disabled={!hasSel} onClick={() => act('trash')} />
+      <span className="tb-sep" aria-hidden="true" />
+      <Btn cmd="查看" label="查看" title="查看（图标 / 列表 / 排序 / 显示隐藏文件 / 刷新）" labelCls="tb-lab-opt"
+        icon={view === 'list' ? <IconViewList /> : <IconViewGrid />}
+        onClick={(e) => openAt(e, viewItems())} />
+      <Btn cmd="更多" title="更多操作" isIcon icon={<IconMore />} onClick={(e) => openAt(e, moreItems())} />
+      {search}
     </div>
   );
 }

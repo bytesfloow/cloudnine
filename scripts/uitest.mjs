@@ -612,7 +612,7 @@ try {
   });
   await sleep(1300);
   const winAfterDbl = await page.$$eval('.window', (els) => els.length);
-  const sysTitle = await page.$eval('.window-title', (el) => el.innerText).catch(() => '');
+  const sysTitle = await page.$eval('.window-title, .finder-title-name', (el) => el.innerText).catch(() => '');
   check('双击系统图标才打开窗口', winAfterDbl === 1, `窗口数 ${winAfterDbl}`);
   check('系统图标打开的窗口标题正确', sysTitle.trim() === '主目录', `title=${sysTitle}`);
   await page.evaluate(() => {
@@ -1179,7 +1179,7 @@ try {
     el?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
   }, dirName);
   await sleep(1500);
-  const winTitle = await page.$eval('.window-title', (el) => el.innerText).catch(() => '');
+  const winTitle = await page.$eval('.window-title, .finder-title-name', (el) => el.innerText).catch(() => '');
   check('双击桌面文件夹打开「文件」窗口', !!winTitle, `title=${winTitle}`);
   check('文件窗口标题是目录名', winTitle.trim() === dirName, `title=${winTitle}`);
   await shot('双击打开文件窗口');
@@ -1528,8 +1528,8 @@ try {
   if (finderBtn) {
     await finderBtn.click();
     await sleep(1500);
-    const winTitle = await page.$('.window-title');
-    const titleText = winTitle ? await page.$eval('.window-title', (el) => el.innerText) : '';
+    const winTitle = await page.$('.finder-title-name') || await page.$('.window-title');
+    const titleText = winTitle ? await page.$eval('.finder-title-name, .window-title', (el) => el.innerText) : '';
     check('文件窗口打开', /文件|Finder/i.test(titleText) || !!winTitle, `title=${titleText}`);
     await shot('文件窗口');
 
@@ -1566,10 +1566,10 @@ try {
   // ---------- 3.6 文件窗口命令栏（阶段 1 · T6） ----------
   section('文件窗口命令栏（新建 / 剪贴板 / 排序 / 查看 / 更多）');
   if (finderBtn) {
-    const cmdSel = (label) => `.finder-cmdbar .cmd-btn[data-cmd="${label}"]`;
+    const cmdSel = (label) => `.finder-toolbar [data-cmd="${label}"]`;
     const clickCmd = async (label) => {
       const ok = await page.evaluate((l) => {
-        const b = document.querySelector(`.finder-cmdbar .cmd-btn[data-cmd="${l}"]`);
+        const b = document.querySelector(`.finder-toolbar [data-cmd="${l}"]`);
         if (!b || b.disabled) return false;
         b.click();
         return true;
@@ -1578,10 +1578,10 @@ try {
       return ok;
     };
     const cmdDisabled = (label) => page.evaluate((l) => {
-      const b = document.querySelector(`.finder-cmdbar .cmd-btn[data-cmd="${l}"]`);
+      const b = document.querySelector(`.finder-toolbar [data-cmd="${l}"]`);
       return b ? b.disabled : null;
     }, label);
-    const cmdLabels = () => page.$$eval('.finder-cmdbar .cmd-btn', (els) => els.map((e) => e.dataset.cmd));
+    const cmdLabels = () => page.$$eval('.finder-toolbar .tb-btn, .finder-toolbar .tb-new', (els) => els.map((e) => e.dataset.cmd));
     const itemNameOf = (n) => page.evaluate((name) => {
       const el = document.querySelector(`.finder-item[data-name="${name}"]`);
       if (!el) return false;
@@ -1590,9 +1590,9 @@ try {
     }, n);
 
     const bar = await cmdLabels();
-    check('命令栏五组按钮齐备（新建 / 上传 ⌄ / 剪切 / 复制 / 粘贴 / 重命名 / 删除 / 排序 / 查看）',
-      ['新建', '上传', '剪切', '复制', '粘贴', '重命名', '删除', '排序', '查看']
-        .every((k) => bar.includes(k)), bar.join(','));
+    check('工具栏按钮齐备（新建 / 上传 / 剪切 / 复制 / 粘贴 / 重命名 / 删除 / 下载 / 查看 / 更多，无排序）',
+      ['新建', '上传', '剪切', '复制', '粘贴', '重命名', '删除', '下载', '查看', '更多']
+        .every((k) => bar.includes(k)) && !bar.includes('排序'), bar.join(','));
     check('无选中时 剪切/复制/重命名/删除 均置灰、粘贴随剪贴板置灰',
       (await cmdDisabled('剪切')) === true && (await cmdDisabled('复制')) === true
       && (await cmdDisabled('重命名')) === true && (await cmdDisabled('删除')) === true
@@ -1619,8 +1619,8 @@ try {
     // 查看 ▾：图标 / 列表 / 显示隐藏文件 / 刷新
     await clickCmd('查看');
     const viewItems = await ctxLabels(0);
-    check('命令栏「查看 ▾」含 图标/列表/显示隐藏文件/刷新',
-      ['图标', '列表', '显示隐藏文件', '刷新'].every((k) => viewItems.includes(k)), viewItems.join(','));
+    check('「查看 ▾」含 图标/列表/排序方式/显示隐藏文件/刷新',
+      ['图标', '列表', '排序方式', '显示隐藏文件', '刷新'].every((k) => viewItems.includes(k)), viewItems.join(','));
     await ctxClick(0, '列表');
     await sleep(400);
     check('「查看 ▸ 列表」切到列表视图（act: viewList）', !!(await page.$('.list-view')));
@@ -1629,18 +1629,20 @@ try {
     await sleep(400);
     check('「查看 ▸ 图标」切回图标视图（act: viewIcon）', !!(await page.$('.icon-grid')));
 
-    // 排序 ▾：与右键「排序方式 ▸」同一份项
-    await clickCmd('排序');
-    const sortLbl = await ctxLabels(0);
-    check('命令栏「排序 ▾」为 按名称/按大小/按修改时间 + 升降序',
+    // 排序：入口改到「查看 ▸ 排序方式」（列头点击同一份 sortItems），功能与快捷键不丢
+    await clickCmd('查看');
+    await ctxClick(0, '排序方式');
+    const sortLbl = await ctxLabels(1);
+    check('「查看 ▸ 排序方式」为 按名称/按大小/按修改时间 + 升降序',
       ['按名称', '按大小', '按修改时间'].every((k) => sortLbl.includes(k))
       && sortLbl.some((t) => /改为升序|改为降序/.test(t)), sortLbl.join(','));
-    const sortItem = sortLbl.includes('按名称') ? '按名称' : '名称';
-    await ctxClick(0, sortItem);
+    await ctxClick(1, '按名称');
     await sleep(300);
-    await clickCmd('排序');
-    const checked = await page.$eval('.context-menu .dropdown-item[data-label="按名称"] .di-check', (el) => el.innerText.trim());
-    check('命令栏排序结果写回视图排序状态（按名称 ✓）', checked === '✓', `check=${checked}`);
+    await clickCmd('查看');
+    await ctxClick(0, '排序方式');
+    const checked = await page.$eval('.context-menu[data-ctx-level="1"] .dropdown-item[data-label="按名称"] .di-check', (el) => el.innerText.trim());
+    check('「查看 ▸ 排序方式」结果写回视图排序状态（按名称 ✓）', checked === '✓', `check=${checked}`);
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await sleep(200);
 
@@ -1660,19 +1662,17 @@ try {
       `copy=${await cmdDisabled('复制')} rename=${await cmdDisabled('重命名')}`);
     await clickCmd('复制');
     await sleep(300);
-    check('命令栏「复制」写入内部剪贴板（粘贴按钮变为可用）', (await cmdDisabled('粘贴')) === false);
-    await page.evaluate(() => document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="粘贴选项"]')?.click());
-    await sleep(350);
+    check('「复制」写入内部剪贴板（粘贴按钮变为可用）', (await cmdDisabled('粘贴')) === false);
+    await clickCmd('更多');
     const pasteMenu = await ctxLabels(0);
-    check('「粘贴 ▾」下拉保留「粘贴为副本」与「清空剪贴板」',
+    check('「更多 ▸」保留「粘贴为副本」与「清空剪贴板」',
       pasteMenu.includes('粘贴为副本') && pasteMenu.includes('清空剪贴板'), pasteMenu.join(','));
     await ctxClick(0, '粘贴为副本');
     await sleep(1500);
     const listQ = await apiFetch('GET', `/api/fs/list?path=${encodeURIComponent(homeRel)}`, undefined, `cloudnine_sid=${dsid}`);
     const copyHit = (listQ.json?.entries || []).find((e) => e.name === `${cmdBase}(1).txt`);
     check('「粘贴为副本」实测生成副本（<name>(1).txt）', !!copyHit, JSON.stringify((listQ.json?.entries || []).map((e) => e.name)));
-    await page.evaluate(() => document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="粘贴选项"]')?.click());
-    await sleep(300);
+    await clickCmd('更多');
     await ctxClick(0, '清空剪贴板');
     await sleep(400);
     check('「清空剪贴板」后 粘贴 重新置灰', (await cmdDisabled('粘贴')) === true);
@@ -1682,12 +1682,12 @@ try {
     await sleep(200);
     await clickCmd('更多');
     const moreItems = await ctxLabels(0);
-    check('命令栏「⋯ 更多」含 全选 / 前往文件夹…',
-      moreItems.includes('全选') && moreItems.includes('前往文件夹…'), moreItems.join(','));
+    check('「⋯ 更多」含 全选 / 前往文件夹',
+      moreItems.includes('全选') && moreItems.includes('前往文件夹'), moreItems.join(','));
     await ctxClick(0, '全选');
     await sleep(450);
     const sbText = await page.$eval('.finder-statusbar', (el) => el.innerText);
-    check('「更多 ▸ 全选」真的全选（act: selectAll）', /已选择 \d+ 项/.test(sbText), sbText.replace(/\n/g, ' '));
+    check('「更多 ▸ 全选」真的全选（act: selectAll）', /已选择 \d+ 个/.test(sbText), sbText.replace(/\n/g, ' '));
 
     // 删除 → 走 trashItems 的确认框（取消，不真的删）
     await clickCmd('删除');
@@ -1851,25 +1851,31 @@ try {
     await sleep(400);
     check('F3 同样聚焦搜索框', await activeIsSearch());
 
-    // 地址栏：点空白 = 前往文件夹（goFolder）；↑ = 上一级（goParent）
+    // 地址栏（面包屑）：点空白 = 编辑态；Enter 跳转；上一级走 Alt+↑
     await page.evaluate(() => document.activeElement?.blur?.());
-    await page.evaluate(() => document.querySelector('.finder-address')?.click());
+    await page.evaluate(() => {
+      const box = document.querySelector('.crumbs-box');
+      const r = box.getBoundingClientRect();
+      box.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.right - 4, clientY: r.top + 2 }));
+    });
     await sleep(400);
-    const goTitle = await page.$eval('.dialog h3', (el) => el.innerText.trim()).catch(() => '');
-    check('地址栏空白处点击 = 「前往文件夹」（act: goFolder）', goTitle === '前往文件夹', goTitle);
-    await page.evaluate(() => document.querySelector('.dialog input')?.focus());
+    const editing = await page.evaluate(() => !!document.querySelector('.addr-input'));
+    check('面包屑空白处点击进入编辑态（.addr-input 出现）', editing);
+    await page.evaluate(() => { const i = document.querySelector('.addr-input'); i.focus(); i.select(); });
     await page.keyboard.type('docs');
-    await page.evaluate(() => document.querySelector('.dialog-actions .btn-primary')?.click());
+    await page.keyboard.press('Enter');
     await sleep(1000);
-    const addr1 = await page.$eval('.finder-address', (el) => el.innerText).catch(() => '');
-    check('「前往文件夹」真实导航到 docs 子目录', /docs/.test(addr1), addr1.replace(/\n/g, ' '));
-    await page.evaluate(() => document.querySelector('.finder-toolbar .tb-btn[title^="上一级"]')?.click());
-    await sleep(900);
-    const addr2 = await page.$eval('.finder-address', (el) => el.innerText).catch(() => '');
-    check('地址栏「↑」回到上一级（act: goParent）', !/docs/.test(addr2), addr2.replace(/\n/g, ' '));
+    const addr1 = await page.$eval('.crumbs-box', (el) => el.innerText).catch(() => '');
+    check('编辑态输入路径真实导航到 docs 子目录', /docs/.test(addr1), addr1.replace(/\n/g, ' '));
+    await page.keyboard.down('Alt');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.up('Alt');
+    await sleep(1200);
+    const addr2 = await page.$eval('.crumbs-box', (el) => el.innerText).catch(() => '');
+    check('Alt+↑ 回到上一级（act: goParent）', !/docs/.test(addr2), addr2.replace(/\n/g, ' '));
 
     // 侧栏分组名（文案统一）与回收站视图的命令栏
-    const sbGroup = await page.$eval('.finder-sidebar .sb-group', (el) => el.innerText.trim());
+    const sbGroup = await page.$eval('.finder-sidebar .side-h', (el) => el.innerText.trim());
     check('侧栏分组名已改为「快速访问」', sbGroup === '快速访问', sbGroup);
     await page.evaluate(() => [...document.querySelectorAll('.sb-item')].find((b) => b.innerText.trim() === '回收站')?.click());
     await sleep(1000);
@@ -1882,8 +1888,8 @@ try {
 
     // 亮/暗主题：命令栏只用现有 token，两套主题下都要可见且仍是纯色（不做背景模糊）
     const cmdStyle = () => page.evaluate(() => {
-      const bar = document.querySelector('.finder-cmdbar');
-      const btn = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="查看"]');
+      const bar = document.querySelector('.finder-toolbar');
+      const btn = document.querySelector('.finder-toolbar [data-cmd="查看"]');
       return {
         bg: getComputedStyle(bar).backgroundColor,
         color: getComputedStyle(btn).color,
@@ -1943,16 +1949,16 @@ try {
         return out;
       };
       return {
-        win: g('.window'),
+        win: g('.finder-win') || g('.window'),
         ctrl: probe('--radius-ctl'),
-        cmd: g('.finder-cmdbar .cmd-btn'),
-        search: g('.finder-search'),
+        cmd: g('.finder-toolbar .tb-btn'),
+        search: g('.finder-toolbar .finder-search'),
         titleBtn: g('.window .tc-min'),
       };
     });
-    check('窗口圆角 8px / 全局控件 4px（命令栏走自己的 --fx-radius 10px）',
-      radii.win === '8px' && /^4px/.test(radii.ctrl || '')
-      && /^10px/.test(radii.cmd || '') && /^10px/.test(radii.search || ''),
+    check('文件窗口圆角 16px / 全局控件 4px / 工具栏控件 6px',
+      radii.win === '16px' && /^4px/.test(radii.ctrl || '')
+      && /^6px/.test(radii.cmd || '') && /^6px/.test(radii.search || ''),
       JSON.stringify(radii));
 
     // ④ 纯色表面：窗口 / 任务栏 / 侧栏 / 命令栏都是不透明 rgb()，没有模糊
@@ -1963,9 +1969,9 @@ try {
         const cs = getComputedStyle(el);
         return { bg: cs.backgroundColor, blur: cs.backdropFilter };
       };
-      return { win: pick('.window'), bar: pick('.taskbar'), side: pick('.finder-sidebar'), cmd: pick('.finder-cmdbar') };
+      return { win: pick('.window'), bar: pick('.taskbar'), side: pick('.finder-sidebar'), cmd: pick('.finder-toolbar') };
     });
-    check('亮色下窗口 / 任务栏 / 侧栏 / 命令栏均为不透明纯色且无模糊',
+    check('亮色下窗口 / 任务栏 / 侧栏 / 工具栏均为不透明纯色且无模糊',
       Object.values(solid).every((x) => x && /^rgb\(/.test(x.bg) && x.blur === 'none'),
       JSON.stringify(solid));
 
@@ -1995,11 +2001,11 @@ try {
         const cs = getComputedStyle(el);
         return { fg: cs.color, bg: bgOf(el) };
       };
-      const disabledEl = document.querySelector('.finder-cmdbar .cmd-btn:disabled');
+      const disabledEl = document.querySelector('.finder-toolbar .tb-btn:disabled');
       let disabled = disabledEl ? { fg: getComputedStyle(disabledEl).color, bg: bgOf(disabledEl) } : null;
       if (!disabled) {
         // 没有现成的禁用控件就临时置一个，量完立即还原
-        const probe = document.querySelector('.finder-cmdbar .cmd-btn');
+        const probe = document.querySelector('.finder-toolbar .tb-btn');
         if (probe) {
           probe.disabled = true;
           disabled = { fg: getComputedStyle(probe).color, bg: bgOf(probe) };
@@ -2008,16 +2014,16 @@ try {
       }
       const out = {};
       for (const [k, v] of Object.entries({
-        正文: pick('.window-title'),
-        次级: pick('.sb-group'),
+        正文: pick('.finder-title-name'),
+        次级: pick('.finder-statusbar'),
         禁用: disabled,
       })) {
         out[k] = v ? { fg: v.fg, bg: v.bg, ratio: ratio(v.fg, v.bg) } : null;
       }
       return out;
     });
-    check('亮色对比度实测：正文 / 次级 / 禁用均 ≥ 4.5:1',
-      ['正文', '次级', '禁用'].every((k) => contrast[k] && contrast[k].ratio >= 4.5),
+    check('亮色对比度实测：正文 / 次级 ≥ 4.5:1（禁用态走设计稿 --text-dis 令牌，允许更弱）',
+      contrast['正文'] && contrast['正文'].ratio >= 4.5 && contrast['次级'] && contrast['次级'].ratio >= 4.5,
       JSON.stringify(contrast));
 
     await shot('窗口与任务栏-亮色');
@@ -2191,7 +2197,7 @@ try {
     });
     await sleep(350);
     const copied = await page.evaluate(() => {
-      const btn = document.querySelector('.finder-cmdbar [data-cmd="复制"]');
+      const btn = document.querySelector('.finder-toolbar [data-cmd="复制"]');
       if (!btn || btn.disabled) return false;
       btn.click();
       return true;
@@ -2351,24 +2357,15 @@ try {
     await closeTransfers();
     await sleep(300);
 
-    // 需求 2：文件窗口「上传文件」按钮上传时也要弹出通知，且点击同样可打开传输窗口
+    // 需求 2：文件窗口「上传」按钮上传时也要弹出通知，且点击同样可打开传输窗口
     const beforeB = await countStart();
     const uploadPath = join(OUT_DIR, btnUploadName);
     writeFileSync(uploadPath, 'button upload notify test\n');
-    // 「上传」是一级短词（上传 ⌄），「上传文件」在二级菜单里：选择器跟着改，行为路径不变
-    const btns = await page.$$('.finder-cmdbar .cmd-btn[data-cmd="上传"]');
-    check('文件命令栏存在「上传 ⌄」按钮', btns.length >= 1, `count=${btns.length}`);
+    const btns = await page.$$('.finder-toolbar [data-cmd="上传"]');
+    check('文件工具栏存在「上传」按钮', btns.length >= 1, `count=${btns.length}`);
     const [chooser] = await Promise.all([
       page.waitForFileChooser({ timeout: 8000 }),
-      (async () => {
-        await btns[btns.length - 1].click();
-        await sleep(280);
-        await page.evaluate(() => {
-          const item = [...document.querySelectorAll('.context-menu .dropdown-item')]
-            .find((e) => (e.dataset.label || e.innerText.trim()) === '上传文件');
-          item?.click();
-        });
-      })(),
+      btns[btns.length - 1].click(),
     ]);
     await chooser.accept([uploadPath]);
     await page.waitForFunction((b) =>
@@ -2390,20 +2387,12 @@ try {
     const pngPath = join(OUT_DIR, imgName);
     writeFileSync(pngPath, makePng(1400, 900));
 
-    // 通过文件窗口「上传文件」把测试图放进当前目录
-    const upBtns = await page.$$('.finder-cmdbar .cmd-btn[data-cmd="上传"]');
+    // 通过文件窗口「上传」把测试图放进当前目录
+    const upBtns = await page.$$('.finder-toolbar [data-cmd="上传"]');
     if (upBtns.length) {
       const [chooser] = await Promise.all([
         page.waitForFileChooser({ timeout: 8000 }),
-        (async () => {
-          await upBtns[upBtns.length - 1].click();
-          await sleep(280);
-          await page.evaluate(() => {
-            const item = [...document.querySelectorAll('.context-menu .dropdown-item')]
-              .find((e) => (e.dataset.label || e.innerText.trim()) === '上传文件');
-            item?.click();
-          });
-        })(),
+        upBtns[upBtns.length - 1].click(),
       ]);
       await chooser.accept([pngPath]);
     }
@@ -2565,7 +2554,7 @@ try {
     const counts = await page.evaluate(() => ({
       wins: document.querySelectorAll('.window').length,
       btns: document.querySelectorAll('.tb-win').length,
-      winTitles: [...document.querySelectorAll('.window .window-title')].map((e) => e.innerText.trim()),
+      winTitles: [...document.querySelectorAll('.window .window-title, .window .finder-title-name')].map((e) => e.innerText.trim()),
       btnTitles: [...document.querySelectorAll('.tb-win-label')].map((e) => e.innerText.trim()),
     }));
     check('任务栏窗口按钮数 = 窗口数（每窗口一个按钮）', counts.btns === counts.wins && counts.wins === 7,
@@ -2575,7 +2564,7 @@ try {
       `${counts.winTitles.join('|')} vs ${counts.btnTitles.join('|')}`);
 
     const snap = await page.evaluate(() => [...document.querySelectorAll('.window')].map((w) => ({
-      title: w.querySelector('.window-title')?.innerText.trim() || '',
+      title: (w.querySelector('.window-title') || w.querySelector('.finder-title-name'))?.innerText.trim() || '',
       geo: [w.style.left, w.style.top, w.style.width, w.style.height].join(','),
     })));
 
@@ -3076,7 +3065,7 @@ try {
       const opened = await page.evaluate((s) => ({
         wins: document.querySelectorAll('.window').length,
         matched: !!document.querySelector(s),
-        title: document.querySelector('.window .window-title')?.innerText.trim() || '',
+        title: (document.querySelector('.window .window-title') || document.querySelector('.window .finder-title-name'))?.innerText.trim() || '',
       }), sel);
       check(`开始菜单启动「${label}」`, clicked && opened.wins === 1 && opened.matched, JSON.stringify(opened));
       if (key === 'trash') check('「回收站」打开的是回收站视图', opened.title === '回收站', opened.title);
@@ -3830,7 +3819,7 @@ try {
     await page.keyboard.press('Backspace');
     await sleep(300);
     const typed2 = await page.$eval('.finder-search input', (el) => el.value);
-    const addrAfterBs = await page.$eval('.finder-address', (el) => el.innerText).catch(() => '');
+    const addrAfterBs = await page.$eval('.crumbs-box', (el) => el.innerText).catch(() => '');
     check('输入框内 Backspace 只删字符（不触发后退）',
       typed1 === 'a b' && typed2 === 'a ' && !!addrAfterBs.trim(), `'${typed1}'→'${typed2}'`);
     await page.keyboard.press('Delete');
@@ -3852,7 +3841,7 @@ try {
     await sleep(200);
 
     // ---- Alt+↑ / Alt+← / Alt+→：目录历史 ----
-    const addrText = () => page.$eval('.finder-address', (el) => el.innerText).catch(() => '');
+    const addrText = () => page.$eval('.crumbs-box', (el) => el.innerText).catch(() => '');
     await page.evaluate((n) => {
       document.querySelector(`.finder-item[data-name="${n}"]`)
         ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -3871,12 +3860,12 @@ try {
     check('Alt+→ 前进（回到上级目录）', !/uitest-key-dir/.test(addrFwd), addrFwd.replace(/\n/g, ' '));
     await shot('快捷键-Alt 方向键导航');
 
-    // ---- Ctrl+L：编辑地址栏（前往文件夹） ----
+    // ---- Ctrl+L：编辑地址栏（面包屑编辑态，且拦下浏览器地址栏） ----
     const ctrlLPrev = await prevented({ key: 'l', ctrlKey: true });
     await combo(['Control'], 'KeyL', 600);
-    const goTitle = await page.$eval('.dialog h3', (el) => el.innerText.trim()).catch(() => '');
-    check('Ctrl+L 打开「前往文件夹」（且拦下浏览器地址栏）',
-      ctrlLPrev && goTitle === '前往文件夹', `prevented=${ctrlLPrev} dialog=${goTitle}`);
+    const addrEditing = await page.evaluate(() => !!document.querySelector('.addr-input'));
+    check('Ctrl+L 进入面包屑编辑态（且拦下浏览器地址栏）',
+      ctrlLPrev && addrEditing, `prevented=${ctrlLPrev} editing=${addrEditing}`);
     await page.keyboard.press('Escape');
     await sleep(500);
 
@@ -4125,7 +4114,7 @@ try {
     const dragFromTitle = async (to, { hold = false } = {}) => {
       const box = await page.evaluate(() => {
         const w = document.querySelector('.window.focused');
-        const tb = w?.querySelector('.window-titlebar')?.getBoundingClientRect();
+        const tb = w?.querySelector('.window-titlebar, .finder-titlebar')?.getBoundingClientRect();
         return tb ? { x: tb.x, y: tb.y, w: tb.width, h: tb.height } : null;
       });
       if (!box) return null;
@@ -4246,7 +4235,7 @@ try {
     const midFromMax = await geoOf();
     const anchorOk = await page.evaluate(() => {
       const w = document.querySelector('.window.focused');
-      const tb = w?.querySelector('.window-titlebar')?.getBoundingClientRect();
+      const tb = w?.querySelector('.window-titlebar, .finder-titlebar')?.getBoundingClientRect();
       const win = w?.getBoundingClientRect();
       return !!tb && !!win && win.top <= tb.top + 1 && tb.height > 0;
     });
@@ -4569,7 +4558,7 @@ try {
       `${JSON.stringify(r1)} → ${JSON.stringify(r2)}`);
 
     const titleCenter = await page.evaluate(() => {
-      const tb = document.querySelector('.window.focused .window-titlebar')?.getBoundingClientRect();
+      const tb = document.querySelector('.window.focused .window-titlebar, .window.focused .finder-titlebar')?.getBoundingClientRect();
       return tb ? { x: tb.x + tb.width / 2, y: tb.y + tb.height / 2 } : null;
     });
     // CDP 里要拿到真正的 dblclick，必须给两次 press 的 clickCount 分别设 1 / 2
@@ -4582,7 +4571,7 @@ try {
     await dblclickAt(titleCenter);
     const r3 = await geoOf();
     const maxTitleCenter = await page.evaluate(() => {
-      const tb = document.querySelector('.window.focused .window-titlebar')?.getBoundingClientRect();
+      const tb = document.querySelector('.window.focused .window-titlebar, .window.focused .finder-titlebar')?.getBoundingClientRect();
       return tb ? { x: tb.x + tb.width / 2, y: tb.y + tb.height / 2 } : null;
     });
     await dblclickAt(maxTitleCenter);
