@@ -2541,7 +2541,7 @@ try {
     }, imgName);
     await sleep(400);
     const infoClicked = await page.evaluate(() => {
-      const it = [...document.querySelectorAll('.context-menu .dropdown-item')].find((b) => b.innerText.trim() === '属性');
+      const it = [...document.querySelectorAll('.context-menu .dropdown-item, .fm-menu .fm-mi')].find((b) => b.innerText.trim() === '属性');
       if (!it) return false;
       it.click();
       return true;
