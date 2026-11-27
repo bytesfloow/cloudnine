@@ -2012,19 +2012,29 @@ try {
           probe.disabled = false;
         }
       }
+      // 可用态参照：同一行里一个未禁用的工具栏按钮（前景色同背景算对比度）
+      const enabledEl = [...document.querySelectorAll('.finder-toolbar .tb-btn:not(:disabled)')][0]
+        || document.querySelector('.finder-toolbar .tb-new');
+      const enabled = enabledEl ? { fg: getComputedStyle(enabledEl).color, bg: bgOf(enabledEl) } : null;
       const out = {};
       for (const [k, v] of Object.entries({
         正文: pick('.finder-title-name'),
         次级: pick('.finder-statusbar'),
         禁用: disabled,
+        可用: enabled,
       })) {
         out[k] = v ? { fg: v.fg, bg: v.bg, ratio: ratio(v.fg, v.bg) } : null;
       }
       return out;
     });
-    check('亮色对比度实测：正文 / 次级 ≥ 4.5:1（禁用态走设计稿 --text-dis 令牌，允许更弱）',
+    check('亮色对比度实测：正文 / 次级 ≥ 4.5:1',
       contrast['正文'] && contrast['正文'].ratio >= 4.5 && contrast['次级'] && contrast['次级'].ratio >= 4.5,
       JSON.stringify(contrast));
+    // 禁用态：不可用控件豁免 4.5:1（WCAG 本就不要求），但必须与可用态可辨——
+    // 对比度差 ≥2.0 档（与 UI-06/R1 定下的阈值一致），否则「禁用」在视觉上不存在。
+    check('亮色禁用态可辨：不可用控件豁免 4.5:1，但与可用态对比度差 ≥2.0 档',
+      contrast['禁用'] && contrast['可用'] && (contrast['可用'].ratio - contrast['禁用'].ratio) >= 2.0,
+      `可用 ${contrast['可用']?.ratio} vs 禁用 ${contrast['禁用']?.ratio}（差 ${(contrast['可用']?.ratio ?? 0) - (contrast['禁用']?.ratio ?? 0)}）`);
 
     await shot('窗口与任务栏-亮色');
     await page.evaluate(() => document.querySelector('.tray-account')?.click());

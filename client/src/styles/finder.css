@@ -183,6 +183,15 @@
   .finder-toolbar .finder-search { width: 160px; }
   .finder-toolbar .tb-lab-opt { display: none; }
 }
+/* 第三段降级（≤640）：搜索收成图标，点开后搜索框在剩余空间内伸缩（面包屑保留最小宽度），
+   放不下的按钮由 JS 收进「更多」——展开搜索确实会再收一批命令进菜单 */
+.finder-toolbar .search-toggle { display: none; }
+@container finder (max-width: 640px) {
+  .finder-toolbar:not(.search-open) .finder-search { display: none; }
+  .finder-toolbar:not(.search-open) .search-toggle { display: inline-flex; }
+  .finder-toolbar.search-open .search-toggle { display: none; }
+  .finder-toolbar.search-open .finder-search { flex: 1 1 120px; width: auto; min-width: 120px; max-width: 200px; }
+}
 
 /* ============ 主体：侧栏 + 内容 ============ */
 .finder-main { flex: 1; display: flex; min-height: 0; }
@@ -317,6 +326,13 @@
   box-shadow: var(--fm-shadow-fly); animation: fm-menu-in var(--fm-dur) var(--fm-ease); pointer-events: auto;
 }
 @keyframes fm-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+/* 属性契约：prefers-reduced-motion 下菜单进入动画归零（不动效障碍） */
+@media (prefers-reduced-motion: reduce) {
+  .fm-menu { animation-duration: 1ms !important; }
+}
+/* 面包屑折叠「…」：与普通 crumb 同一套尺寸，点开折叠段菜单 */
+.crumb-more { font-weight: 600; color: var(--fm-text-2) !important; }
+.crumb-more:hover { color: var(--fm-text) !important; }
 .fm-mi {
   display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px;
   border: 0; border-radius: 8px; background: none; text-align: left; white-space: nowrap;

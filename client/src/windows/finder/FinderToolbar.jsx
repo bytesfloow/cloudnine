@@ -1,18 +1,29 @@
-import React from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   IconBack, IconFwd, IconPlus, IconUpload, IconDownload, IconCut, IconCopy, IconPaste,
   IconRename, IconDelete, IconViewGrid, IconViewList, IconMore, IconSearch, IconClose,
   IconRefresh, FolderIcon, TxtIcon,
 } from './FinderIcons.jsx';
 
-// 文件资源管理器 · 工具栏（阶段 A 新设计，单行；阶段 B 下拉改走 Finder 专用菜单）
+// 文件资源管理器 · 工具栏（阶段 A 单行设计；阶段 B 补齐三段降级 + 面包屑折叠）
 //
-//   后退 前进 │ 面包屑 │ 新建⌄ 上传 │ 下载 │ 剪切 复制 粘贴 重命名 删除 │ 查看⌄ ··· │ 搜索
+//   后退 前进 │ 面包屑(折叠…) │ 新建⌄ 上传 │ 下载 │ 剪切 复制 粘贴 重命名 删除 │ 查看⌄ ··· │ 搜索
 //
-// 下拉统一走 FinderMenu（阶段 B 新组件，不再用全局 ContextMenu），
-// 通过父组件传入的 openMenu(items, { anchor }) 打开。
+// 窄窗三段降级（容器 ≤980 由 CSS 管前两段，JS 管第三段）：
+//   ① ≥980：上传 / 查看 带文字标签，搜索框常显
+//   ② ≤980：标签收成纯图标，搜索 160px
+//   ③ ≤640：搜索收成图标（点开占位面包屑），放不下的按钮按优先级收进「更多」
+// 「更多」永远列全量动作（上传 / 剪贴板 / 重命名 / 下载 / 排序 / 视图 / 刷新 …），
+// 收纳只影响一级入口，能力一个不少。
+//
+// 面包屑折叠：深路径放不下时折叠成 首段 + 「…」 + 末两段，
+// 点「…」弹出被折叠的段（FinderMenu），点段跳转。
 
 const mi = (label, action, extra = {}) => ({ label, action, ...extra });
+
+// 第三段降级的收纳优先级（查看先让位，剪切/上传最后）。
+// 新建 / 删除 / 更多 / 后退 / 前进 永不收纳：主操作、危险操作与「收进来的东西去哪看」。
+const DROP_ORDER = ['查看', '重命名', '下载', '粘贴', '复制', '剪切', '上传'];
 
 function Btn({ cmd, label, icon, onClick, disabled, title, primary, isIcon, cls = '', labelCls = '', style }) {
   const c = ['tb-btn'];
@@ -49,7 +60,70 @@ export default function FinderToolbar({
   const hasSel = selCount > 0;
   const cb = clipboard;
 
-  const viewItems = () => [
+  // ---------- 第三段降级：JS 收纳 ----------
+  const barRef = useRef(null);
+  const searchRef = useRef(null);
+  const [dropped, setDropped] = useState(() => new Set());
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [barW, setBarW] = useState(0);
+  const sigRef = useRef('');
+  const liveDropped = useRef(dropped);
+  liveDropped.current = dropped;
+
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    setBarW(el.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setBarW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // 每次渲染后量一次真实溢出，仍溢出就收一枚进「更多」。
+  // 布局签名（宽度 + 搜索展开）一变就把收纳全放回，再由循环重新收——
+  // 窗口变宽 / 搜索收起后按钮要能回位，不能只增不减。
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const sig = `${barW}:${searchOpen ? 1 : 0}`;
+    if (sig !== sigRef.current) {
+      sigRef.current = sig;
+      if (liveDropped.current.size) { setDropped(new Set()); return; }
+    }
+    if (el.scrollWidth - el.clientWidth <= 1) return;
+    const next = DROP_ORDER.find((k) => !liveDropped.current.has(k));
+    if (!next) return;
+    setDropped(new Set([...liveDropped.current, next]));
+  });
+
+  const openSearch = () => {
+    setSearchOpen(true);
+    setTimeout(() => searchRef.current?.querySelector('input')?.focus(), 0);
+  };
+
+  // ---------- 面包屑折叠 ----------
+  const olRef = useRef(null);
+  const n = crumbs.length;
+  // foldFrom：crumbs[foldFrom, n-2) 藏进「…」；≥ n-1 表示不折叠
+  const [foldFrom, setFoldFrom] = useState(n - 1);
+  useEffect(() => { setFoldFrom(crumbs.length - 1); }, [pathText, crumbs.length]);
+  useEffect(() => {
+    const onR = () => setFoldFrom(999);
+    window.addEventListener('resize', onR);
+    return () => window.removeEventListener('resize', onR);
+  }, []);
+  useLayoutEffect(() => {
+    const ol = olRef.current;
+    if (!ol || crumbs.length < 4) return;
+    if (ol.scrollWidth - ol.clientWidth <= 1) return;
+    setFoldFrom((f) => (f <= 1 ? f : Math.min(f - 1, crumbs.length - 3)));
+  });
+  const folded = foldFrom < n - 2;
+  const hiddenCrumbs = folded ? crumbs.slice(Math.max(1, foldFrom), n - 2) : [];
+  const shownCrumbs = folded ? [crumbs[0]] : crumbs;
+
+  const viewMenuItems = () => [
     mi('图标', () => act('viewIcon'), { checked: view === 'icon', icon: <IconViewGrid /> }),
     mi('列表', () => act('viewList'), { checked: view === 'list', icon: <IconViewList /> }),
     '-',
@@ -64,26 +138,54 @@ export default function FinderToolbar({
     mi('文本文档', () => act('newFile'), { icon: <TxtIcon size={16} /> }),
   ];
 
+  // 「更多」永远列全量动作：窄窗收纳只是把一级入口搬进来，能力一个不少
   const moreItems = () => [
+    mi('上传文件', () => act('uploadFile'), { disabled: isTrash, icon: <IconUpload /> }),
+    mi('上传文件夹', () => act('uploadFolder'), { disabled: isTrash, icon: <IconUpload /> }),
+    '-',
+    mi('剪切', () => act('cut'), { disabled: !hasSel, hint: 'Ctrl+X', icon: <IconCut /> }),
+    mi('复制', () => act('copy'), { disabled: !hasSel, hint: 'Ctrl+C', icon: <IconCopy /> }),
+    mi('粘贴', () => act('paste'), { disabled: !cb, hint: 'Ctrl+V', icon: <IconPaste /> }),
+    mi('重命名', () => act('rename'), { disabled: selCount !== 1, hint: 'F2', icon: <IconRename /> }),
+    mi('下载', () => act('download'), { disabled: selCount < 2, icon: <IconDownload /> }),
+    '-',
+    mi('排序方式', () => {}, { items: sortItems() }),
+    mi('视图', () => {}, { items: [
+      mi('图标', () => act('viewIcon'), { checked: view === 'icon' }),
+      mi('列表', () => act('viewList'), { checked: view === 'list' }),
+      '-',
+      mi('显示隐藏文件', () => act('toggleHidden'), { checked: !!showHidden }),
+    ] }),
+    mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
+    '-',
     mi('全选', () => act('selectAll'), { hint: 'Ctrl+A' }),
     mi('取消选择', () => act('clearSel'), { disabled: !hasSel }),
     '-',
     mi('粘贴为副本', () => act('pasteCopy'), { disabled: !cb || cb.mode !== 'copy', icon: <IconPaste /> }),
     mi('清空剪贴板', () => act('clearClipboard'), { disabled: !cb }),
-    '-',
-    mi('上传文件', () => act('uploadFile'), { disabled: isTrash, icon: <IconUpload /> }),
-    mi('上传文件夹', () => act('uploadFolder'), { disabled: isTrash, icon: <IconUpload /> }),
     mi('前往文件夹', onStartPathEdit, { hint: 'Ctrl+L' }),
-    mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
   ];
 
   const trashMoreItems = () => [
+    mi('放回原处', () => act('restore'), { disabled: !hasSel, icon: <IconRefresh /> }),
+    mi('彻底删除', onDeleteForever, { disabled: !hasSel, icon: <IconDelete /> }),
+    mi('清空回收站', () => act('emptyTrash'), { icon: <IconDelete /> }),
+    '-',
+    mi('视图', () => {}, { items: [
+      mi('图标', () => act('viewIcon'), { checked: view === 'icon' }),
+      mi('列表', () => act('viewList'), { checked: view === 'list' }),
+      '-',
+      mi('显示隐藏文件', () => act('toggleHidden'), { checked: !!showHidden }),
+    ] }),
+    mi('排序方式', () => {}, { items: sortItems() }),
+    mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
+    '-',
     mi('全选', () => act('selectAll'), { hint: 'Ctrl+A' }),
     mi('取消选择', () => act('clearSel'), { disabled: !hasSel }),
-    '-',
     mi('前往文件夹', onStartPathEdit, { hint: 'Ctrl+L' }),
-    mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
   ];
+
+  const foldMenuItems = () => hiddenCrumbs.map((c) => mi(c.label, () => onCrumb(c.dir)));
 
   const breadcrumb = (
     <div className={`crumbs-wrap${pathEditing ? ' editing' : ''}`} aria-label="路径">
@@ -110,15 +212,36 @@ export default function FinderToolbar({
             onStartPathEdit();
           }}
         >
-          <ol className="crumbs">
-            {crumbs.map((c, i) => (
+          <ol className="crumbs" ref={olRef}>
+            {shownCrumbs.map((c, i) => (
               <li key={i}>
                 {c.dir == null ? (
                   <span className="crumb">{c.label}</span>
                 ) : (
                   <button type="button" className="crumb" data-dir={c.dir} onClick={(e) => { e.stopPropagation(); onCrumb(c.dir); }}>{c.label}</button>
                 )}
-                {i < crumbs.length - 1 && <span className="crumb-sep" aria-hidden="true">/</span>}
+                {(i < shownCrumbs.length - 1 || folded) && <span className="crumb-sep" aria-hidden="true">/</span>}
+              </li>
+            ))}
+            {folded && (
+              <li>
+                <button
+                  type="button"
+                  className="crumb crumb-more"
+                  title="显示被折叠的路径段"
+                  onClick={(e) => { e.stopPropagation(); openMenu(foldMenuItems(), { anchor: e.currentTarget }); }}
+                >…</button>
+                <span className="crumb-sep" aria-hidden="true">/</span>
+              </li>
+            )}
+            {folded && crumbs.slice(n - 2).map((c, i) => (
+              <li key={`t${i}`}>
+                {c.dir == null ? (
+                  <span className="crumb">{c.label}</span>
+                ) : (
+                  <button type="button" className="crumb" data-dir={c.dir} onClick={(e) => { e.stopPropagation(); onCrumb(c.dir); }}>{c.label}</button>
+                )}
+                {i < 1 && <span className="crumb-sep" aria-hidden="true">/</span>}
               </li>
             ))}
           </ol>
@@ -129,7 +252,7 @@ export default function FinderToolbar({
   );
 
   const search = (
-    <div className="finder-search">
+    <div className="finder-search" ref={searchRef}>
       <span className="search-ico" aria-hidden="true"><IconSearch size={13} /></span>
       <input
         value={query}
@@ -138,7 +261,7 @@ export default function FinderToolbar({
         onChange={(e) => { if (!searchMode) setQuery(e.target.value); }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') runSearch(e.target.value);
-          if (e.key === 'Escape') runSearch('');
+          if (e.key === 'Escape') { runSearch(''); setSearchOpen(false); }
         }}
       />
       {query && (
@@ -149,9 +272,21 @@ export default function FinderToolbar({
     </div>
   );
 
+  const searchToggle = (
+    <button
+      type="button"
+      className="tb-btn is-icon search-toggle"
+      data-cmd="搜索"
+      title="搜索（Ctrl+F）"
+      onClick={openSearch}
+    ><span className="tb-ico" aria-hidden="true"><IconSearch /></span></button>
+  );
+
+  const barCls = `finder-toolbar${searchOpen ? ' search-open' : ''}`;
+
   if (isTrash) {
     return (
-      <div className="finder-toolbar" role="toolbar" aria-label="工具栏">
+      <div className={barCls} role="toolbar" aria-label="工具栏" ref={barRef}>
         <Btn cmd="后退" title="后退（Alt+←）" isIcon icon={<IconBack />} disabled={hIdx === 0} onClick={back} />
         <Btn cmd="前进" title="前进（Alt+→）" isIcon icon={<IconFwd />} disabled={hIdx >= history.length - 1} onClick={fwd} />
         {breadcrumb}
@@ -162,15 +297,16 @@ export default function FinderToolbar({
         <span className="tb-sep" aria-hidden="true" />
         <Btn cmd="查看" label="查看" title="查看（图标 / 列表 / 排序 / 显示隐藏文件 / 刷新）" labelCls="tb-lab-opt"
           icon={view === 'list' ? <IconViewList /> : <IconViewGrid />}
-          onClick={(e) => openMenu(viewItems(), { anchor: e.currentTarget })} />
+          onClick={(e) => openMenu(viewMenuItems(), { anchor: e.currentTarget })} />
         <Btn cmd="更多" title="更多操作" isIcon icon={<IconMore />} onClick={(e) => openMenu(trashMoreItems(), { anchor: e.currentTarget })} />
+        {searchToggle}
         {search}
       </div>
     );
   }
 
   return (
-    <div className="finder-toolbar" role="toolbar" aria-label="工具栏">
+    <div className={barCls} role="toolbar" aria-label="工具栏" ref={barRef}>
       <Btn cmd="后退" title="后退（Alt+←）" isIcon icon={<IconBack />} disabled={hIdx === 0} onClick={back} />
       <Btn cmd="前进" title="前进（Alt+→）" isIcon icon={<IconFwd />} disabled={hIdx >= history.length - 1} onClick={fwd} />
       {breadcrumb}
@@ -178,23 +314,30 @@ export default function FinderToolbar({
       <Btn cmd="新建" label="新建" title="新建（文件夹 / 文本文档）" primary icon={<IconPlus />}
         disabled={isTrash}
         onClick={(e) => openMenu(newItems(), { anchor: e.currentTarget })} />
-      <Btn cmd="上传" label="上传" title="上传文件" labelCls="tb-lab-opt" icon={<IconUpload />}
-        cls={upStats.activeCount > 0 ? 'is-uploading' : ''}
-        style={upStats.activeCount > 0 ? { '--up': `${upStats.totalProgress}%` } : undefined}
-        disabled={isTrash} onClick={() => act('uploadFile')} />
+      {!dropped.has('上传') ? (
+        <Btn cmd="上传" label="上传" title="上传文件" labelCls="tb-lab-opt" icon={<IconUpload />}
+          cls={upStats.activeCount > 0 ? 'is-uploading' : ''}
+          style={upStats.activeCount > 0 ? { '--up': `${upStats.totalProgress}%` } : undefined}
+          disabled={isTrash} onClick={() => act('uploadFile')} />
+      ) : null}
       <span className="tb-sep" aria-hidden="true" />
-      <Btn cmd="下载" title="下载（打包，需选 2 项以上）" isIcon icon={<IconDownload />} disabled={selCount < 2} onClick={() => act('download')} />
+      {!dropped.has('下载') ? (
+        <Btn cmd="下载" title="下载（打包，需选 2 项以上）" isIcon icon={<IconDownload />} disabled={selCount < 2} onClick={() => act('download')} />
+      ) : null}
       <span className="tb-sep" aria-hidden="true" />
-      <Btn cmd="剪切" title="剪切（Ctrl+X）" isIcon icon={<IconCut />} disabled={!hasSel} onClick={() => act('cut')} />
-      <Btn cmd="复制" title="复制（Ctrl+C）" isIcon icon={<IconCopy />} disabled={!hasSel} onClick={() => act('copy')} />
-      <Btn cmd="粘贴" title="粘贴（Ctrl+V）" isIcon icon={<IconPaste />} disabled={!cb} onClick={() => act('paste')} />
-      <Btn cmd="重命名" title="重命名（F2）" isIcon icon={<IconRename />} disabled={selCount !== 1} onClick={() => act('rename')} />
+      {!dropped.has('剪切') ? <Btn cmd="剪切" title="剪切（Ctrl+X）" isIcon icon={<IconCut />} disabled={!hasSel} onClick={() => act('cut')} /> : null}
+      {!dropped.has('复制') ? <Btn cmd="复制" title="复制（Ctrl+C）" isIcon icon={<IconCopy />} disabled={!hasSel} onClick={() => act('copy')} /> : null}
+      {!dropped.has('粘贴') ? <Btn cmd="粘贴" title="粘贴（Ctrl+V）" isIcon icon={<IconPaste />} disabled={!cb} onClick={() => act('paste')} /> : null}
+      {!dropped.has('重命名') ? <Btn cmd="重命名" title="重命名（F2）" isIcon icon={<IconRename />} disabled={selCount !== 1} onClick={() => act('rename')} /> : null}
       <Btn cmd="删除" title="删除（Delete）" isIcon icon={<IconDelete />} disabled={!hasSel} onClick={() => act('trash')} />
       <span className="tb-sep" aria-hidden="true" />
-      <Btn cmd="查看" label="查看" title="查看（图标 / 列表 / 排序 / 显示隐藏文件 / 刷新）" labelCls="tb-lab-opt"
-        icon={view === 'list' ? <IconViewList /> : <IconViewGrid />}
-        onClick={(e) => openMenu(viewItems(), { anchor: e.currentTarget })} />
+      {!dropped.has('查看') ? (
+        <Btn cmd="查看" label="查看" title="查看（图标 / 列表 / 排序 / 显示隐藏文件 / 刷新）" labelCls="tb-lab-opt"
+          icon={view === 'list' ? <IconViewList /> : <IconViewGrid />}
+          onClick={(e) => openMenu(viewMenuItems(), { anchor: e.currentTarget })} />
+      ) : null}
       <Btn cmd="更多" title="更多操作" isIcon icon={<IconMore />} onClick={(e) => openMenu(moreItems(), { anchor: e.currentTarget })} />
+      {searchToggle}
       {search}
     </div>
   );
