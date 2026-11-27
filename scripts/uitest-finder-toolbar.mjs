@@ -1088,6 +1088,7 @@ async function main() {
   check('菜单项 16px 图标', menuGeo?.icW === 16, String(menuGeo?.icW));
   const newMenuLabels = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
   check('新建▾ 菜单含 文件夹 / 文本文档', ['文件夹', '文本文档'].every((k) => newMenuLabels.some((l) => l.includes(k))), newMenuLabels.join(','));
+  await shot('light-new-menu');
   // 键盘：↓ 移动高亮
   await page.keyboard.press('ArrowDown');
   await sleep(200);
@@ -1188,6 +1189,7 @@ async function main() {
   check('回收站右键菜单含 放回原处 / 彻底删除 / 清空回收站', ['放回原处', '彻底删除', '清空回收站'].every((k) => trashCtx.some((l) => l.includes(k))), trashCtx.join(','));
   await page.keyboard.press('Escape');
   await sleep(300);
+  await shot('light-trash');
   // 还原往返
   await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="还原"]')?.click());
   await sleep(1000);
