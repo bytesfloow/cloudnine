@@ -1,30 +1,18 @@
 import React from 'react';
-import { openContextMenu } from '../../store.js';
 import {
   IconBack, IconFwd, IconPlus, IconUpload, IconDownload, IconCut, IconCopy, IconPaste,
-  IconRename, IconDelete, IconViewGrid, IconViewList, IconMore, IconSearch, IconChevDown, IconClose,
-  IconRefresh,
+  IconRename, IconDelete, IconViewGrid, IconViewList, IconMore, IconSearch, IconClose,
+  IconRefresh, FolderIcon, TxtIcon,
 } from './FinderIcons.jsx';
 
-// 文件资源管理器 · 工具栏（阶段 A 新设计，单行）
+// 文件资源管理器 · 工具栏（阶段 A 新设计，单行；阶段 B 下拉改走 Finder 专用菜单）
 //
 //   后退 前进 │ 面包屑 │ 新建⌄ 上传 │ 下载 │ 剪切 复制 粘贴 重命名 删除 │ 查看⌄ ··· │ 搜索
 //
-// 与可交互原型 index.html 的工具栏顺序与分组逐字对齐，仅有的两处差异是任务书规定：
-//   · 「分享」不做（设计稿自己注了「演示」，项目无此能力）
-//   · 「排序」不进工具栏（排序入口 = 列表列头点击 + 「查看」菜单，功能与快捷键不丢）
-//   · 粘贴是单按钮（不再是分裂按钮）
-//
-// 所有动作仍走 act()，落到 Finder.jsx 既有的分支 —— 行为零改变。
-// 下拉统一走全局 ContextMenu（支持分隔线 / 禁用态 / 键盘），这里只摆按钮。
-// 面包屑：段间 `/` 分隔、点击跳转、点空白或 Ctrl+L 进入编辑态（编辑态由 Finder.jsx 托管）。
+// 下拉统一走 FinderMenu（阶段 B 新组件，不再用全局 ContextMenu），
+// 通过父组件传入的 openMenu(items, { anchor }) 打开。
 
 const mi = (label, action, extra = {}) => ({ label, action, ...extra });
-
-function openAt(e, items) {
-  const r = e.currentTarget.getBoundingClientRect();
-  openContextMenu(r.left, r.bottom + 4, items);
-}
 
 function Btn({ cmd, label, icon, onClick, disabled, title, primary, isIcon, cls = '', labelCls = '', style }) {
   const c = ['tb-btn'];
@@ -56,30 +44,37 @@ export default function FinderToolbar({
   selCount, clipboard, view, showHidden, sortItems,
   query, setQuery, runSearch, searchMode,
   upStats = { activeCount: 0, totalProgress: 0 },
+  openMenu,
 }) {
   const hasSel = selCount > 0;
   const cb = clipboard;
 
   const viewItems = () => [
-    mi('图标', () => act('viewIcon'), { checked: view === 'icon' }),
-    mi('列表', () => act('viewList'), { checked: view === 'list' }),
+    mi('图标', () => act('viewIcon'), { checked: view === 'icon', icon: <IconViewGrid /> }),
+    mi('列表', () => act('viewList'), { checked: view === 'list', icon: <IconViewList /> }),
     '-',
     mi('排序方式', () => {}, { items: sortItems() }),
     '-',
     mi('显示隐藏文件', () => act('toggleHidden'), { checked: !!showHidden }),
-    mi('刷新', () => act('refresh'), { hint: 'F5' }),
+    mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
+  ];
+
+  const newItems = () => [
+    mi('文件夹', () => act('newFolder'), { icon: <FolderIcon size={16} /> }),
+    mi('文本文档', () => act('newFile'), { icon: <TxtIcon size={16} /> }),
   ];
 
   const moreItems = () => [
     mi('全选', () => act('selectAll'), { hint: 'Ctrl+A' }),
     mi('取消选择', () => act('clearSel'), { disabled: !hasSel }),
     '-',
-    mi('粘贴为副本', () => act('pasteCopy'), { disabled: !cb || cb.mode !== 'copy' }),
+    mi('粘贴为副本', () => act('pasteCopy'), { disabled: !cb || cb.mode !== 'copy', icon: <IconPaste /> }),
     mi('清空剪贴板', () => act('clearClipboard'), { disabled: !cb }),
     '-',
-    mi('上传文件夹', () => act('uploadFolder'), { disabled: isTrash }),
+    mi('上传文件', () => act('uploadFile'), { disabled: isTrash, icon: <IconUpload /> }),
+    mi('上传文件夹', () => act('uploadFolder'), { disabled: isTrash, icon: <IconUpload /> }),
     mi('前往文件夹', onStartPathEdit, { hint: 'Ctrl+L' }),
-    mi('刷新', () => act('refresh'), { hint: 'F5' }),
+    mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
   ];
 
   const trashMoreItems = () => [
@@ -87,7 +82,7 @@ export default function FinderToolbar({
     mi('取消选择', () => act('clearSel'), { disabled: !hasSel }),
     '-',
     mi('前往文件夹', onStartPathEdit, { hint: 'Ctrl+L' }),
-    mi('刷新', () => act('refresh'), { hint: 'F5' }),
+    mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
   ];
 
   const breadcrumb = (
@@ -167,8 +162,8 @@ export default function FinderToolbar({
         <span className="tb-sep" aria-hidden="true" />
         <Btn cmd="查看" label="查看" title="查看（图标 / 列表 / 排序 / 显示隐藏文件 / 刷新）" labelCls="tb-lab-opt"
           icon={view === 'list' ? <IconViewList /> : <IconViewGrid />}
-          onClick={(e) => openAt(e, viewItems())} />
-        <Btn cmd="更多" title="更多操作" isIcon icon={<IconMore />} onClick={(e) => openAt(e, trashMoreItems())} />
+          onClick={(e) => openMenu(viewItems(), { anchor: e.currentTarget })} />
+        <Btn cmd="更多" title="更多操作" isIcon icon={<IconMore />} onClick={(e) => openMenu(trashMoreItems(), { anchor: e.currentTarget })} />
         {search}
       </div>
     );
@@ -182,10 +177,7 @@ export default function FinderToolbar({
       <span className="tb-sep" aria-hidden="true" />
       <Btn cmd="新建" label="新建" title="新建（文件夹 / 文本文档）" primary icon={<IconPlus />}
         disabled={isTrash}
-        onClick={(e) => openAt(e, [
-          mi('文件夹', () => act('newFolder')),
-          mi('文本文档', () => act('newFile')),
-        ])} />
+        onClick={(e) => openMenu(newItems(), { anchor: e.currentTarget })} />
       <Btn cmd="上传" label="上传" title="上传文件" labelCls="tb-lab-opt" icon={<IconUpload />}
         cls={upStats.activeCount > 0 ? 'is-uploading' : ''}
         style={upStats.activeCount > 0 ? { '--up': `${upStats.totalProgress}%` } : undefined}
@@ -201,8 +193,8 @@ export default function FinderToolbar({
       <span className="tb-sep" aria-hidden="true" />
       <Btn cmd="查看" label="查看" title="查看（图标 / 列表 / 排序 / 显示隐藏文件 / 刷新）" labelCls="tb-lab-opt"
         icon={view === 'list' ? <IconViewList /> : <IconViewGrid />}
-        onClick={(e) => openAt(e, viewItems())} />
-      <Btn cmd="更多" title="更多操作" isIcon icon={<IconMore />} onClick={(e) => openAt(e, moreItems())} />
+        onClick={(e) => openMenu(viewItems(), { anchor: e.currentTarget })} />
+      <Btn cmd="更多" title="更多操作" isIcon icon={<IconMore />} onClick={(e) => openMenu(moreItems(), { anchor: e.currentTarget })} />
       {search}
     </div>
   );

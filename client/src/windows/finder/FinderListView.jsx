@@ -1,28 +1,61 @@
 import React from 'react';
-import { joinPath, fmtSize, fmtTime } from '../../store.js';
-import { FileIcon } from '../../icons.jsx';
+import { joinPath } from '../../store.js';
+import { FileTypeIcon, IconChevUp, IconChevDown } from './FinderIcons.jsx';
+import { fmSize, fmTypeName, fmDate } from './fmFormat.js';
 import RenameInput from './RenameInput.jsx';
 
-// 文件资源管理器 · 列表视图（名称/大小/修改时间/权限/所有者，表头可点排序）
+// 文件资源管理器 · 列表视图（阶段 B，严格按原型 .v-list / .colhead）
+//   行高 40、r8、gap 1、padding 6/8/12；列 = minmax(200,1fr) 160 140 96（名称/修改日期/类型/大小）。
+//   列头高 36、每列右 1px 分栏线、小字号、点击排序带 10px 箭头。
+//   相邻多选合并成一块圆角（sel-top/sel-mid/sel-bot），块内不出现双描边。
+
+function ColumnHead({ k, label, sort, setSort, cls }) {
+  const active = sort.key === k;
+  return (
+    <button
+      type="button"
+      className={`col-btn c-${cls}`}
+      data-sort={k}
+      onClick={() => setSort((s) => ({ key: k, asc: s.key === k ? !s.asc : true }))}
+      aria-label={`${label}${active ? `，当前${sort.asc ? '升序' : '降序'}` : ''}，单击排序`}
+    >
+      {label}
+      {active && (sort.asc ? <IconChevUp size={10} /> : <IconChevDown size={10} />)}
+    </button>
+  );
+}
+
 export default function FinderListView({
   shown, sel, renaming, cwd, clickItem, openEntry, itemMenu,
   onItemDragStart, onDropToDir, submitRename, setRenaming, sort, setSort,
 }) {
+  const selSet = new Set(sel);
+  const items = shown.map((entry, idx) => {
+    const isSel = selSet.has(entry.name);
+    const prevSel = idx > 0 && selSet.has(shown[idx - 1].name);
+    const nextSel = idx < shown.length - 1 && selSet.has(shown[idx + 1].name);
+    const selCls = isSel
+      ? `sel${!prevSel ? ' sel-top' : ''}${!nextSel ? ' sel-bot' : ''}${prevSel && nextSel ? ' sel-mid' : ''}`
+      : '';
+    return { entry, idx, isSel, cls: selCls };
+  });
+
   return (
-    <div className="list-view">
-      <div className="list-header">
-        <span className="col-name" onClick={() => setSort((s) => ({ key: 'name', asc: s.key === 'name' ? !s.asc : true }))}>名称{sort.key === 'name' ? (sort.asc ? ' ↑' : ' ↓') : ''}</span>
-        <span className="col-size" onClick={() => setSort((s) => ({ key: 'size', asc: s.key === 'size' ? !s.asc : true }))}>大小{sort.key === 'size' ? (sort.asc ? ' ↑' : ' ↓') : ''}</span>
-        <span className="col-mtime" onClick={() => setSort((s) => ({ key: 'mtime', asc: s.key === 'mtime' ? !s.asc : true }))}>修改时间{sort.key === 'mtime' ? (sort.asc ? ' ↑' : ' ↓') : ''}</span>
-        <span className="col-mode">权限</span>
-        <span className="col-owner">所有者</span>
+    <>
+      <div className="colhead" role="group" aria-label="列标题，点击排序">
+        <ColumnHead k="name" label="名称" sort={sort} setSort={setSort} cls="name" />
+        <ColumnHead k="date" label="修改日期" sort={sort} setSort={setSort} cls="date" />
+        <ColumnHead k="type" label="类型" sort={sort} setSort={setSort} cls="type" />
+        <ColumnHead k="size" label="大小" sort={sort} setSort={setSort} cls="size" />
       </div>
-      <div className="list-body">
-        {shown.map((entry, idx) => (
+      <div className="v-list" role="listbox" aria-multiselectable="true" aria-label="项目">
+        {items.map(({ entry, idx, cls }) => (
           <div
             key={entry.name + (entry.path || '')}
             data-name={entry.name}
-            className={`finder-item list-item${sel.has(entry.name) ? ' selected' : ''}`}
+            role="option"
+            aria-selected={selSet.has(entry.name)}
+            className={`finder-item item${cls ? ` ${cls}` : ''}`}
             onClick={(e) => clickItem(e, entry, idx)}
             onDoubleClick={() => openEntry(entry)}
             onContextMenu={(e) => itemMenu(e, entry)}
@@ -30,20 +63,20 @@ export default function FinderListView({
             onDragStart={(e) => !entry.trashId && onItemDragStart(e, entry)}
             onDragOver={(e) => { if (entry.type === 'dir' && !entry.isRecent) { e.preventDefault(); e.stopPropagation(); } }}
             onDrop={(e) => { if (entry.type === 'dir' && !entry.isRecent) onDropToDir(e, joinPath(cwd, entry.name)); }}
+            title={entry.name}
           >
-            <span className="col-name item-file">
-              <FileIcon name={entry.name} type={entry.type} size={20} />
+            <div className="c c-name">
+              <FileTypeIcon name={entry.name} type={entry.type} size={22} />
               {renaming === entry.name
                 ? <RenameInput value={entry.name} onSubmit={(v) => submitRename(entry.name, v)} onCancel={() => setRenaming(null)} />
-                : <span className="item-name">{entry.name}</span>}
-            </span>
-            <span className="col-size">{entry.type === 'dir' ? '—' : fmtSize(entry.size)}</span>
-            <span className="col-mtime">{fmtTime(entry.mtimeMs)}</span>
-            <span className="col-mode mono">{entry.modeStr || '—'}</span>
-            <span className="col-owner mono">{entry.uid != null ? `${entry.uid}:${entry.gid}` : '—'}</span>
+                : <span className="nm">{entry.name}</span>}
+            </div>
+            <div className="c c-date">{fmDate(entry.mtimeMs)}</div>
+            <div className="c c-type">{fmTypeName(entry.name, entry.type)}</div>
+            <div className="c c-size">{entry.type === 'dir' ? '—' : fmSize(entry.size)}</div>
           </div>
         ))}
       </div>
-    </div>
+    </>
   );
 }

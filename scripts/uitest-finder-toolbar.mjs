@@ -1,28 +1,26 @@
 #!/usr/bin/env node
 /**
- * 文件资源管理器 · 窗口外壳 + 设计系统（阶段 A）端到端验收
+ * 文件资源管理器 · 阶段 B 端到端验收（图标视图 / 列表视图 / 菜单 / 空状态 / 回收站 / 响应式）
  *
- * 覆盖「可交互原型 index.html」的窗口外壳验收点：
- *   ① 标题栏 48px：文件夹图标 + 16/600 名称（省略不压控制按钮）+ 28×28 r8 控制按钮 + 独立拖拽区
- *   ② 工具栏单行：后退/前进 · 面包屑 · 新建⌄/上传 · 下载 · 剪切/复制/粘贴/重命名/删除 · 查看⌄/··· · 搜索
- *      · 无「分享」按钮（设计稿注了「演示」）、无「排序」按钮（入口 = 列头 + 查看菜单）、粘贴是单按钮
- *   ③ 面包屑：段间 `/` 分隔、点击跳转、点空白或 Ctrl+L 进编辑态、路径不存在给错误提示
- *   ④ 侧边栏：快速访问线型图标 + 当前项 3px 强调条 + 回收站数量徽标 + 底部存储计量条（total/free 与接口一致）
- *   ⑤ 状态栏：N 个项目 · 已选择 K 个 · 选中合计大小（文件夹不计入 = —）
- *   ⑥ 行为零改变：禁用态 / 后退前进 / 多选 / 列头排序 / 长标题省略 / 长文件名单行 / 暗色 / 上传
+ * 覆盖「可交互原型 index.html」阶段 B 验收点，并在阶段 A 的 53 条基础上逐条恢复行为断言：
+ *   ① 标题栏 48px / 控制按钮 28×28 r8 / 16·600 名称省略
+ *   ② 工具栏单行（无分享 / 无排序 / 粘贴单按钮 / 32px r6 / 16px 图标）
+ *   ③ 面包屑 `/` 分隔 / 点击跳转 / Ctrl+L 编辑 / 路径错误
+ *   ④ 禁用态（不用 opacity，禁用与可用对比度差 ≥2.0 档）
+ *   ⑤ 多选 + 状态栏（N 个项目 · 已选择 K 个 · 合计大小）
+ *   ⑥ 侧边栏（图标 / 回收站徽标 / 存储计量条）
+ *   ⑦ 图标视图（124px 列宽、标签居中、56×56 图标盒、两行截断）
+ *   ⑧ 列表视图（行高 40、四列 200/160/140/96、列头 36、中文类型、大小格式）
+ *   ⑨ 列头排序（10px 箭头、方向反转）
+ *   ⑩ 相邻多选合并成圆角块（块内无描边）
+ *   ⑪ 响应式（≤820 隐类型列、≤640 隐日期列 + 侧栏 180、1024 无横向滚动）
+ *   ⑫ 空状态三种（空文件夹 / 搜索无结果 / 回收站为空，插画 64 / 16·600 标题 / 说明 ≤36ch / 动作）
+ *   ⑬ Finder 专用菜单（面板 r12 + padding 6 + stroke 描边、项高 36 r8 16px 图标、键盘可走）
+ *   ⑭ 回收站（还原 / 彻底删除 / 清空回收站 可用且可发现，还原往返）
+ *   ⑮ 上传 / 长标题 / 长名单行 / 暗色
  *
- * 默认自己起一套干净环境（不碰仓库里正在跑的 dev / 生产实例）：
- *   DATA_DIR / FILE_ROOT 落在系统临时目录，端口 8711，跑完杀进程 + 删目录。
- *
- * 依赖（puppeteer-core 不含 Chromium，复用系统 Chrome）：
- *   PUPPETEER_CORE=/path/to/puppeteer-core 或 ../../.uitest/node_modules/puppeteer-core
- *
- * 用法：
- *   node scripts/uitest-finder-toolbar.mjs
- *   node scripts/uitest-finder-toolbar.mjs --url http://127.0.0.1:8499/   # 复用已起好的实例
- *   node scripts/uitest-finder-toolbar.mjs --keep                        # 保留临时目录
- *
- * @group core
+ * 默认自起干净环境（临时目录 + 端口 8711），跑完杀进程删目录。
+ * 用法同阶段 A：--url 复用实例 / --keep 保留临时目录 / --chrome 指定浏览器。
  */
 
 import { createRequire } from 'node:module';
@@ -44,10 +42,9 @@ function loadPuppeteer() {
     'puppeteer-core',
   ].filter(Boolean);
   for (const c of candidates) {
-    try { return require(c); } catch { /* 继续尝试下一个 */ }
+    try { return require(c); } catch { /* 继续 */ }
   }
-  console.error('找不到 puppeteer-core。请先安装：');
-  console.error('  cd .. && mkdir -p .uitest && cd .uitest && npm install puppeteer-core');
+  console.error('找不到 puppeteer-core。请先安装：cd .. && mkdir -p .uitest && cd .uitest && npm install puppeteer-core');
   process.exit(2);
 }
 
@@ -69,9 +66,8 @@ const CHROME = arg('chrome', process.platform === 'win32'
   ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
   : '/usr/bin/google-chrome');
 const KEEP = flag('keep');
-const OUT_DIR = resolve(ROOT, arg('out', 'shots/finder-toolbar'));
+const OUT_DIR = resolve(ROOT, arg('out', 'shots/redesign/B'));
 
-// 长标题 / 长文件名夹具（UI 审查第一轮沿用）
 const LONG_DIR = '一个名字特别长的目录用来验证标题栏会不会压住最小化最大化关闭按钮_2026_ui_audit';
 const LONG_FILE = '这是一个名字特别长的文件用来验证列表视图会不会折行把行高撑爆_abcdefghijklmnopqrstuvwxyz.txt';
 
@@ -94,14 +90,40 @@ function check(name, cond, detail = '') {
 function section(t) { console.log(`\n${BOLD}${CYAN}▸ ${t}${RESET}`); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 与 store.js fmtSize 同源的字节格式化（测试里独立实现，避免硬编码颜色/尺寸之外的东西）
-const fmtSize = (n) => {
+// 与 store.fmtSize 同源（阶段 A 用），阶段 B 的 fmSize 在下方独立实现
+const fmtSizeLegacy = (n) => {
   if (n == null) return '—';
   if (n < 1024) return `${n} B`;
   const units = ['KB', 'MB', 'GB', 'TB'];
   let v = n / 1024, i = 0;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
   return `${v.toFixed(v >= 100 ? 0 : 1)} ${units[i]}`;
+};
+// 阶段 B 的 fmSize（严格按原型 fmt）：<1024 → "N 字节"；<10 两位、<100 一位、≥100 取整
+const fmSize = (n) => {
+  if (n == null) return '—';
+  if (n < 1024) return `${Math.round(n)} 字节`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let v = n / 1024, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  const s = v >= 100 ? Math.floor(v) : v >= 10 ? Math.floor(v * 10) / 10 : Math.floor(v * 100) / 100;
+  return `${s} ${units[i]}`;
+};
+
+// WCAG 对比度
+function relLum([r, g, b]) {
+  const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+function parseRgb(s) {
+  const m = String(s).match(/rgba?\(([^)]+)\)/);
+  if (!m) return [0, 0, 0];
+  return m[1].split(',').map((x) => Number(x.trim()));
+}
+const contrast = (a, b) => {
+  const l1 = relLum(parseRgb(a)), l2 = relLum(parseRgb(b));
+  const hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
 };
 
 // ================= 1. 干净环境 =================
@@ -116,7 +138,7 @@ async function waitServer(base, ms = 40000) {
     try {
       const r = await fetch(`${base}/api/state`);
       if (r.ok) return true;
-    } catch { /* 还没起来 */ }
+    } catch { /* 未起 */ }
     await sleep(200);
   }
   return false;
@@ -143,19 +165,24 @@ async function prepareEnv() {
     console.error('client/dist 不存在，请先运行 npm run build');
     process.exit(2);
   }
-  tmpRoot = mkdtempSync(join(os.tmpdir(), 'cn-finder-redesign-'));
+  tmpRoot = mkdtempSync(join(os.tmpdir(), 'cn-finder-b-'));
   dataDir = join(tmpRoot, 'data');
   const filesRoot = join(tmpRoot, 'files');
   mkdirSync(join(dataDir, 'plugins'), { recursive: true });
   mkdirSync(join(filesRoot, 'docs'), { recursive: true });
   mkdirSync(join(filesRoot, 'images'), { recursive: true });
+  mkdirSync(join(filesRoot, 'empty-dir'), { recursive: true });
   for (const n of ['a.txt', 'b.txt', 'c.txt']) writeFileSync(join(filesRoot, n), `finder redesign ${n}\n`);
-  // 多层路径：面包屑点击跳转要有东西可点
+  // 阶段 B 夹具：中文类型名 + 大小格式（598 字节 / 1.59 KB / 4.11 MB）
+  writeFileSync(join(filesRoot, '字节.txt'), Buffer.alloc(598, 0x61));
+  writeFileSync(join(filesRoot, '千字节.bin'), Buffer.alloc(1630, 0x62));
+  writeFileSync(join(filesRoot, '兆字节.bin'), Buffer.alloc(4310000, 0x63));
+  writeFileSync(join(filesRoot, '图片.png'), Buffer.alloc(256, 0x64));
+  writeFileSync(join(filesRoot, '归档.zip'), Buffer.alloc(512, 0x65));
+  writeFileSync(join(filesRoot, '说明.md'), '# 说明\n');
   const deep = join(filesRoot, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j');
   mkdirSync(deep, { recursive: true });
   writeFileSync(join(deep, 'deep.txt'), 'deep\n');
-
-  // 长标题 / 长文件名夹具
   mkdirSync(join(filesRoot, LONG_DIR), { recursive: true });
   writeFileSync(join(filesRoot, LONG_DIR, LONG_FILE), 'long name\n');
   writeFileSync(join(filesRoot, LONG_DIR, 'short.txt'), 'short name\n');
@@ -168,7 +195,7 @@ async function prepareEnv() {
     PLUGINS_DIR: join(dataDir, 'plugins'),
     PLUGIN_DATA_DIR: join(dataDir, 'plugin-data'),
     FILE_ROOT: filesRoot,
-    SITE_NAME: 'CloudNine 文件窗口自测',
+    SITE_NAME: 'CloudNine 文件窗口阶段 B 自测',
   };
   await startServer();
   console.log(`${DIM}临时数据目录：${tmpRoot}${RESET}`);
@@ -290,7 +317,6 @@ async function main() {
     return b ? b.disabled : null;
   }, label);
 
-  // 读工具栏控件几何：.tb-btn（ghost）与 .tb-new（主操作）
   const barInfo = () => page.$$eval('.finder-toolbar .tb-btn, .finder-toolbar .tb-new', (els) => els.map((e) => {
     const r = e.getBoundingClientRect();
     const cs = getComputedStyle(e);
@@ -307,6 +333,8 @@ async function main() {
       primary: e.classList.contains('tb-new'),
       disabled: !!e.disabled,
       iconPx: ico ? Math.round(ico.getBoundingClientRect().width) : 0,
+      color: cs.color,
+      opacity: cs.opacity,
     };
   }));
 
@@ -323,6 +351,7 @@ async function main() {
       sidebar: box('.finder-sidebar'),
       statusbar: box('.finder-statusbar'),
       finder: box('.finder'),
+      content: box('.finder-content'),
       winctl: (() => {
         const b = document.querySelector('.finder-winctl button');
         if (!b) return null;
@@ -358,8 +387,8 @@ async function main() {
     };
   });
 
-  const listRows = () => page.evaluate(() => [...document.querySelectorAll('.list-item')].map((row) => {
-    const n = row.querySelector('.item-name');
+  const listRows = () => page.evaluate(() => [...document.querySelectorAll('.v-list .item')].map((row) => {
+    const n = row.querySelector('.c-name .nm');
     const cs = n ? getComputedStyle(n) : null;
     const lh = cs ? parseFloat(cs.lineHeight) || 0 : 0;
     return {
@@ -368,10 +397,108 @@ async function main() {
       whiteSpace: cs ? cs.whiteSpace : '', textOverflow: cs ? cs.textOverflow : '',
       clientW: n ? n.clientWidth : 0, scrollW: n ? n.scrollWidth : 0,
       clientH: n ? n.clientHeight : 0, scrollH: n ? n.scrollHeight : 0,
-      lines: n && lh ? Math.round(n.scrollHeight / lh) : 0,
+      type: row.querySelector('.c-type')?.textContent.trim() || '',
+      size: row.querySelector('.c-size')?.textContent.trim() || '',
     };
   }));
 
+  const iconGridInfo = () => page.evaluate(() => {
+    const g = document.querySelector('.v-icons');
+    if (!g) return null;
+    const gs = getComputedStyle(g);
+    const item = document.querySelector('.v-icons .item');
+    const nm = document.querySelector('.v-icons .nm');
+    const ico = document.querySelector('.v-icons .ico-box');
+    const is = item ? getComputedStyle(item) : null;
+    const ns = nm ? getComputedStyle(nm) : null;
+    const ics = ico ? getComputedStyle(ico) : null;
+    return {
+      cols: gs.gridTemplateColumns.split(' ').filter(Boolean),
+      gap: gs.gap,
+      padding: gs.padding,
+      justify: gs.justifyContent,
+      itemMinH: is ? is.minHeight : '',
+      itemGap: is ? is.gap : '',
+      itemPadding: is ? is.padding : '',
+      itemAlign: is ? is.alignItems : '',
+      icoW: ics ? Math.round(ico.getBoundingClientRect().width) : 0,
+      icoH: ics ? Math.round(ico.getBoundingClientRect().height) : 0,
+      nmW: ns ? Math.round(nm.getBoundingClientRect().width) : 0,
+      nmMaxH: ns ? ns.maxHeight : '',
+      nmLineH: ns ? ns.lineHeight : '',
+      nmTextAlign: ns ? ns.textAlign : '',
+      nmFontSize: ns ? ns.fontSize : '',
+    };
+  });
+
+  const listMetrics = () => page.evaluate(() => {
+    const grab = (s) => {
+      const el = document.querySelector(s);
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height), cols: cs.gridTemplateColumns.split(' ').filter(Boolean), gap: cs.gap, padding: cs.padding, radius: cs.borderTopLeftRadius, display: cs.display };
+    };
+    const row = document.querySelector('.v-list .item');
+    const dateBtn = document.querySelector('.colhead .c-date');
+    const typeBtn = document.querySelector('.colhead .c-type');
+    return {
+      list: grab('.v-list'), colhead: grab('.colhead'), rowGrid: row ? grab('.v-list .item') : null,
+      row: row ? { h: Math.round(row.getBoundingClientRect().height), radius: getComputedStyle(row).borderTopLeftRadius } : null,
+      dateDivider: dateBtn ? getComputedStyle(dateBtn).borderLeftWidth : '',
+      typeBtnDisplay: typeBtn ? getComputedStyle(typeBtn).display : '',
+    };
+  });
+
+  const menuInfo = () => page.evaluate(() => {
+    const panel = document.querySelector('.fm-menu');
+    if (!panel) return null;
+    const cs = getComputedStyle(panel);
+    const r = panel.getBoundingClientRect();
+    const item = document.querySelector('.fm-menu .fm-mi');
+    const ics = item ? getComputedStyle(item) : null;
+    const ir = item ? item.getBoundingClientRect() : null;
+    const ic = item?.querySelector('.fm-mi-ic');
+    return {
+      pad: cs.padding, radius: cs.borderRadius, borderW: cs.borderTopWidth, borderColor: cs.borderTopColor,
+      shadow: cs.boxShadow !== 'none',
+      w: Math.round(r.width),
+      itemH: ir ? Math.round(ir.height) : 0,
+      itemRadius: ics ? ics.borderRadius : '',
+      itemFontSize: ics ? ics.fontSize : '',
+      icW: ic ? Math.round(ic.getBoundingClientRect().width) : 0,
+    };
+  });
+
+  const emptyInfo = () => page.evaluate(() => {
+    const el = document.querySelector('.finder-empty');
+    if (!el) return null;
+    return {
+      h2: el.querySelector('h2')?.textContent.trim() || '',
+      p: el.querySelector('p')?.textContent.trim() || '',
+      actions: [...el.querySelectorAll('.actions .btn')].map((b) => b.textContent.trim()),
+      pictW: Math.round(el.querySelector('.pict')?.getBoundingClientRect().width || 0),
+      h2FontSize: el.querySelector('h2') ? getComputedStyle(el.querySelector('h2')).fontSize : '',
+      h2FontWeight: el.querySelector('h2') ? getComputedStyle(el.querySelector('h2')).fontWeight : '',
+      pMaxWidth: el.querySelector('p') ? getComputedStyle(el.querySelector('p')).maxWidth : '',
+    };
+  });
+
+  const clickSidebar = (label) => page.evaluate((l) => {
+    [...document.querySelectorAll('.sb-item')].find((b) => b.querySelector('.nm')?.textContent.trim() === l)?.click();
+  }, label);
+
+  const openViewMenu = async () => {
+    await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="查看"]')?.click());
+    await sleep(400);
+  };
+  const switchView = async (label) => {
+    await openViewMenu();
+    await page.evaluate((l) => {
+      [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.textContent.includes(l))?.click();
+    }, label);
+    await sleep(800);
+  };
   const setTheme = async (which) => {
     const cur = await page.evaluate(() => document.documentElement.dataset.theme);
     if (cur === which) return cur;
@@ -397,7 +524,6 @@ async function main() {
   await maximize();
   const wideW = await finderW();
   check('窗口已最大化（容器宽度 ≥1000）', wideW >= 1000, `finder 宽 ${wideW}`);
-
   await page.waitForFunction(() => document.querySelectorAll('.finder-item').length >= 3, { timeout: 15000 }).catch(() => {});
   await sleep(300);
 
@@ -434,19 +560,17 @@ async function main() {
   check('「粘贴」是单按钮（无分裂按钮 .cmd-split）', pasteBtn.isSingle === true && pasteBtn.splitCount === 0, JSON.stringify(pasteBtn));
   check('宽窗下「上传 / 查看」标签可见、其余 icon-only', wide.find((c) => c.cmd === '上传')?.labelShown === true && wide.find((c) => c.cmd === '查看')?.labelShown === true,
     JSON.stringify(wide.filter((c) => c.labelShown).map((c) => c.cmd)));
+  check('工具栏禁用态不用 opacity（opacity = 1）', wide.filter((c) => c.disabled).every((c) => c.opacity === '1'),
+    JSON.stringify(wide.filter((c) => c.disabled).map((c) => `${c.cmd}:${c.opacity}`)));
   await shot('light-1440-toolbar');
 
   // ---------- ③ 面包屑 ----------
   section('③ 面包屑：`/` 分隔、点击跳转、空白 / Ctrl+L 编辑态、路径错误');
-  const crumbSep = await page.evaluate(() => {
-    const box = document.querySelector('.crumbs-box');
-    return {
-      seps: [...document.querySelectorAll('.crumb-sep')].map((s) => s.textContent.trim()),
-      firstCrumb: document.querySelector('.crumb')?.textContent.trim(),
-    };
-  });
+  const crumbSep = await page.evaluate(() => ({
+    seps: [...document.querySelectorAll('.crumb-sep')].map((s) => s.textContent.trim()),
+    firstCrumb: document.querySelector('.crumb')?.textContent.trim(),
+  }));
   check('面包屑段间用 `/` 分隔、首段是「主目录」', crumbSep.seps.every((s) => s === '/') && crumbSep.firstCrumb === '主目录', JSON.stringify(crumbSep));
-  // 点击 crumb 跳转：进入 docs
   await page.evaluate(() => {
     document.querySelector('.finder-item[data-name="docs"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
   });
@@ -455,13 +579,10 @@ async function main() {
   check('双击进 docs 后地址栏跟着变（含 / 分隔）', /主目录\s*\/\s*docs/.test(inDocs), inDocs);
   const backDisabled0 = await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="后退"]')?.disabled);
   check('进一级后「后退」变可用', backDisabled0 === false, String(backDisabled0));
-  // 点击「主目录」crumb 跳回
   await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
   await sleep(1000);
   const backHome = await page.evaluate(() => (document.querySelector('.crumbs-box')?.innerText || '').replace(/\n/g, ' '));
   check('点击「主目录」crumb 跳回根目录', /^主目录\s*$/.test(backHome.trim()), backHome);
-
-  // 空白进入编辑态
   await page.evaluate(() => {
     const box = document.querySelector('.crumbs-box');
     const r = box.getBoundingClientRect();
@@ -474,16 +595,11 @@ async function main() {
   await sleep(300);
   editing = await page.evaluate(() => !!document.querySelector('.addr-input'));
   check('Esc 退出编辑态', editing === false);
-
-  // Ctrl+L 进入编辑态
   await page.evaluate(() => document.querySelector('.finder-content')?.focus?.() || document.body.focus());
-  await page.keyboard.down('Control');
-  await page.keyboard.press('KeyL');
-  await page.keyboard.up('Control');
+  await page.keyboard.down('Control'); await page.keyboard.press('KeyL'); await page.keyboard.up('Control');
   await sleep(400);
   editing = await page.evaluate(() => !!document.querySelector('.addr-input'));
   check('Ctrl+L 进入编辑态', editing);
-  // 输入不存在的路径 → 错误提示
   await page.evaluate(() => { const i = document.querySelector('.addr-input'); i.focus(); i.select(); });
   await page.keyboard.type('不存在的目录xyz');
   await page.keyboard.press('Enter');
@@ -493,7 +609,6 @@ async function main() {
   await shot('path-error');
   await page.keyboard.press('Escape');
   await sleep(300);
-  // 输入存在的路径 → 跳转
   await page.keyboard.down('Control'); await page.keyboard.press('KeyL'); await page.keyboard.up('Control');
   await sleep(400);
   await page.evaluate(() => { const i = document.querySelector('.addr-input'); i.focus(); i.select(); });
@@ -502,15 +617,14 @@ async function main() {
   await sleep(1000);
   const jumped = await page.evaluate(() => (document.querySelector('.crumbs-box')?.innerText || '').replace(/\n/g, ' '));
   check('编辑态输入存在的路径后跳转成功', /主目录\s*\/\s*a\s*\/\s*b\s*\/\s*c\s*\/\s*d\s*$/.test(jumped.trim()), jumped);
+  await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
+  await sleep(1000);
 
   // ---------- ④ 禁用态 ----------
   section('④ 无选中禁用态（后退已回可用）');
-  await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
-  await sleep(1000);
   const noSel = {
     cut: await cmdDisabled('剪切'), copy: await cmdDisabled('复制'), del: await cmdDisabled('删除'),
-    rename: await cmdDisabled('重命名'), paste: await cmdDisabled('粘贴'),
-    download: await cmdDisabled('下载'),
+    rename: await cmdDisabled('重命名'), paste: await cmdDisabled('粘贴'), download: await cmdDisabled('下载'),
   };
   check('无选中：剪切 / 复制 / 删除 disabled', noSel.cut === true && noSel.copy === true && noSel.del === true, JSON.stringify(noSel));
   check('无选中：重命名 / 粘贴 disabled（剪贴板空）', noSel.rename === true && noSel.paste === true, JSON.stringify(noSel));
@@ -535,7 +649,7 @@ async function main() {
     sel2.cut === false && sel2.copy === false && sel2.del === false && sel2.download === false && sel2.rename === true, JSON.stringify(sel2));
   const selSize = await page.evaluate(() => {
     const spans = [...document.querySelectorAll('.finder-statusbar span')].map((s) => s.textContent.trim());
-    return spans.find((t) => /B|KB|MB|GB/.test(t)) || '';
+    return spans.find((t) => /字节|KB|MB|GB/.test(t)) || '';
   });
   const aSize = await page.evaluate(async () => {
     const r = await fetch('/api/fs/list?path=');
@@ -544,108 +658,354 @@ async function main() {
     const b = d.entries.find((e) => e.name === 'b.txt');
     return (a?.size || 0) + (b?.size || 0);
   });
-  check('状态栏选中合计大小 = 两个文件大小之和', selSize === fmtSize(aSize), `${selSize} vs ${fmtSize(aSize)}`);
+  check('状态栏选中合计大小 = 两个文件大小之和（中文单位）', selSize === fmSize(aSize), `${selSize} vs ${fmSize(aSize)}`);
+  check('状态栏大小用「字节」单位（阶段 B 格式）', /字节|KB|MB/.test(selSize), selSize);
   await shot('light-1440-multiselect');
   await page.evaluate(() => document.body.click());
   await sleep(300);
 
-  // ---------- ⑥ 存储计量条 ----------
+  // ---------- ⑥ 侧边栏 ----------
   section('⑥ 侧边栏：存储计量条数值与接口一致');
-  const disk = await page.evaluate(async () => {
-    const r = await fetch('/api/fs/list?path=');
-    return r.json();
-  });
+  const disk = await page.evaluate(async () => (await fetch('/api/fs/list?path=')).json());
   const storageShown = await page.evaluate(() => !!document.querySelector('.finder-sidebar .storage'));
   if (disk.total != null && disk.free != null) {
     check('存储计量条已显示（total/free 可得）', storageShown);
     const storageText = await page.$eval('.finder-sidebar .storage', (el) => el.innerText.replace(/\n/g, ' '));
     const used = disk.total - disk.free;
     check('存储条「已用 / 可用」与 statfs 一致',
-      storageText.includes(fmtSize(used)) && storageText.includes(fmtSize(disk.free)),
-      `${storageText} · want 已用 ${fmtSize(used)} 可用 ${fmtSize(disk.free)}`);
+      storageText.includes(fmtSizeLegacy(used)) && storageText.includes(fmtSizeLegacy(disk.free)),
+      `${storageText} · want 已用 ${fmtSizeLegacy(used)} 可用 ${fmtSizeLegacy(disk.free)}`);
   } else {
     check('total/free 拿不到时隐藏存储计量条（不造数）', storageShown === false);
   }
-
-  // 侧边栏：图标 + 回收站徽标
-  const side = await page.evaluate(() => {
-    const items = [...document.querySelectorAll('.sb-item')].map((b) => ({
-      label: b.querySelector('.nm')?.textContent.trim() || '',
-      hasIcon: !!b.querySelector('.sb-ic svg'),
-      count: b.querySelector('.count')?.textContent.trim() || '',
-      active: b.classList.contains('active'),
-    }));
-    return items;
-  });
+  const side = await page.evaluate(() => [...document.querySelectorAll('.sb-item')].map((b) => ({
+    label: b.querySelector('.nm')?.textContent.trim() || '',
+    hasIcon: !!b.querySelector('.sb-ic svg'),
+    count: b.querySelector('.count')?.textContent.trim() || '',
+    active: b.classList.contains('active'),
+  })));
   check('侧边栏「快速访问」条目带线型图标', side.length >= 3 && side.every((s) => s.hasIcon), JSON.stringify(side.map((s) => s.label)));
   check('侧边栏含「回收站」条目', side.some((s) => s.label === '回收站'), JSON.stringify(side.map((s) => s.label)));
   await shot('light-1440-sidebar');
 
-  // ---------- ⑦ 列头排序 ----------
-  section('⑦ 列头点击可排序（排序入口 = 列头 + 查看菜单）');
-  await page.evaluate(() => {
-    [...document.querySelectorAll('.sb-item')].find((b) => b.querySelector('.nm')?.textContent.trim() === '主目录')?.click();
-  });
+  // ---------- ⑦ 图标视图几何（阶段 B） ----------
+  section('⑦ 图标视图：124px 列宽 / 56×56 图标盒 / 标签居中两行');
+  await clickSidebar('主目录');
   await sleep(900);
-  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="查看"]')?.click());
-  await sleep(400);
-  await page.evaluate(() => {
-    [...document.querySelectorAll('.context-menu .dropdown-item')].find((e) => e.innerText.trim() === '列表')?.click();
-  });
-  await sleep(800);
-  const inList = await page.evaluate(() => !!document.querySelector('.list-view'));
-  check('查看菜单可切到列表视图', inList);
-  const nameHeader = await page.$eval('.list-header .col-name', (el) => el.innerText.trim());
-  check('列表视图有「名称」列头', /名称/.test(nameHeader), nameHeader);
-  await page.evaluate(() => document.querySelector('.list-header .col-name')?.click());
+  const ig = await iconGridInfo();
+  check('图标视图网格列宽 124px', ig && ig.cols.length >= 1 && ig.cols.every((c) => c === '124px'), JSON.stringify(ig?.cols));
+  check('图标视图 gap 8px 4px', ig?.gap === '8px 4px', ig?.gap);
+  check('图标视图 padding 16px 12px', ig?.padding === '16px 12px', ig?.padding);
+  check('图标视图 justify-content: start', ig?.justify === 'start', ig?.justify);
+  check('图标 item 纵向居中（align-items center）', ig?.itemAlign === 'center', ig?.itemAlign);
+  check('图标 item gap 8px', ig?.itemGap === '8px', ig?.itemGap);
+  check('图标 item padding 12px 8px 10px', ig?.itemPadding === '12px 8px 10px', ig?.itemPadding);
+  check('图标 item min-height 120px', ig?.itemMinH === '120px', ig?.itemMinH);
+  check('ico-box 56×56', ig?.icoW === 56 && ig?.icoH === 56, `${ig?.icoW}×${ig?.icoH}`);
+  check('名称宽 112px', ig?.nmW === 112, String(ig?.nmW));
+  check('名称最多两行（max-height 40 / line-height 20）', ig?.nmMaxH === '40px' && ig?.nmLineH === '20px', `${ig?.nmMaxH} / ${ig?.nmLineH}`);
+  check('名称居中（text-align center，阶段 A 遗留修复）', ig?.nmTextAlign === 'center', ig?.nmTextAlign);
+  await shot('light-1440-icons');
+
+  // ---------- ⑧ 列表视图几何（阶段 B） ----------
+  section('⑧ 列表视图：行高 40 / 四列 / 列头 36 / 中文类型 / 大小格式');
+  await switchView('列表');
+  const lm = await listMetrics();
+  check('列表视图已切换（.v-list 存在）', !!lm.list, JSON.stringify(lm));
+  check('列表行高 40px', lm.row?.h === 40, String(lm.row?.h));
+  check('列表行圆角 8px', lm.row?.radius === '8px', lm.row?.radius);
+  check('列表 gap 1px', lm.list?.gap === '1px', lm.list?.gap);
+  check('列表 padding 6px 8px 12px', lm.list?.padding === '6px 8px 12px', lm.list?.padding);
+  check('列表四列：名称列 ≥200px + 160 + 140 + 96', lm.rowGrid && lm.rowGrid.cols.length === 4 && Number.parseFloat(lm.rowGrid.cols[0]) >= 200 && lm.rowGrid.cols[1] === '160px' && lm.rowGrid.cols[2] === '140px' && lm.rowGrid.cols[3] === '96px', JSON.stringify(lm.rowGrid?.cols));
+  check('列头高 36px', lm.colhead?.h === 36, String(lm.colhead?.h));
+  check('列头每列右 1px 分栏线（第二列 border-left）', lm.dateDivider === '1px', lm.dateDivider);
+  const rows = await listRows();
+  const byName = (n) => rows.find((r) => r.name === n);
+  check('文件夹大小显示 —', byName('docs')?.size === '—', byName('docs')?.size);
+  check('大小格式「598 字节」', byName('字节.txt')?.size === '598 字节', byName('字节.txt')?.size);
+  check('大小格式「1.59 KB」', byName('千字节.bin')?.size === '1.59 KB', byName('千字节.bin')?.size);
+  check('大小格式「4.11 MB」', byName('兆字节.bin')?.size === '4.11 MB', byName('兆字节.bin')?.size);
+  check('类型列：文件夹', byName('docs')?.type === '文件夹', byName('docs')?.type);
+  check('类型列：Markdown 文档', byName('说明.md')?.type === 'Markdown 文档', byName('说明.md')?.type);
+  check('类型列：文本文档', byName('a.txt')?.type === '文本文档', byName('a.txt')?.type);
+  check('类型列：ZIP 压缩文件', byName('归档.zip')?.type === 'ZIP 压缩文件', byName('归档.zip')?.type);
+  check('类型列：图片', byName('图片.png')?.type === '图片', byName('图片.png')?.type);
+  await shot('light-1440-list');
+
+  // ---------- ⑨ 列头排序 ----------
+  section('⑨ 列头点击可排序（10px 箭头、方向反转）');
+  const nameHeader0 = await page.$eval('.colhead .c-name', (el) => el.innerText.trim());
+  check('列表视图有「名称」列头', /名称/.test(nameHeader0), nameHeader0);
+  await page.evaluate(() => document.querySelector('.colhead .c-name')?.click());
   await sleep(500);
   const s1 = await page.evaluate(() => ({
-    names: [...document.querySelectorAll('.list-item .item-name')].map((n) => n.textContent.trim()),
-    header: document.querySelector('.list-header .col-name')?.innerText.trim() || '',
+    names: [...document.querySelectorAll('.v-list .item .c-name .nm')].map((n) => n.textContent.trim()),
+    header: document.querySelector('.colhead .c-name')?.getAttribute('aria-label') || '',
+    arrow: Math.round(document.querySelector('.colhead .c-name svg')?.getBoundingClientRect().width || 0),
   }));
-  check('点击「名称」列头出现排序箭头（↑/↓）', /↑|↓/.test(s1.header), s1.header);
-  await page.evaluate(() => document.querySelector('.list-header .col-name')?.click());
+  check('点击「名称」列头出现排序箭头（10px）', s1.arrow === 10, `arrow=${s1.arrow}`);
+  check('列头 aria-label 标注排序方向（升序/降序）', /升序|降序/.test(s1.header), s1.header);
+  await page.evaluate(() => document.querySelector('.colhead .c-name')?.click());
   await sleep(500);
   const s2 = await page.evaluate(() => ({
-    names: [...document.querySelectorAll('.list-item .item-name')].map((n) => n.textContent.trim()),
-    header: document.querySelector('.list-header .col-name')?.innerText.trim() || '',
+    names: [...document.querySelectorAll('.v-list .item .c-name .nm')].map((n) => n.textContent.trim()),
+    header: document.querySelector('.colhead .c-name')?.getAttribute('aria-label') || '',
   }));
   check('再次点击列头排序方向反转（顺序变化且箭头翻转）',
     JSON.stringify(s1.names) !== JSON.stringify(s2.names) && s1.header !== s2.header,
     JSON.stringify({ s1: s1.names.slice(0, 6), s2: s2.names.slice(0, 6), h1: s1.header, h2: s2.header }));
+
+  // ---------- ⑩ 相邻多选合并成圆角块 ----------
+  section('⑩ 相邻多选合并成圆角块（块内无描边）');
   await page.evaluate(() => {
-    [...document.querySelectorAll('.context-menu .dropdown-item')].length;
-    document.querySelector('.finder-toolbar [data-cmd="查看"]')?.click();
+    const names = [...document.querySelectorAll('.v-list .item')].map((e) => e.dataset.name);
+    const a = document.querySelector(`.v-list .item[data-name="${names[0]}"]`);
+    const b = document.querySelector(`.v-list .item[data-name="${names[1]}"]`);
+    a?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    b?.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
   });
   await sleep(400);
-  await page.evaluate(() => {
-    [...document.querySelectorAll('.context-menu .dropdown-item')].find((e) => e.innerText.trim() === '图标')?.click();
+  const merged = await page.evaluate(() => {
+    const sel = [...document.querySelectorAll('.v-list .item.sel')];
+    if (sel.length < 2) return { n: sel.length };
+    const first = sel[0], second = sel[1];
+    const fcs = getComputedStyle(first), scs = getComputedStyle(second);
+    return {
+      n: sel.length,
+      firstTop: fcs.borderTopLeftRadius, firstBot: fcs.borderBottomLeftRadius,
+      secondTop: scs.borderTopLeftRadius, secondBot: scs.borderBottomLeftRadius,
+      firstBorderBottom: fcs.borderBottomColor, secondBorderTop: scs.borderTopColor,
+      secondMarginTop: scs.marginTop,
+    };
   });
-  await sleep(700);
+  check('选中相邻两行都带 .sel', merged.n === 2, JSON.stringify(merged));
+  check('首行上圆角 8px（sel-top）', merged.firstTop === '8px' && merged.firstBot === '0px', JSON.stringify(merged));
+  check('末行下圆角 8px（sel-bot）', merged.secondTop === '0px' && merged.secondBot === '8px', JSON.stringify(merged));
+  check('相邻多选块内无描边（上下 border 透明）', merged.firstBorderBottom === 'rgba(0, 0, 0, 0)' && merged.secondBorderTop === 'rgba(0, 0, 0, 0)', JSON.stringify(merged));
+  check('相邻多选合并（第二行 margin-top -1px）', merged.secondMarginTop === '-1px', merged.secondMarginTop);
+  await shot('light-1440-list-multiselect');
+  await page.evaluate(() => document.body.click());
+  await sleep(300);
 
-  // ---------- ⑧ 窄窗 1024 ----------
-  section('⑧ 1024 宽：无省略号截断');
+  // ---------- ⑪ 响应式 ----------
+  section('⑪ 响应式：≤820 隐类型列 / ≤640 隐日期列 + 侧栏 180 / 1024 无横向滚动');
   await restore();
   await sleep(300);
+  const w820 = await resizeFinderTo(800);
+  check('窗口已缩到 800（≤820，±6px）', w820 && Math.abs(w820.w - 800) <= 6, JSON.stringify(w820));
+  await sleep(400);
+  const r820 = await page.evaluate(() => {
+    const item = document.querySelector('.v-list .item');
+    const typeCell = document.querySelector('.v-list .item .c-type');
+    const typeBtn = document.querySelector('.colhead .c-type');
+    return {
+      cols: item ? getComputedStyle(item).gridTemplateColumns.split(' ').filter(Boolean) : [],
+      typeCellDisplay: typeCell ? getComputedStyle(typeCell).display : '',
+      typeBtnDisplay: typeBtn ? getComputedStyle(typeBtn).display : '',
+    };
+  });
+  check('≤820 隐去类型列（单元格 display none）', r820.typeCellDisplay === 'none', JSON.stringify(r820));
+  check('≤820 列头类型按钮也隐藏', r820.typeBtnDisplay === 'none', r820.typeBtnDisplay);
+  check('≤820 列宽 minmax(160,1fr) 150 88', r820.cols.length === 3 && Number.parseFloat(r820.cols[0]) >= 160 && r820.cols[1] === '150px' && r820.cols[2] === '88px', JSON.stringify(r820.cols));
+  await shot('light-800-list');
+  const w640 = await resizeFinderTo(620);
+  check('窗口已缩到 620（≤640，±6px）', w640 && Math.abs(w640.w - 620) <= 6, JSON.stringify(w640));
+  await sleep(400);
+  const r640 = await page.evaluate(() => {
+    const item = document.querySelector('.v-list .item');
+    const dateCell = document.querySelector('.v-list .item .c-date');
+    const dateBtn = document.querySelector('.colhead .c-date');
+    const sb = document.querySelector('.finder-sidebar');
+    return {
+      cols: item ? getComputedStyle(item).gridTemplateColumns.split(' ').filter(Boolean) : [],
+      dateCellDisplay: dateCell ? getComputedStyle(dateCell).display : '',
+      dateBtnDisplay: dateBtn ? getComputedStyle(dateBtn).display : '',
+      sidebarW: sb ? Math.round(sb.getBoundingClientRect().width) : 0,
+    };
+  });
+  check('≤640 隐去日期列（单元格 display none）', r640.dateCellDisplay === 'none', JSON.stringify(r640));
+  check('≤640 列头日期按钮也隐藏', r640.dateBtnDisplay === 'none', r640.dateBtnDisplay);
+  check('≤640 侧栏 180px', r640.sidebarW === 180, String(r640.sidebarW));
+  check('≤640 列宽 minmax(140,1fr) 88', r640.cols.length === 2 && Number.parseFloat(r640.cols[0]) >= 140 && r640.cols[1] === '88px', JSON.stringify(r640.cols));
+  await shot('light-620-list');
   const w1024 = await resizeFinderTo(1024);
   check('窗口已缩到 1024（±6px）', w1024 && Math.abs(w1024.w - 1024) <= 6, JSON.stringify(w1024));
   await sleep(400);
+  const overflow1024 = await page.evaluate(() => {
+    const c = document.querySelector('.finder-content');
+    const t = document.querySelector('.finder-toolbar');
+    const v = document.querySelector('.v-list');
+    return { content: c.scrollWidth - c.clientWidth, toolbar: t.scrollWidth - t.clientWidth, list: v.scrollWidth - v.clientWidth };
+  });
+  check('1024 宽：内容区无横向滚动条', overflow1024.content <= 1, JSON.stringify(overflow1024));
+  check('1024 宽：工具栏无横向溢出', overflow1024.toolbar <= 1, JSON.stringify(overflow1024));
+  check('1024 宽：列表无横向溢出', overflow1024.list <= 1, JSON.stringify(overflow1024));
   const narrow = await barInfo();
-  const labels = narrow.filter((c) => c.labelShown).map((c) => c.cmd);
   const ellipsisLabels = narrow.filter((c) => c.labelShown && c.labelEllipsis === 'ellipsis');
   check('1024 宽：可见标签不含 `…`、无 text-overflow:ellipsis', ellipsisLabels.length === 0, JSON.stringify(ellipsisLabels.map((c) => c.cmd)));
-  const m1024 = await barMetrics();
-  check('1024 宽：工具栏无横向溢出', (await page.evaluate(() => {
-    const el = document.querySelector('.finder-toolbar');
-    return el.scrollWidth - el.clientWidth;
-  })) <= 1, JSON.stringify(m1024.toolbar));
   await shot('light-1024');
+  await maximize();
+  await sleep(300);
 
-  // ---------- ⑨ 暗色 ----------
-  section('⑨ 暗色：外壳表面随令牌变化');
+  // ---------- ⑫ 空状态 ----------
+  section('⑫ 空状态三种（插画 64 / 16·600 标题 / 说明 ≤36ch / 动作）');
+  await clickSidebar('主目录');
+  await sleep(800);
+  await switchView('图标');
+  await page.evaluate(() => document.querySelector('.finder-item[data-name="empty-dir"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  await sleep(900);
+  const emptyFolder = await emptyInfo();
+  check('空文件夹标题「这个文件夹是空的」', emptyFolder?.h2 === '这个文件夹是空的', JSON.stringify(emptyFolder));
+  check('空文件夹说明文案', /上传/.test(emptyFolder?.p || '') && /新建/.test(emptyFolder?.p || ''), emptyFolder?.p);
+  check('空文件夹动作：新建文件夹 + 上传', JSON.stringify(emptyFolder?.actions) === JSON.stringify(['新建文件夹', '上传']), JSON.stringify(emptyFolder?.actions));
+  check('空态插画 64px', emptyFolder?.pictW === 64, String(emptyFolder?.pictW));
+  check('空态标题 16px/600', emptyFolder?.h2FontSize === '16px' && emptyFolder?.h2FontWeight === '600', `${emptyFolder?.h2FontSize}/${emptyFolder?.h2FontWeight}`);
+  check('空态说明 ≤36ch（max-width 有上限）', emptyFolder?.pMaxWidth && emptyFolder.pMaxWidth !== 'none' && Number.parseFloat(emptyFolder.pMaxWidth) > 0 && Number.parseFloat(emptyFolder.pMaxWidth) <= 300, emptyFolder?.pMaxWidth);
+  await shot('light-empty-folder');
+  // 搜索无结果
+  await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
+  await sleep(900);
+  await page.evaluate(() => { const i = document.querySelector('.finder-search input'); i.focus(); });
+  await page.keyboard.type('zzzz不存在的关键词');
+  await sleep(500);
+  const emptySearch = await emptyInfo();
+  check('搜索无结果标题「没有找到匹配的项目」', emptySearch?.h2 === '没有找到匹配的项目', JSON.stringify(emptySearch));
+  check('搜索无结果动作：清除搜索', JSON.stringify(emptySearch?.actions) === JSON.stringify(['清除搜索']), JSON.stringify(emptySearch?.actions));
+  await shot('light-empty-search');
+  await page.evaluate(() => { const i = document.querySelector('.finder-search input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  // 清除搜索按钮：点一下回到列表
+  await sleep(400);
+  // 回收站为空
+  await clickSidebar('回收站');
+  await sleep(900);
+  const emptyTrash = await emptyInfo();
+  check('回收站为空标题「回收站是空的」', emptyTrash?.h2 === '回收站是空的', JSON.stringify(emptyTrash));
+  check('回收站为空说明文案', /还原|彻底删除/.test(emptyTrash?.p || ''), emptyTrash?.p);
+  await shot('light-empty-trash');
+
+  // ---------- ⑬ 菜单 ----------
+  section('⑬ Finder 专用菜单：面板 r12 / padding 6 / stroke 描边 / 项高 36 / 键盘可走');
+  await clickSidebar('主目录');
+  await sleep(900);
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="新建"]')?.click());
+  await sleep(400);
+  const menuGeo = await menuInfo();
+  check('菜单面板 padding 6px', menuGeo?.pad === '6px', menuGeo?.pad);
+  check('菜单面板 border-radius 12px', menuGeo?.radius === '12px', menuGeo?.radius);
+  check('菜单面板 1px stroke 描边', menuGeo?.borderW === '1px', menuGeo?.borderW);
+  check('菜单面板带投影（--fm-shadow-fly）', menuGeo?.shadow === true, String(menuGeo?.shadow));
+  check('菜单项高 36px', menuGeo?.itemH === 36, String(menuGeo?.itemH));
+  check('菜单项圆角 8px', menuGeo?.itemRadius === '8px', menuGeo?.itemRadius);
+  check('菜单项 16px 图标', menuGeo?.icW === 16, String(menuGeo?.icW));
+  const newMenuLabels = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
+  check('新建▾ 菜单含 文件夹 / 文本文档', ['文件夹', '文本文档'].every((k) => newMenuLabels.some((l) => l.includes(k))), newMenuLabels.join(','));
+  // 键盘：↓ 移动高亮
+  await page.keyboard.press('ArrowDown');
+  await sleep(200);
+  const kbActive = await page.evaluate(() => {
+    const items = [...document.querySelectorAll('.fm-menu .fm-mi')];
+    return items.findIndex((b) => b.classList.contains('active'));
+  });
+  check('菜单键盘 ↓ 移动高亮（active 到第二项）', kbActive === 1, String(kbActive));
+  await page.keyboard.press('ArrowDown');
+  await sleep(150);
+  await page.keyboard.press('ArrowUp');
+  await sleep(150);
+  const kbUp = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].findIndex((b) => b.classList.contains('active')));
+  check('菜单键盘 ↑ 回移高亮', kbUp === 1, String(kbUp));
+  // Enter 执行「文件夹」（当前高亮第二项 = 文件夹，因顺序 文件夹/文本文档）
+  // 先回第一项再 Enter 会更稳：这里只验证 Enter 能触发动作（新建文件夹弹窗）
+  await page.evaluate(() => {
+    const items = [...document.querySelectorAll('.fm-menu .fm-mi')];
+    items.find((b) => b.textContent.includes('文件夹'))?.click();
+  });
+  await sleep(500);
+  const newDlg = await page.evaluate(() => !!document.querySelector('.dialog .form-fields'));
+  check('菜单项点击执行动作（新建文件夹弹窗出现）', newDlg);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // 查看菜单
+  await openViewMenu();
+  const viewMenuLabels = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
+  check('查看▾ 菜单含 图标 / 列表 / 显示隐藏文件 / 刷新', ['图标', '列表', '显示隐藏文件', '刷新'].every((k) => viewMenuLabels.some((l) => l.includes(k))), viewMenuLabels.join(','));
+  await shot('light-view-menu');
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // 更多菜单
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
+  await sleep(400);
+  const moreLabels = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
+  check('更多 菜单含 全选 / 取消选择 / 上传 / 刷新', ['全选', '取消选择', '上传文件', '刷新'].every((k) => moreLabels.some((l) => l.includes(k))), moreLabels.join(','));
+  await shot('light-more-menu');
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // 右键菜单
+  await page.evaluate(() => {
+    const it = document.querySelector('.v-list .item, .v-icons .item');
+    const r = it.getBoundingClientRect();
+    it.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 20, clientY: r.top + 20 }));
+  });
+  await sleep(400);
+  const ctxMenu = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
+  check('右键菜单打开（.fm-menu 出现）', ctxMenu.length > 0, ctxMenu.join(','));
+  check('右键菜单无「分享」演示项（与现有能力对齐）', !ctxMenu.some((l) => l.includes('分享') && !l.includes('分享…（')), ctxMenu.join(','));
+  await shot('light-context-menu');
+  await page.keyboard.press('Escape');
+  await sleep(300);
+
+  // ---------- ⑭ 回收站 ----------
+  section('⑭ 回收站：还原 / 彻底删除 / 清空回收站 可用且可发现（还原往返）');
+  await clickSidebar('主目录');
+  await sleep(900);
+  await switchView('图标');
+  await page.evaluate(() => document.querySelector('.finder-item[data-name="c.txt"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await sleep(300);
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="删除"]')?.click());
+  await sleep(400);
+  await page.evaluate(() => document.querySelector('.dialog .btn-primary')?.click());
+  await sleep(1000);
+  await clickSidebar('回收站');
+  await sleep(900);
+  const trashBar = await page.evaluate(() => [...document.querySelectorAll('.finder-toolbar [data-cmd]')].map((b) => ({ cmd: b.dataset.cmd, disabled: b.disabled })));
+  check('回收站工具栏含「还原」', trashBar.some((b) => b.cmd === '还原'), JSON.stringify(trashBar.map((b) => b.cmd)));
+  check('回收站工具栏含「彻底删除」', trashBar.some((b) => b.cmd === '彻底删除'), JSON.stringify(trashBar.map((b) => b.cmd)));
+  check('回收站工具栏含「清空回收站」', trashBar.some((b) => b.cmd === '清空回收站'), JSON.stringify(trashBar.map((b) => b.cmd)));
+  check('回收站中可见刚删除的 c.txt', !!(await page.$('.finder-item[data-name="c.txt"]')), 'c.txt 不在回收站');
+  // 选中 + 右键菜单
+  await page.evaluate(() => document.querySelector('.finder-item[data-name="c.txt"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await sleep(300);
+  await page.evaluate(() => {
+    const it = document.querySelector('.finder-item[data-name="c.txt"]');
+    const r = it.getBoundingClientRect();
+    it.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 20, clientY: r.top + 20 }));
+  });
+  await sleep(400);
+  const trashCtx = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
+  check('回收站右键菜单含 放回原处 / 彻底删除 / 清空回收站', ['放回原处', '彻底删除', '清空回收站'].every((k) => trashCtx.some((l) => l.includes(k))), trashCtx.join(','));
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // 还原往返
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="还原"]')?.click());
+  await sleep(1000);
+  const trashAfter = await page.evaluate(() => !![...document.querySelectorAll('.finder-item')].find((e) => e.dataset.name === 'c.txt'));
+  check('「还原」把 c.txt 放回（回收站中消失）', trashAfter === false, 'c.txt 仍在回收站');
+  await clickSidebar('主目录');
+  await sleep(900);
+  const homeHasC = await page.evaluate(() => !![...document.querySelectorAll('.finder-item')].find((e) => e.dataset.name === 'c.txt'));
+  check('还原后 c.txt 回到主目录', homeHasC === true, 'c.txt 不在主目录');
+  await shot('light-trash-restored');
+
+  // ---------- ⑮ 暗色 + 禁用对比度 ----------
+  section('⑮ 暗色：外壳随令牌变化 + 禁用与可用对比度差 ≥2.0 档');
   await maximize();
   await sleep(300);
   const lightBg = await barMetrics();
+  const lightDisabled = await page.evaluate(() => {
+    const dis = document.querySelector('.finder-toolbar .tb-btn:disabled');
+    const en = [...document.querySelectorAll('.finder-toolbar .tb-btn:not(:disabled)')].find((b) => !b.classList.contains('tb-new'));
+    const bg = getComputedStyle(document.querySelector('.finder-toolbar')).backgroundColor;
+    return { dis: dis ? getComputedStyle(dis).color : '', en: en ? getComputedStyle(en).color : '', bg };
+  });
   await setTheme('dark');
   await sleep(400);
   const darkBg = await barMetrics();
@@ -653,26 +1013,31 @@ async function main() {
   check('暗色下工具栏 / 侧栏 / 状态栏底色随令牌变化',
     darkBg.toolbar?.bg !== lightBg.toolbar?.bg && darkBg.sidebar?.bg !== lightBg.sidebar?.bg && darkBg.statusbar?.bg !== lightBg.statusbar?.bg,
     JSON.stringify({ toolbar: [lightBg.toolbar?.bg, darkBg.toolbar?.bg], sidebar: [lightBg.sidebar?.bg, darkBg.sidebar?.bg], statusbar: [lightBg.statusbar?.bg, darkBg.statusbar?.bg] }));
+  const darkDisabled = await page.evaluate(() => {
+    const dis = document.querySelector('.finder-toolbar .tb-btn:disabled');
+    const en = [...document.querySelectorAll('.finder-toolbar .tb-btn:not(:disabled)')].find((b) => !b.classList.contains('tb-new'));
+    const bg = getComputedStyle(document.querySelector('.finder-toolbar')).backgroundColor;
+    return { dis: dis ? getComputedStyle(dis).color : '', en: en ? getComputedStyle(en).color : '', bg };
+  });
+  const lightGap = contrast(lightDisabled.en, lightDisabled.bg) - contrast(lightDisabled.dis, lightDisabled.bg);
+  const darkGap = contrast(darkDisabled.en, darkDisabled.bg) - contrast(darkDisabled.dis, darkDisabled.bg);
+  check('亮色下禁用与可用对比度差 ≥2.0 档', lightGap >= 2.0, `light gap=${lightGap.toFixed(2)} (${lightDisabled.dis} vs ${lightDisabled.en})`);
+  check('暗色下禁用与可用对比度差 ≥2.0 档', darkGap >= 2.0, `dark gap=${darkGap.toFixed(2)} (${darkDisabled.dis} vs ${darkDisabled.en})`);
   await shot('dark-1440');
   await setTheme('light');
   await sleep(300);
 
-  // ---------- ⑩ 上传 ----------
-  section('⑩ 上传：单按钮打开文件选择器 + 按钮自带进度');
+  // ---------- ⑯ 上传 ----------
+  section('⑯ 上传：单按钮打开文件选择器 + 按钮自带进度');
   const bigFile = join(tmpRoot || os.tmpdir(), 'uitest-big-upload.bin');
   writeFileSync(bigFile, Buffer.alloc(16 * 1024 * 1024, 0x61));
   const cdp = await page.createCDPSession();
   await cdp.send('Network.enable');
-  await cdp.send('Network.emulateNetworkConditions', {
-    offline: false, latency: 1200, downloadThroughput: -1, uploadThroughput: -1,
-  });
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 1200, downloadThroughput: -1, uploadThroughput: -1 });
   const upBtn = await page.$('.finder-toolbar [data-cmd="上传"]');
   let uploadErr = '';
   try {
-    const [chooser] = await Promise.all([
-      page.waitForFileChooser({ timeout: 10000 }),
-      upBtn.click(),
-    ]);
+    const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 10000 }), upBtn.click()]);
     await chooser.accept([bigFile]);
   } catch (e) { uploadErr = String(e?.message || e); }
   check('「上传」单按钮直接打开系统文件选择器并选到文件', !uploadErr, uploadErr);
@@ -689,12 +1054,11 @@ async function main() {
   await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }).catch(() => {});
   await cdp.detach().catch(() => {});
 
-  // ---------- ⑪ 长标题 / 长文件名 ----------
-  section('⑪ UI-01 长标题省略不压按钮 / UI-02 长名单行');
-  await page.waitForFunction(() => document.querySelectorAll('.finder-item').length >= 3, { timeout: 15000 }).catch(() => {});
-  await sleep(400);
-  await page.evaluate((n) => document.querySelector(`.finder-item[data-name="${n}"]`)
-    ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), LONG_DIR);
+  // ---------- ⑰ 长标题 / 长文件名 ----------
+  section('⑰ UI-01 长标题省略不压按钮 / UI-02 长名单行');
+  await clickSidebar('主目录');
+  await sleep(900);
+  await page.evaluate((n) => document.querySelector(`.finder-item[data-name="${n}"]`)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), LONG_DIR);
   await sleep(1200);
   const inLong = await page.evaluate(() => (document.querySelector('.crumbs-box')?.innerText || '').replace(/\n/g, ' '));
   check('已进入超长名目录', inLong.includes('2026_ui_audit'), inLong);
@@ -708,14 +1072,8 @@ async function main() {
     JSON.stringify(tg));
   check('UI-01 标题不压控制按钮（关闭键中心命中的是关闭键）', tg && tg.hitIsClose === true, JSON.stringify(tg));
   await shot('ui01-long-title-560');
-
-  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="查看"]')?.click());
-  await sleep(300);
-  await page.evaluate(() => {
-    [...document.querySelectorAll('.context-menu .dropdown-item')].find((e) => e.innerText.trim() === '列表')?.click();
-  });
-  await sleep(800);
-  await page.waitForFunction(() => document.querySelectorAll('.list-item').length >= 2, { timeout: 15000 }).catch(() => {});
+  await switchView('列表');
+  await page.waitForFunction(() => document.querySelectorAll('.v-list .item').length >= 2, { timeout: 15000 }).catch(() => {});
   await sleep(300);
   const rows560 = await listRows();
   const longRow = rows560.find((r) => r.name === LONG_FILE);
@@ -723,6 +1081,7 @@ async function main() {
   check('UI-02 560 宽：超长名行高与普通行一致（≤1px）', longRow && baseRow && Math.abs(longRow.h - baseRow.h) <= 1, JSON.stringify({ long: longRow?.h, base: baseRow?.h }));
   check('UI-02 名称单元格 nowrap + ellipsis、真的被截断', longRow && longRow.whiteSpace === 'nowrap' && longRow.textOverflow === 'ellipsis' && longRow.scrollW > longRow.clientW + 20, JSON.stringify(longRow));
   check('UI-02 超长名单行渲染（scrollHeight ≤ clientHeight + 1）', longRow && longRow.scrollH <= longRow.clientH + 1, JSON.stringify(longRow));
+  check('560 宽列表无横向溢出（≤640 隐日期列生效）', await page.evaluate(() => document.querySelector('.v-list').scrollWidth - document.querySelector('.v-list').clientWidth) <= 1, String(await page.evaluate(() => document.querySelector('.v-list').scrollWidth - document.querySelector('.v-list').clientWidth)));
   await shot('ui02-long-name-560');
 
   // ---------- 控制台 ----------

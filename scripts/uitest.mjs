@@ -624,7 +624,7 @@ try {
   // ---------- 右键菜单：子菜单 / 键盘 / 边缘收敛 ----------
   section('右键菜单（子菜单 / 键盘 / 边缘收敛）');
   const ctxLabels = (level = 0) => page.$$eval(
-    `.context-menu[data-ctx-level="${level}"] .dropdown-item`,
+    `.context-menu[data-ctx-level="${level}"] .dropdown-item, .fm-menu[data-fm-level="${level}"] .fm-mi`,
     (els) => els.map((e) => e.dataset.label));
   const ctxOpenBlank = async (x = 700, y = 620) => {
     await page.evaluate((cx, cy) => {
@@ -636,7 +636,7 @@ try {
   };
   const ctxClick = async (level, label) => {
     const ok = await page.evaluate((lvl, lbl) => {
-      const b = [...document.querySelectorAll(`.context-menu[data-ctx-level="${lvl}"] .dropdown-item`)]
+      const b = [...document.querySelectorAll(`.context-menu[data-ctx-level="${lvl}"] .dropdown-item, .fm-menu[data-fm-level="${lvl}"] .fm-mi`)]
         .find((x) => x.dataset.label === lbl);
       if (!b) return false;
       b.click();
@@ -647,7 +647,7 @@ try {
   };
   const ctxHover = async (level, label) => {
     const p = await page.evaluate((lvl, lbl) => {
-      const b = [...document.querySelectorAll(`.context-menu[data-ctx-level="${lvl}"] .dropdown-item`)]
+      const b = [...document.querySelectorAll(`.context-menu[data-ctx-level="${lvl}"] .dropdown-item, .fm-menu[data-fm-level="${lvl}"] .fm-mi`)]
         .find((x) => x.dataset.label === lbl);
       if (!b) return null;
       const r = b.getBoundingClientRect();
@@ -659,7 +659,7 @@ try {
     return true;
   };
   const ctxActive = (level = 0) => page.evaluate((lvl) =>
-    document.querySelector(`.context-menu[data-ctx-level="${lvl}"] .dropdown-item.ctx-active`)?.dataset.label || '', level);
+    document.querySelector(`.context-menu[data-ctx-level="${lvl}"] .dropdown-item.ctx-active, .fm-menu[data-fm-level="${lvl}"] .fm-mi.active`)?.dataset.label || '', level);
   const panelRect = (level) => page.evaluate((lvl) => {
     const el = document.querySelector(`.context-menu[data-ctx-level="${lvl}"]`);
     if (!el) return null;
@@ -1545,7 +1545,7 @@ try {
         .every((k) => finderBlank.includes(k)),
       finderBlank.join(','));
     check('Finder 空白右键含 3 个子菜单（新建/查看/排序方式）',
-      (await page.$$eval('.context-menu[data-ctx-level="0"] .ctx-has-sub', (els) => els.length)) === 3);
+      (await page.$$eval('.fm-menu[data-fm-level="0"] .fm-mi[aria-haspopup="menu"]', (els) => els.length)) === 3);
     await ctxClick(0, '新建');
     const finderNew = await ctxLabels(1);
     check('Finder「新建」子菜单为 文件夹 / 文本文档',
@@ -1623,11 +1623,11 @@ try {
       ['图标', '列表', '排序方式', '显示隐藏文件', '刷新'].every((k) => viewItems.includes(k)), viewItems.join(','));
     await ctxClick(0, '列表');
     await sleep(400);
-    check('「查看 ▸ 列表」切到列表视图（act: viewList）', !!(await page.$('.list-view')));
+    check('「查看 ▸ 列表」切到列表视图（act: viewList）', !!(await page.$('.v-list')));
     await clickCmd('查看');
     await ctxClick(0, '图标');
     await sleep(400);
-    check('「查看 ▸ 图标」切回图标视图（act: viewIcon）', !!(await page.$('.icon-grid')));
+    check('「查看 ▸ 图标」切回图标视图（act: viewIcon）', !!(await page.$('.v-icons')));
 
     // 排序：入口改到「查看 ▸ 排序方式」（列头点击同一份 sortItems），功能与快捷键不丢
     await clickCmd('查看');
@@ -1640,8 +1640,8 @@ try {
     await sleep(300);
     await clickCmd('查看');
     await ctxClick(0, '排序方式');
-    const checked = await page.$eval('.context-menu[data-ctx-level="1"] .dropdown-item[data-label="按名称"] .di-check', (el) => el.innerText.trim());
-    check('「查看 ▸ 排序方式」结果写回视图排序状态（按名称 ✓）', checked === '✓', `check=${checked}`);
+    const checked = await page.evaluate(() => !!document.querySelector('.fm-menu[data-fm-level="1"] .fm-mi[data-label="按名称"] .fm-mi-ic svg'));
+    check('「查看 ▸ 排序方式」结果写回视图排序状态（按名称 ✓）', checked === true, `check=${checked}`);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await sleep(200);

@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
-  useStore, getState, bus, openWindow, openContextMenu,
+  useStore, getState, bus, openWindow,
   confirmDialog, notify, setClipboard, setWindowTitle, updateWindowProps,
-  setState, setFinderSel, basename, dirname, joinPath, fmtSize,
+  setState, setFinderSel, basename, dirname, joinPath,
 } from '../store.js';
 import { api } from '../api.js';
 import { addUpload, pickFiles, uploadStats } from '../transfers.js';
@@ -15,6 +15,13 @@ import FinderToolbar from './finder/FinderToolbar.jsx';
 import FinderSidebar from './finder/FinderSidebar.jsx';
 import FinderIconView from './finder/FinderIconView.jsx';
 import FinderListView from './finder/FinderListView.jsx';
+import FinderMenu from './finder/FinderMenu.jsx';
+import { fmSize } from './finder/fmFormat.js';
+import {
+  IconDownload, IconCut, IconCopy, IconPaste, IconRename, IconDelete,
+  IconUpload, IconRefresh, IconSearchEmpty, IconClock, IconBin, IconFolderOutline,
+  FolderIcon, TxtIcon,
+} from './finder/FinderIcons.jsx';
 
 export default function Finder({ win }) {
   const s = useStore();
@@ -41,10 +48,16 @@ export default function Finder({ win }) {
   const [marquee, setMarquee] = useState(null);
   const [recents, setRecents] = useState([]);
   const [recentMode, setRecentMode] = useState(false);
+  const [menu, setMenu] = useState(null);
   const containerRef = useRef(null);
   const bodyRef = useRef(null);
   const selRef = useRef(sel);
   selRef.current = sel;
+  const menuIdRef = useRef(0);
+  const openMenu = (items, opts = {}) => {
+    setMenu({ id: ++menuIdRef.current, items, x: opts.x, y: opts.y, anchor: opts.anchor || null });
+  };
+  const closeMenu = () => setMenu(null);
   // 「是否处于回收站视图」：仅跟随当前目录。回收站窗口初始 cwd 即 __trash__，
   // 导航离开（主目录/最近等）后自动退出；「最近」是虚拟视图，不算回收站
   const isTrash = !recentMode && cwd === '__trash__';
@@ -73,6 +86,11 @@ export default function Finder({ win }) {
         // 已判定失效（文件被删 / 改名）的记录不再出现；正常条目不改一发请求
         setEntries(dropDeadRecents(r.items).map((x) => ({ name: x.name, type: 'file', size: 0, mtimeMs: x.at, path: x.path, isRecent: true })));
         setFree(null);
+      } else if (searchRef.current && queryRef.current) {
+        const r = await api.search(dir, queryRef.current);
+        setEntries(r.results.map((x) => ({ name: x.name, type: x.type, size: x.size, mtimeMs: x.mtimeMs, path: x.rel })));
+        setFree(null);
+        setTotal(null);
       } else {
         const r = await api.list(dir);
         setEntries(r.entries);
@@ -90,6 +108,10 @@ export default function Finder({ win }) {
   currentRef.current = recentMode ? '__recent__' : cwd;
   const recentRef = useRef(false);
   recentRef.current = recentMode;
+  const searchRef = useRef(false);
+  searchRef.current = searchMode;
+  const queryRef = useRef(query);
+  queryRef.current = query;
 
   useEffect(() => { load(); }, [cwd, searchMode, query, recentMode]);
 
@@ -420,64 +442,64 @@ export default function Finder({ win }) {
     if (!sel.has(entry.name)) setSel(new Set([entry.name]));
     const paths = pathOf(entry);
     const items = isTrash ? [
-      { label: '放回原处', action: restoreSelected, disabled: !sel.size },
-      { label: '彻底删除…', danger: true, action: deleteForeverSelected, disabled: !sel.size },
+      { label: '放回原处', icon: <IconRefresh />, action: restoreSelected, disabled: !sel.size },
+      { label: '彻底删除…', icon: <IconDelete />, danger: true, action: deleteForeverSelected, disabled: !sel.size },
       '-',
-      { label: '清空回收站…', danger: true, action: emptyTrash },
+      { label: '清空回收站…', icon: <IconBin />, danger: true, action: emptyTrash },
     ] : [
       { label: '打开', action: () => openEntry(entry) },
       ...(entry.type !== 'dir' ? [{ label: '预览', action: () => openPreview([paths]) }] : []),
       // 文件 = 用编辑器打开 / 用预览打开，目录 = 在终端中打开（§1.5，与桌面右键同一份）
       { label: '打开方式', items: openWithItems(paths, entry) },
       '-',
-      { label: '剪切', action: () => setClipboard('cut', [paths], cwd) },
-      { label: '复制', action: () => setClipboard('copy', [paths], cwd) },
+      { label: '剪切', icon: <IconCut />, action: () => setClipboard('cut', [paths], cwd) },
+      { label: '复制', icon: <IconCopy />, action: () => setClipboard('copy', [paths], cwd) },
       '-',
-      { label: '重命名', action: () => setRenaming(entry.name), disabled: sel.size > 1 },
-      { label: '删除', danger: true, action: trashSelected },
+      { label: '重命名', icon: <IconRename />, action: () => setRenaming(entry.name), disabled: sel.size > 1 },
+      { label: '删除', icon: <IconDelete />, danger: true, action: trashSelected },
       '-',
       { label: '压缩…', action: () => compressDialog(sel.has(entry.name) ? [...sel].map((n) => joinPath(cwd, n)) : [paths]) },
       ...(isArchive(entry) ? [{ label: '解压到…', action: () => extractDialog(entry) }] : []),
       { label: '发送到', items: [
-        ...(entry.type !== 'dir' ? [{ label: '下载', action: () => downloadPath(paths) }] : []),
+        ...(entry.type !== 'dir' ? [{ label: '下载', icon: <IconDownload />, action: () => downloadPath(paths) }] : []),
         { label: '复制路径', action: () => copyPathText(paths) },
       ] },
       '-',
       { label: shareBlockReason(entry) ? `分享…（${shareBlockReason(entry)}）` : '分享…', disabled: !!shareBlockReason(entry), action: () => shareDialog({ path: paths, name: entry.name, entry }) },
       { label: '属性', action: () => openWindow('info', { path: paths }) },
     ];
-    openContextMenu(e.clientX, e.clientY, items);
+    openMenu(items, { x: e.clientX, y: e.clientY });
   }
 
   function blankMenu(e) {
     if (e.target.closest('.finder-item, input, button, .rename-input')) return;
     e.preventDefault();
     const cb = getState().clipboard;
-    openContextMenu(e.clientX, e.clientY, isTrash ? [
-      { label: '清空回收站…', danger: true, action: emptyTrash },
-      { label: '刷新', action: () => act('refresh') },
+    openMenu(isTrash ? [
+      { label: '清空回收站…', icon: <IconBin />, danger: true, action: emptyTrash },
+      { label: '刷新', icon: <IconRefresh />, action: () => act('refresh') },
     ] : [
       { label: '新建', items: [
-        { label: '文件夹', action: () => newItem('dir') },
-        { label: '文本文档', action: () => newItem('file') },
+        { label: '文件夹', icon: <FolderIcon size={16} />, action: () => newItem('dir') },
+        { label: '文本文档', icon: <TxtIcon size={16} />, action: () => newItem('file') },
       ] },
       '-',
-      { label: cb ? (cb.mode === 'copy' ? '粘贴项目' : '移动项目到此处') : '粘贴', disabled: !cb, action: paste },
+      { label: cb ? (cb.mode === 'copy' ? '粘贴项目' : '移动项目到此处') : '粘贴', icon: <IconPaste />, disabled: !cb, action: paste },
       // 「粘贴为副本」只存在于文件窗口空白右键（命令栏里没有），搬动时最容易漏：
       // 命令栏「粘贴 ▾」也调用同一个 pasteCopy()
-      { label: '粘贴为副本', disabled: !cb || cb.mode !== 'copy', action: pasteCopy },
+      { label: '粘贴为副本', icon: <IconPaste />, disabled: !cb || cb.mode !== 'copy', action: pasteCopy },
       '-',
-      { label: '上传文件…', action: () => pickUpload(false) },
-      { label: '上传文件夹…', action: () => pickUpload(true) },
+      { label: '上传文件…', icon: <IconUpload />, action: () => pickUpload(false) },
+      { label: '上传文件夹…', icon: <IconUpload />, action: () => pickUpload(true) },
       '-',
       { label: '查看', items: [
         { label: '显示隐藏文件', checked: showHidden, action: () => act('toggleHidden') },
       ] },
       { label: '排序方式', items: sortItems() },
-      { label: '刷新', action: () => act('refresh') },
+      { label: '刷新', icon: <IconRefresh />, action: () => act('refresh') },
       '-',
       { label: '在终端中打开', action: () => openWindow('terminal', { cwd }) },
-    ]);
+    ], { x: e.clientX, y: e.clientY });
   }
 
   // 排序项：右键「排序方式 ▸」与命令栏「排序 ▾」共用同一份（不另写一套）
@@ -535,11 +557,21 @@ export default function Finder({ win }) {
       ? [{ label: '回收站', dir: '__trash__' }]
       : [{ label: '主目录', dir: '' }, ...cwd.split('/').filter(Boolean).map((seg, i, arr) => ({ label: seg, dir: arr.slice(0, i + 1).join('/') }))];
   const pathText = crumbs.map((c) => c.label).join(' / ');
+  const hereName = recentMode ? '最近' : isTrash ? '回收站' : (cwd === '' ? '主目录' : basename(cwd));
+  const writable = !isTrash && !recentMode && !searchMode;
+  const emptyState = (icon, title, desc, actions) => (
+    <div className="finder-empty">
+      <span className="pict" aria-hidden="true">{icon}</span>
+      <h2>{title}</h2>
+      <p>{desc}</p>
+      {actions ? <div className="actions">{actions}</div> : null}
+    </div>
+  );
   // 状态栏选中合计大小：文件夹不计入，含文件夹时用「—」
   const selSizeText = (() => {
     const sels = entries?.filter((e) => sel.has(e.name)) || [];
     if (!sels.length) return null;
-    if (sels.every((e) => e.type !== 'dir')) return fmtSize(sels.reduce((a, e) => a + (e.size || 0), 0));
+    if (sels.every((e) => e.type !== 'dir')) return fmSize(sels.reduce((a, e) => a + (e.size || 0), 0));
     return '—';
   })();
 
@@ -571,6 +603,7 @@ export default function Finder({ win }) {
         runSearch={runSearch}
         searchMode={searchMode}
         upStats={uploadStats()}
+        openMenu={openMenu}
       />
 
       <div className="finder-main">
@@ -603,9 +636,30 @@ export default function Finder({ win }) {
               <button className="btn" onClick={() => load()}>重试</button>
             </div>
           ) : shown.length === 0 ? (
-            <div className="finder-empty">
-              <p>{searchMode ? '没有找到匹配的项目' : isTrash ? '回收站是空的' : recentMode ? '最近没有打开过文件' : '此文件夹是空的'}</p>
-            </div>
+            query ? emptyState(
+              <IconSearchEmpty size={64} />,
+              '没有找到匹配的项目',
+              `在「${hereName}」中找不到包含「${query}」的文件或文件夹，换个关键词试试。`,
+              <button type="button" className="btn" onClick={() => runSearch('')}>清除搜索</button>,
+            ) : isTrash ? emptyState(
+              <IconBin size={64} />,
+              '回收站是空的',
+              '删除的文件会出现在这里，可以还原或彻底删除。',
+              null,
+            ) : recentMode ? emptyState(
+              <IconClock size={64} />,
+              '还没有最近打开的项目',
+              '打开过的文件会显示在这里。',
+              null,
+            ) : emptyState(
+              <IconFolderOutline size={64} />,
+              '这个文件夹是空的',
+              '把文件上传到这里，或新建一个文件夹开始整理。',
+              writable ? <>
+                <button type="button" className="btn btn-primary" onClick={() => newItem('dir')}>新建文件夹</button>
+                <button type="button" className="btn" onClick={() => pickUpload(false)}>上传</button>
+              </> : null,
+            )
           ) : view === 'icon' ? (
             <FinderIconView
               shown={shown}
@@ -647,6 +701,8 @@ export default function Finder({ win }) {
         {sel.size > 0 && <span>已选择 {sel.size} 个</span>}
         {selSizeText != null && <span>{selSizeText}</span>}
       </div>
+
+      <FinderMenu key={menu?.id} menu={menu} onClose={closeMenu} />
     </div>
   );
 }
