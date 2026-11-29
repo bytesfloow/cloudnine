@@ -518,15 +518,9 @@ async function main() {
   const setTheme = async (which) => {
     const cur = await page.evaluate(() => document.documentElement.dataset.theme);
     if (cur === which) return cur;
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
-    await sleep(300);
-    await page.evaluate((w) => {
-      [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')]
-        .find((b) => b.innerText.includes(w === 'dark' ? '深色主题' : '浅色主题'))?.click();
-    }, which);
+    // 阶段 C：任务栏托盘改成「主题切换 + 时钟」，账户弹层里的主题项已移除，直接点主题按钮互切
+    await page.click('.tray-theme');
     await sleep(500);
-    await page.keyboard.press('Escape');
-    await sleep(300);
     return page.evaluate(() => document.documentElement.dataset.theme);
   };
 
@@ -1133,9 +1127,38 @@ async function main() {
   await openViewMenu();
   const viewMenuLabels = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
   check('查看▾ 菜单含 图标 / 列表 / 显示隐藏文件 / 刷新', ['图标', '列表', '显示隐藏文件', '刷新'].every((k) => viewMenuLabels.some((l) => l.includes(k))), viewMenuLabels.join(','));
+  // P2-8 回归：勾选态是「单选/开关」语义，不是「有 checked 字段就画勾」
+  const viewCheckState = () => page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => ({
+      label: (b.dataset.label || b.textContent || '').trim(),
+      checked: b.dataset.checked === 'true',
+      checkable: b.dataset.checked != null,
+      // 对勾图标路径（FinderIcons.IconCheck），用来确认「画出来的」就是 data-checked 说的那个
+      hasCheck: !!b.querySelector('.fm-mi-ic svg path[d^="M3.5 8.4"]'),
+    }));
+    return { rows, iconView: !!document.querySelector('.v-icons') };
+  });
+  const vc0 = await viewCheckState();
+  const checked0 = vc0.rows.filter((r) => r.checked).map((r) => r.label);
+  check('查看▾ 视图项单选：只有当前视图带 ✓', checked0.length === 1 && checked0[0] === (vc0.iconView ? '图标' : '列表'), JSON.stringify(vc0.rows));
+  check('查看▾ 画出的对勾 = data-checked（false 不再渲染 ✓）',
+    vc0.rows.every((r) => (r.checkable ? r.hasCheck === r.checked : !r.hasCheck)), JSON.stringify(vc0.rows));
+  check('查看▾ 显示隐藏文件在关闭时不打勾', vc0.rows.find((r) => r.label === '显示隐藏文件')?.checked === false, JSON.stringify(vc0.rows));
   await shot('light-view-menu');
+  // 打开「显示隐藏文件」→ 菜单勾选要跟着真实状态走
+  await page.evaluate(() => { [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === '显示隐藏文件')?.click(); });
+  await sleep(800);
+  await openViewMenu();
+  const vc1 = await viewCheckState();
+  const hiddenRow = vc1.rows.find((r) => r.label === '显示隐藏文件');
+  check('显示隐藏文件打开后菜单带 ✓（勾选反映真实开关）', hiddenRow?.checked === true && hiddenRow?.hasCheck === true, JSON.stringify(vc1.rows));
+  check('打开隐藏文件后视图项仍只有一项带 ✓', vc1.rows.filter((r) => r.checkable && ['图标', '列表'].includes(r.label) && r.checked).length === 1, JSON.stringify(vc1.rows.map((r) => `${r.label}:${r.checked}`)));
+  await shot('light-view-menu-hidden-on');
+  // 关回隐藏文件，后续用例按默认隐藏态
+  await page.evaluate(() => { [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === '显示隐藏文件')?.click(); });
+  await sleep(800);
   await page.keyboard.press('Escape');
-  await sleep(300);
+  await sleep(200);
   // 更多菜单
   await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
   await sleep(400);

@@ -245,11 +245,15 @@ export default function FinderMenu({ menu, onClose }) {
                   className={['fm-mi', item.danger ? 'danger' : '', active ? 'active' : ''].filter(Boolean).join(' ')}
                   data-fm-index={i}
                   data-label={item.label}
+                  data-checked={item.checked == null ? undefined : (item.checked === true ? 'true' : 'false')}
                   autoFocus={level === 0 && i === firstIdx}
                   onClick={() => { if (item.disabled) return; if (hasSub(item)) openSub(level, i); else pick(item); }}
                 >
                   <span className="fm-mi-ic" aria-hidden="true">
-                    {item.checked != null ? <IconCheck size={16} /> : (item.icon || null)}
+                    {/* 勾选态是「单选/开关」语义：只有 checked === true 才画对勾。
+                        之前用 `checked != null`，false 也会画勾 —— 导致图标与列表两个视图
+                        同时打勾、显示隐藏文件在关闭时也打勾（改用真实值判断）。 */}
+                    {item.checked === true ? <IconCheck size={16} /> : (item.icon || null)}
                   </span>
                   <span className="fm-mi-label">{item.label}</span>
                   {item.hint && <span className="fm-mi-kbd">{item.hint}</span>}
