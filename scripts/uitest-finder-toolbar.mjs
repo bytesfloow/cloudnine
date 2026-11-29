@@ -1111,6 +1111,18 @@ async function main() {
   check('空态插画 64px', emptyFolder?.pictW === 64, String(emptyFolder?.pictW));
   check('空态标题 16px/600', emptyFolder?.h2FontSize === '16px' && emptyFolder?.h2FontWeight === '600', `${emptyFolder?.h2FontSize}/${emptyFolder?.h2FontWeight}`);
   check('空态说明 ≤36ch（max-width 有上限）', emptyFolder?.pMaxWidth && emptyFolder.pMaxWidth !== 'none' && Number.parseFloat(emptyFolder.pMaxWidth) > 0 && Number.parseFloat(emptyFolder.pMaxWidth) <= 300, emptyFolder?.pMaxWidth);
+  const emptyActions = await page.evaluate(() => [...document.querySelectorAll('.finder-empty .actions .btn')].map((b) => {
+    const cs = getComputedStyle(b);
+    const r = b.getBoundingClientRect();
+    return { text: b.textContent.trim(), h: Math.round(r.height), w: Math.round(r.width), radius: cs.borderTopLeftRadius, fs: cs.fontSize, bg: cs.backgroundColor, color: cs.color };
+  }));
+  check('空文件夹「新建文件夹 / 上传」同高 32 / r6 / 14px（同一套 --fm-*）',
+    emptyActions.length === 2 && emptyActions.every((b) => b.h === 32 && b.radius === '6px' && b.fs === '14px'),
+    JSON.stringify(emptyActions));
+  const primaryBtn = emptyActions.find((b) => b.text === '新建文件夹');
+  check('主按钮「新建文件夹」白字对比度 ≥4.5（设计稿原值 4.49）',
+    !!primaryBtn && contrast(primaryBtn.color, primaryBtn.bg) >= 4.5,
+    primaryBtn ? `${contrast(primaryBtn.color, primaryBtn.bg).toFixed(2)}:1（${primaryBtn.color} on ${primaryBtn.bg}）` : '未找到主按钮');
   await shot('light-empty-folder');
   // 搜索无结果
   await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
@@ -1121,6 +1133,26 @@ async function main() {
   const emptySearch = await emptyInfo();
   check('搜索无结果标题「没有找到匹配的项目」', emptySearch?.h2 === '没有找到匹配的项目', JSON.stringify(emptySearch));
   check('搜索无结果动作：清除搜索', JSON.stringify(emptySearch?.actions) === JSON.stringify(['清除搜索']), JSON.stringify(emptySearch?.actions));
+  // P2-2 回归：Finder 内的 .btn 只吃 --fm-*，不被外壳全局 .btn（31h/76/r4/#E5E5E5/12.5px）捕获
+  const emptyBtn = await page.evaluate(() => {
+    const b = document.querySelector('.finder-empty .actions .btn');
+    if (!b) return null;
+    const cs = getComputedStyle(b);
+    const r = b.getBoundingClientRect();
+    return {
+      text: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height),
+      radius: cs.borderTopLeftRadius, bw: cs.borderTopWidth, bc: cs.borderTopColor, bg: cs.backgroundColor,
+      fs: cs.fontSize, color: cs.color, minW: cs.minWidth, pad: cs.padding,
+    };
+  });
+  check('「清除搜索」按钮走 Finder 令牌：32h / min-w 88 / r6 / 1px #C9C3B8 / #FFFCF8 / 14px',
+    !!emptyBtn && emptyBtn.h === 32 && emptyBtn.minW === '88px' && emptyBtn.w >= 88 && emptyBtn.radius === '6px'
+    && emptyBtn.bw === '1px' && emptyBtn.bc === 'rgb(201, 195, 184)' && emptyBtn.bg === 'rgb(255, 252, 248)'
+    && emptyBtn.fs === '14px' && emptyBtn.pad === '0px 12px',
+    JSON.stringify(emptyBtn));
+  check('「清除搜索」按钮不再被全局 .btn 捕获（字号/圆角/底色均来自 --fm-*）',
+    !!emptyBtn && emptyBtn.fs !== '12.5px' && emptyBtn.radius !== '4px' && emptyBtn.bg !== 'rgba(0, 0, 0, 0.04)',
+    JSON.stringify(emptyBtn));
   await shot('light-empty-search');
   await page.evaluate(() => { const i = document.querySelector('.finder-search input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
   // 清除搜索按钮：点一下回到列表

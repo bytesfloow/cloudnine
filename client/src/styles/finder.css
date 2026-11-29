@@ -255,6 +255,28 @@
 .finder-empty p { margin: 0; color: var(--fm-text-2); font-size: var(--fm-fs-13); line-height: var(--fm-lh-13); max-width: 36ch; }
 .finder-empty .actions { display: flex; gap: 8px; margin-top: 12px; }
 
+/* 空状态 / 错误态动作按钮：只吃 --fm-* 令牌，不被外壳全局 .btn 捕获。
+   之前「清除搜索」命中的是 base.css 的 .btn（31h/76/r4/1px #E5E5E5/rgba(0,0,0,.04)/12.5px），
+   设计稿 .btn 是 32h / min-w 88 / r6 / 1px #C9C3B8 / 底 #FFFCF8 / 14px。 */
+.finder-win .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; min-width: 88px; padding: 0 var(--fm-sp-3);
+  border: 1px solid var(--fm-stroke-2); border-radius: var(--fm-r-sm);
+  background: var(--fm-flyout); color: var(--fm-text);
+  font-family: inherit; font-size: var(--fm-fs-14); line-height: var(--fm-lh-14); font-weight: 400;
+  white-space: nowrap; box-shadow: none;
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.finder-win .btn:hover:not(:disabled) { background: var(--fm-content); border-color: var(--fm-stroke-2); }
+.finder-win .btn:active:not(:disabled) { background: var(--fm-bar); border-color: var(--fm-stroke-2); }
+.finder-win .btn:focus-visible { outline: 2px solid var(--fm-focus); outline-offset: 2px; }
+.finder-win .btn:disabled { color: var(--fm-text-dis); background: var(--fm-bar); border-color: var(--fm-stroke); cursor: default; }
+.finder-win .btn.btn-primary {
+  background: var(--fm-accent-solid); border-color: transparent; color: var(--fm-on-accent); font-weight: 500;
+}
+.finder-win .btn.btn-primary:hover:not(:disabled) { background: var(--fm-accent-hover); border-color: transparent; }
+.finder-win .btn.btn-primary:active:not(:disabled) { background: var(--fm-accent-press); border-color: transparent; }
+
 /* ---------- 图标视图（严格按原型 .v-icons） ---------- */
 .v-icons {
   flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
