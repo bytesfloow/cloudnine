@@ -52,7 +52,7 @@ export default function FinderSidebar({
       </nav>
 
       {used != null && free != null && total > 0 && (
-        <div className="storage" aria-label="存储空间">
+        <div className="storage" role="group" aria-label="存储空间">
           <div className="storage-h"><span>存储空间</span><span>{fmtSize(total)}</span></div>
           <div className="cap" role="img" aria-label={`已用 ${fmtSize(used)}，共 ${fmtSize(total)}`}>
             <i style={{ width: `${Math.min(100, Math.max(0, (used / total) * 100))}%` }} />

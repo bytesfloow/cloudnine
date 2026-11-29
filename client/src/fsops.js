@@ -360,6 +360,42 @@ export function openEntry(entry, cwd) {
 export const isArchive = (entry) => entry.type !== 'dir' && fileCat(entry.name) === 'archive';
 
 // ---------- 打开方式 ▸ ----------
+
+// 内置编辑器的入口守卫。
+// 背景：`用编辑器打开` 以前直接 openWindow('editor')，绕过 openFile 里的 TEXT_EDITABLE 分流；
+// 于是一个 512KB 的 .zip 会被当文本读进来，CodeMirror + markdown 解析器对着一条 512K 字符的
+// 「行」死循环 —— 页面直接 wedge（双击 .zip 走预览是正常的，所以只有这条路卡）。
+// 现在：非文本扩展名一律不进编辑器，给 toast + 可测标记 <html data-editor-block>。
+// 返回 true = 已开编辑器，false = 已拦截。
+const markEditorBlock = (reason, name) => {
+  if (typeof document === 'undefined') return;
+  const de = document.documentElement.dataset;
+  de.editorBlock = reason;
+  de.editorBlockName = name || '';
+};
+const clearEditorBlock = () => {
+  if (typeof document === 'undefined') return;
+  const de = document.documentElement.dataset;
+  delete de.editorBlock;
+  delete de.editorBlockName;
+};
+
+export function openInEditor(path, name = basename(path)) {
+  if (!TEXT_EDITABLE(name)) {
+    const ext = extname(name) || '(无扩展名)';
+    markEditorBlock('non-text', name);
+    notify({
+      type: 'warning',
+      title: `已拦截：${name} 不是文本文件`,
+      body: `.${ext} 不能进内置编辑器（二进制内容会卡住页面），请用预览、打开方式或下载查看。`,
+    });
+    return false;
+  }
+  clearEditorBlock();
+  openWindow('editor', { path, name });
+  return true;
+}
+
 // 桌面图标右键与文件资源管理器条目右键共用这一份，两处的集合才不会分叉
 // （docs §1.5：用编辑器打开 / 用预览打开 / 在终端中打开（目录））。
 // 装了声明 fileTypes 的插件时，插件候选追加在末尾（「用「插件名」打开」）。
@@ -370,7 +406,7 @@ export function openWithItems(path, entry, { siblings = [] } = {}) {
   }
   const list = siblings.length ? siblings : [path];
   const items = [
-    { label: '用编辑器打开', action: () => openWindow('editor', { path, name: basename(path) }) },
+    { label: '用编辑器打开', action: () => openInEditor(path, basename(path)) },
     {
       label: '用预览打开',
       action: () => openWindow('preview', { path, siblings: list, index: Math.max(0, list.indexOf(path)) }),

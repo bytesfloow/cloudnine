@@ -67,6 +67,9 @@ export default function EditorWindow({ win }) {
   const [doc, setDoc] = useState('');
   const [savedDoc, setSavedDoc] = useState('');
   const [meta, setMeta] = useState({}); // mtimeMs, encoding, size, truncated
+  // 巨型单行 / 超大文本的降级标记：这类内容会把 CodeMirror 的解析与换行渲染拖到卡死
+  // （典型来源：压缩包、日志被当成文本打开）。命中就不挂编辑器，改给一片只读文本 + 提示。
+  const [oversize, setOversize] = useState(null); // null | { reason, chars, line }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
@@ -119,10 +122,18 @@ export default function EditorWindow({ win }) {
     if (skipLoadRef.current) { skipLoadRef.current = false; return; }
     if (!path) { setLoading(false); return; }
     setLoading(true);
+    setOversize(null);
     api.read(path).then((r) => {
       setDoc(r.content);
       setSavedDoc(r.content);
       setMeta({ mtimeMs: r.mtimeMs, encoding: r.encoding, size: r.size, truncated: r.truncated });
+      // 降级守卫：超长单行（≥ 20k 字符）或超大文本（≥ 1MB）不进 CodeMirror。
+      // 只在这里量一次（打开文件时），不在每次按键算，不影响正常编辑。
+      const text = r.content || '';
+      const nl = text.indexOf('\n');
+      const firstLine = nl < 0 ? text.length : nl;
+      if (firstLine >= 20000) setOversize({ reason: 'long-line', chars: text.length, line: firstLine });
+      else if (text.length >= 1024 * 1024) setOversize({ reason: 'too-large', chars: text.length, line: firstLine });
       setLoading(false);
     }).catch((e) => { setError(e.message); setLoading(false); });
   }, [path]);
@@ -294,24 +305,36 @@ export default function EditorWindow({ win }) {
         <WindowMenu label="编辑" title="编辑" items={editMenu} />
       </div>
       <div className="editor-cm">
-        <CodeMirror
-          value={doc}
-          theme={dark ? oneDark : 'light'}
-          extensions={cmExtensions}
-          basicSetup={{ foldGutter: true, highlightActiveLine: !meta.truncated }}
-          editable={!meta.truncated}
-          readOnly={meta.truncated}
-          onChange={(v) => setDoc(v)}
-          onUpdate={(u) => {
-            if (u.selectionSet || u.docChanged) {
-              const head = u.state.selection.main.head;
-              const line = u.state.doc.lineAt(head);
-              setCursor({ line: line.number, col: head - line.from + 1 });
-            }
-          }}
-          height="100%"
-          style={{ height: '100%' }}
-        />
+        {oversize ? (
+          <div className="editor-fallback" data-editor-fallback={oversize.reason}>
+            <div className="editor-fallback-h">
+              {oversize.reason === 'long-line'
+                ? `这一行有 ${oversize.line.toLocaleString()} 个字符，编辑器已降级为只读纯文本`
+                : `文件有 ${oversize.chars.toLocaleString()} 个字符，编辑器已降级为只读纯文本`}
+            </div>
+            <p>直接挂编辑器会把 parse/换行渲染拖到无响应。建议用「预览」查看或下载后处理。</p>
+            <pre className="editor-fallback-body">{doc.slice(0, 4000)}</pre>
+          </div>
+        ) : (
+          <CodeMirror
+            value={doc}
+            theme={dark ? oneDark : 'light'}
+            extensions={cmExtensions}
+            basicSetup={{ foldGutter: true, highlightActiveLine: !meta.truncated }}
+            editable={!meta.truncated}
+            readOnly={meta.truncated}
+            onChange={(v) => setDoc(v)}
+            onUpdate={(u) => {
+              if (u.selectionSet || u.docChanged) {
+                const head = u.state.selection.main.head;
+                const line = u.state.doc.lineAt(head);
+                setCursor({ line: line.number, col: head - line.from + 1 });
+              }
+            }}
+            height="100%"
+            style={{ height: '100%' }}
+          />
+        )}
       </div>
       <div className="editor-statusbar">
         <span className={`es-state${dirty ? ' editor-dirty' : savedFlash ? ' saved' : ''}`}>{dirty ? '未保存' : savedFlash ? '已保存' : ''}</span>

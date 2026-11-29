@@ -238,7 +238,7 @@
 .storage-h { font-size: var(--fm-fs-12); color: var(--fm-text-2); margin-bottom: 8px; display: flex; justify-content: space-between; }
 .cap { height: 6px; border-radius: 3px; background: var(--fm-stroke); overflow: hidden; }
 .cap > i { display: block; height: 100%; width: 0; background: var(--fm-accent); border-radius: 3px; }
-.storage-m { font-size: var(--fm-fs-12); line-height: var(--fm-lh-12); color: var(--fm-text-3); margin-top: 8px; }
+.storage-m { font-size: var(--fm-fs-12); line-height: var(--fm-lh-12); color: var(--fm-text-2); margin-top: 8px; }
 
 /* ============ 内容区（阶段 B：图标视图 / 列表视图 / 空状态） ============ */
 .finder-content { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; }

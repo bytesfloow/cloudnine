@@ -16,6 +16,31 @@ function pickUpload(folder, destDir) {
   input.click();
 }
 
+// ---------- 完成通知去重 ----------
+// 旧实现把 _notified 打在「每次轮询新反序列化出来的对象」上：下次轮询对象换了，标记就丢了，
+// 于是 done 任务每 1.5s 重播一次通知，刷新后还把历史里所有完成的压缩/解压任务全部重播一遍。
+// 服务端不回收 done（只在 1 小时后清理），且没有 finishedAt，所以去重键用
+// 「任务 id + createdAt + 终态」——.  id 已唯一，带上 createdAt 是为了同一 id 被复用时也不串。
+// Set 放在模块级：窗口重挂、React 重渲染都不会丢；上限只是为了不让它无界长。
+const NOTIFIED_JOBS = new Set();
+const MAX_NOTIFIED_JOBS = 500;
+const jobDoneKey = (j) => `${j.id}|${j.createdAt ?? ''}|${j.status}`;
+
+// 从一轮轮询结果里挑出「首次看到的终态任务」：
+// baseline=true 时只登记不返回（首轮/刷新后的历史任务不重播）。
+function takeFreshFinished(jobs, baseline) {
+  const fresh = [];
+  for (const j of jobs || []) {
+    if (j.status !== 'done' && j.status !== 'error') continue;
+    const key = jobDoneKey(j);
+    if (NOTIFIED_JOBS.has(key)) continue;
+    NOTIFIED_JOBS.add(key);
+    if (!baseline) fresh.push(j);
+  }
+  if (NOTIFIED_JOBS.size > MAX_NOTIFIED_JOBS) NOTIFIED_JOBS.clear();
+  return fresh;
+}
+
 // 传输窗口：上传队列 + 后台任务（压缩/解压）
 export default function TransfersWindow() {
   const s = useStore();
@@ -25,6 +50,7 @@ export default function TransfersWindow() {
 
   useEffect(() => {
     let stop = false;
+    let first = true; // 首轮只做基线：历史 done/error 不算「刚完成」
     const poll = async () => {
       // 登出后不再发请求：这个窗口只在桌面壳里存在，但注销与卸载之间有几十毫秒的窗口期，
       // 定时器在那段时间里醒来就会带着失效会话请求 /api/jobs（401 → 控制台错误）。
@@ -34,15 +60,16 @@ export default function TransfersWindow() {
         const r = await api.jobs();
         if (!stop) {
           setJobs(r.jobs);
-          // 任务完成 → 通知 + 刷新目录
-          r.jobs.filter((j) => j.status === 'done' && !j._notified).forEach((j) => {
-            j._notified = true;
-            notify({ type: 'success', title: j.type === 'compress' ? '压缩完成' : '解压完成', body: j.label });
-            bus.emit('fs:changed', '');
-          });
-          r.jobs.filter((j) => j.status === 'error' && !j._notified).forEach((j) => {
-            j._notified = true;
-            notify({ type: 'error', title: '任务失败', body: `${j.label}：${j.error}` });
+          // 任务完成 → 通知 + 刷新目录（同一任务只播一次；刷新/重开窗口不重播历史）
+          const fresh = takeFreshFinished(r.jobs, first);
+          first = false;
+          fresh.forEach((j) => {
+            if (j.status === 'done') {
+              notify({ type: 'success', title: j.type === 'compress' ? '压缩完成' : '解压完成', body: j.label });
+              bus.emit('fs:changed', '');
+            } else {
+              notify({ type: 'error', title: '任务失败', body: `${j.label}：${j.error}` });
+            }
           });
         }
       } catch { /* 忽略 */ }
