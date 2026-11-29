@@ -264,6 +264,7 @@ export default function Desktop() {
     <div className="desktop"
       onContextMenu={(e) => e.preventDefault()}
     >
+      <div className="wallpaper" aria-hidden="true" />
       <DesktopIcons />
       {s.windows.map((w) => (
         <WindowFrame key={w.id} win={w} focused={s.focusId === w.id}>
