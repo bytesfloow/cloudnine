@@ -43,7 +43,7 @@ function lastEnabled(items) {
 }
 
 export default function FinderMenu({ menu, onClose }) {
-  const { items: raw, x, y, anchor } = menu || {};
+  const { items: raw, x, y, anchor, minY = 0 } = menu || {};
   const items = useMemo(() => normalize(raw), [raw]);
 
   const rootRef = useRef(null);
@@ -69,15 +69,24 @@ export default function FinderMenu({ menu, onClose }) {
 
   const focusLevel = path.length;
 
-  // 定位：根菜单贴 anchor 底部（或 x/y），右/下溢出回收到视口；子菜单右/下溢出翻转
+  // 定位：根菜单贴 anchor 底部（或 x/y），右/下溢出回收到视口；子菜单右/下溢出翻转。
+  // 上边界 = minY（文件窗口的工具栏底部）：上翻也不允许盖住工具栏，
+  // 装不下就锁高度（max-height）+ 面板内滚动，绝不往工具栏里钻。
   useLayoutEffect(() => {
     const panels = panelRefs.current.slice(0, levels.length);
     if (panels.length !== levels.length || panels.some((el) => !el)) return;
     const vw = window.innerWidth, vh = window.innerHeight;
+    const topLimit = Math.max(EDGE, Math.round(minY || 0));
+    const availH = Math.max(120, vh - EDGE - topLimit);
     const next = [];
     for (let l = 0; l < levels.length; l++) {
       const el = panels[l];
-      const w = el.offsetWidth, h = el.offsetHeight;
+      const w = el.offsetWidth;
+      // 自然高度用 scrollHeight：已经锁了 max-height 时 offsetHeight 是被截断后的值，
+      // 用它判断会把 max-height 又收回，来回抽。
+      const natH = el.scrollHeight;
+      const h = Math.min(natH, availH);
+      const maxH = natH > availH ? availH : null;
       if (l === 0) {
         let left, top;
         if (anchor) {
@@ -86,27 +95,28 @@ export default function FinderMenu({ menu, onClose }) {
           if (top + h > vh - EDGE) top = r.top - h - 6;
         } else {
           left = x; top = y;
-          if (top + h > vh - EDGE) top = Math.max(EDGE, y - h);
+          if (top + h > vh - EDGE) top = y - h;
         }
         next.push({
           left: Math.max(EDGE, Math.min(left, vw - w - EDGE)),
-          top: Math.max(EDGE, Math.min(top, vh - h - EDGE)),
+          top: Math.max(topLimit, Math.min(top, vh - h - EDGE)),
+          maxH,
         });
         continue;
       }
       const parent = itemRefs.current[`${l - 1}:${path[l - 1]}`];
       const pr = parent?.getBoundingClientRect();
-      if (!pr) { next.push({ left: EDGE, top: EDGE }); continue; }
+      if (!pr) { next.push({ left: EDGE, top: topLimit, maxH }); continue; }
       let left = pr.right - 2;
       if (left + w > vw - EDGE) left = pr.left - w + 2;
       left = Math.max(EDGE, Math.min(left, vw - w - EDGE));
       let top = pr.top - 4;
       if (top + h > vh - EDGE) top = vh - h - EDGE;
-      top = Math.max(EDGE, Math.min(top, vh - h - EDGE));
-      next.push({ left, top });
+      top = Math.max(topLimit, Math.min(top, vh - h - EDGE));
+      next.push({ left, top, maxH });
     }
     setPositions(next);
-  }, [levels, path, x, y, anchor]);
+  }, [levels, path, x, y, anchor, minY]);
 
   const setCursorAt = useCallback((level, idx) => {
     setCursor((prev) => {
@@ -221,7 +231,9 @@ export default function FinderMenu({ menu, onClose }) {
             data-fm-level={level}
             role="menu"
             aria-label={level === 0 ? '菜单' : '子菜单'}
-            style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0, visibility: 'hidden' }}
+            style={pos
+              ? { left: pos.left, top: pos.top, ...(pos.maxH ? { maxHeight: pos.maxH } : null) }
+              : { left: -9999, top: 0, visibility: 'hidden' }}
             onContextMenu={(e) => e.preventDefault()}
             onMouseMove={onPanelMove(level)}
           >

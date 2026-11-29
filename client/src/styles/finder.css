@@ -324,6 +324,9 @@
   position: fixed; min-width: 200px; max-width: 300px; padding: 6px;
   background: var(--fm-flyout); border: 1px solid var(--fm-stroke); border-radius: 12px;
   box-shadow: var(--fm-shadow-fly); animation: fm-menu-in var(--fm-dur) var(--fm-ease); pointer-events: auto;
+  /* 装不下时锁 max-height（由 FinderMenu 量出可用高度后内联）并面板内滚动：
+     上翻绝不盖住工具栏，也不会被裁掉一半。 */
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
 }
 @keyframes fm-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 /* 属性契约：prefers-reduced-motion 下菜单进入动画归零（不动效障碍） */

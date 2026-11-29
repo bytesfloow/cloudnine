@@ -8,7 +8,7 @@ import { api } from '../api.js';
 import { addUpload, pickFiles, uploadStats } from '../transfers.js';
 import {
   createItem, uploadTo, copyToClipboard, cutToClipboard, pasteInto, trashItems, renameItem,
-  downloadItem, downloadItems, compressItems, extractItem, shareItem, shareBlockReason, copyPathText, isArchive,
+  downloadItem, downloadItems, compressItems, extractItem, shareItem, copyPathText, isArchive,
   syncTrashCount, openWithItems, openRecentItem, dropDeadRecents, openWithDefault,
 } from '../fsops.js';
 import FinderToolbar from './finder/FinderToolbar.jsx';
@@ -18,7 +18,7 @@ import FinderListView from './finder/FinderListView.jsx';
 import FinderMenu from './finder/FinderMenu.jsx';
 import { fmSize } from './finder/fmFormat.js';
 import {
-  IconDownload, IconCut, IconCopy, IconPaste, IconRename, IconDelete,
+  IconDownload, IconCut, IconCopy, IconPaste, IconRename, IconDelete, IconInfo,
   IconUpload, IconRefresh, IconSearchEmpty, IconClock, IconBin, IconFolderOutline,
   FolderIcon, TxtIcon,
 } from './finder/FinderIcons.jsx';
@@ -55,7 +55,11 @@ export default function Finder({ win }) {
   selRef.current = sel;
   const menuIdRef = useRef(0);
   const openMenu = (items, opts = {}) => {
-    setMenu({ id: ++menuIdRef.current, items, x: opts.x, y: opts.y, anchor: opts.anchor || null });
+    // 菜单一律夹在工具栏下方：素材上翻时不得盖住工具栏（见 FinderMenu 的 max-height + 内部滚动）。
+    // 锚定在按钮上的菜单本来就在工具栏下方，这个下限对它们无副作用。
+    const bar = containerRef.current?.querySelector('.finder-toolbar');
+    const minY = bar ? Math.round(bar.getBoundingClientRect().bottom) + 4 : 0;
+    setMenu({ id: ++menuIdRef.current, items, x: opts.x, y: opts.y, anchor: opts.anchor || null, minY });
   };
   const closeMenu = () => setMenu(null);
   // 「是否处于回收站视图」：仅跟随当前目录。回收站窗口初始 cwd 即 __trash__，
@@ -434,39 +438,39 @@ export default function Finder({ win }) {
   }
 
   // ---------- 右键菜单 ----------
-  // 结构对齐 docs §1.5（新建 ▸ / 打开方式 ▸ / 发送到 ▸），项与改造前逐条一致：
-  // 只是把「在终端中打开」「下载」「复制路径」从平铺收进子菜单，不增不减。
-  // 「打开方式 ▸」与桌面图标右键共用 fsops.openWithItems，两处集合逐项一致。
+  // 项目菜单对齐设计稿 ref03：7 项（打开·下载·属性 / 剪切·复制·重命名 / 删除），
+  // 每项带键位提示；设计稿里的「分享」项目只有单文件分享弹窗、没有工具栏/菜单级
+  // 分享能力，按「不凭空造」省掉；「属性」是 core 回归锁定项（右键 → 属性窗口）。
+  // 其余真实具备但设计稿未列的能力（预览 / 打开方式 / 压缩 / 解压 / 复制路径）
+  // 收进「更多操作 ▸」—— 面板项数从 12 收到 8，能力一个没丢。
   function itemMenu(e, entry) {
     e.preventDefault(); e.stopPropagation();
     if (!sel.has(entry.name)) setSel(new Set([entry.name]));
     const paths = pathOf(entry);
+    const one = sel.size === 1;
     const items = isTrash ? [
       { label: '放回原处', icon: <IconRefresh />, action: restoreSelected, disabled: !sel.size },
       { label: '彻底删除…', icon: <IconDelete />, danger: true, action: deleteForeverSelected, disabled: !sel.size },
       '-',
       { label: '清空回收站…', icon: <IconBin />, danger: true, action: emptyTrash },
     ] : [
-      { label: '打开', action: () => openEntry(entry) },
-      ...(entry.type !== 'dir' ? [{ label: '预览', action: () => openPreview([paths]) }] : []),
-      // 文件 = 用编辑器打开 / 用预览打开，目录 = 在终端中打开（§1.5，与桌面右键同一份）
-      { label: '打开方式', items: openWithItems(paths, entry) },
-      '-',
-      { label: '剪切', icon: <IconCut />, action: () => setClipboard('cut', [paths], cwd) },
-      { label: '复制', icon: <IconCopy />, action: () => setClipboard('copy', [paths], cwd) },
-      '-',
-      { label: '重命名', icon: <IconRename />, action: () => setRenaming(entry.name), disabled: sel.size > 1 },
-      { label: '删除', icon: <IconDelete />, danger: true, action: trashSelected },
-      '-',
-      { label: '压缩…', action: () => compressDialog(sel.has(entry.name) ? [...sel].map((n) => joinPath(cwd, n)) : [paths]) },
-      ...(isArchive(entry) ? [{ label: '解压到…', action: () => extractDialog(entry) }] : []),
-      { label: '发送到', items: [
-        ...(entry.type !== 'dir' ? [{ label: '下载', icon: <IconDownload />, action: () => downloadPath(paths) }] : []),
+      { label: '打开', hint: 'Enter', action: () => openEntry(entry) },
+      { label: '下载', icon: <IconDownload />, action: () => act('download') },
+      { label: '属性', icon: <IconInfo />, hint: 'Alt+Enter', action: () => openWindow('info', { path: paths }) },
+      { label: '更多操作', items: [
+        ...(entry.type !== 'dir' ? [{ label: '预览', action: () => openPreview([paths]) }] : []),
+        // 文件 = 用编辑器打开 / 用预览打开，目录 = 在终端中打开（§1.5，与桌面右键同一份）
+        { label: '打开方式', items: openWithItems(paths, entry) },
+        { label: '压缩…', action: () => compressDialog(sel.has(entry.name) ? [...sel].map((n) => joinPath(cwd, n)) : [paths]) },
+        ...(isArchive(entry) ? [{ label: '解压到…', action: () => extractDialog(entry) }] : []),
         { label: '复制路径', action: () => copyPathText(paths) },
       ] },
       '-',
-      { label: shareBlockReason(entry) ? `分享…（${shareBlockReason(entry)}）` : '分享…', disabled: !!shareBlockReason(entry), action: () => shareDialog({ path: paths, name: entry.name, entry }) },
-      { label: '属性', action: () => openWindow('info', { path: paths }) },
+      { label: '剪切', icon: <IconCut />, hint: 'Ctrl+X', action: () => setClipboard('cut', [paths], cwd) },
+      { label: '复制', icon: <IconCopy />, hint: 'Ctrl+C', action: () => setClipboard('copy', [paths], cwd) },
+      { label: '重命名', icon: <IconRename />, hint: 'F2', action: () => setRenaming(entry.name), disabled: !one },
+      '-',
+      { label: '删除', icon: <IconDelete />, hint: 'Delete', danger: true, action: trashSelected },
     ];
     openMenu(items, { x: e.clientX, y: e.clientY });
   }

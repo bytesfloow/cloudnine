@@ -1167,19 +1167,86 @@ async function main() {
   await shot('light-more-menu');
   await page.keyboard.press('Escape');
   await sleep(300);
-  // 右键菜单
-  await page.evaluate(() => {
-    const it = document.querySelector('.v-list .item, .v-icons .item');
-    const r = it.getBoundingClientRect();
-    it.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 20, clientY: r.top + 20 }));
+  // 右键菜单：设计稿 ref03 = 7 项 + 每项键位提示；装不下时锁高 + 面板内滚动
+  const ctxOpen = async (name, clientY = null) => {
+    const ok = await page.evaluate((n, cy) => {
+      const it = document.querySelector(n ? `.finder-item[data-name="${n}"]` : '.v-list .item, .v-icons .item');
+      if (!it) return false;
+      const r = it.getBoundingClientRect();
+      it.dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true,
+        clientX: Math.round(r.left + 20), clientY: cy == null ? Math.round(r.top + 20) : cy,
+      }));
+      return true;
+    }, name, clientY);
+    await sleep(400);
+    return ok;
+  };
+  const ctxOpened = await ctxOpen('a.txt');
+  const ctxInfo = await page.evaluate(() => {
+    const p = document.querySelector('.fm-menu');
+    if (!p) return null;
+    const r = p.getBoundingClientRect();
+    return {
+      w: Math.round(r.width), h: Math.round(r.height),
+      items: [...p.querySelectorAll('.fm-mi')].map((b) => ({
+        label: b.dataset.label || b.textContent.trim(),
+        hint: b.querySelector('.fm-mi-kbd')?.textContent.trim() || '',
+        sub: !!b.querySelector('.fm-mi-sub'),
+      })),
+    };
   });
-  await sleep(400);
-  const ctxMenu = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
-  check('右键菜单打开（.fm-menu 出现）', ctxMenu.length > 0, ctxMenu.join(','));
-  check('右键菜单无「分享」演示项（与现有能力对齐）', !ctxMenu.some((l) => l.includes('分享') && !l.includes('分享…（')), ctxMenu.join(','));
+  check('右键菜单打开（.fm-menu 出现）', ctxOpened && !!ctxInfo && ctxInfo.items.length > 0, JSON.stringify(ctxInfo?.items?.map((i) => i.label)));
+  const ctxLabelsList = ctxInfo ? ctxInfo.items.map((i) => i.label) : [];
+  check('右键菜单项与设计稿一致（12 → 8：设计 7 项 + 「更多操作 ▸」）',
+    JSON.stringify(ctxLabelsList) === JSON.stringify(['打开', '下载', '属性', '更多操作', '剪切', '复制', '重命名', '删除']),
+    ctxLabelsList.join(','));
+  check('右键菜单无「分享」（项目无此能力，不凭空造）', !ctxLabelsList.some((l) => l.includes('分享')), ctxLabelsList.join(','));
+  check('右键菜单面板 200 宽 / 322 高（设计 281 + 多一项）', ctxInfo && ctxInfo.w === 200 && Math.abs(ctxInfo.h - 322) <= 4,
+    JSON.stringify({ w: ctxInfo?.w, h: ctxInfo?.h }));
+  const ctxHints = Object.fromEntries((ctxInfo?.items || []).map((i) => [i.label, i.hint]));
+  check('每项键位提示与设计一致（Enter / Alt+Enter / Ctrl+X / Ctrl+C / F2 / Delete）',
+    ctxHints['打开'] === 'Enter' && ctxHints['属性'] === 'Alt+Enter' && ctxHints['剪切'] === 'Ctrl+X'
+    && ctxHints['复制'] === 'Ctrl+C' && ctxHints['重命名'] === 'F2' && ctxHints['删除'] === 'Delete',
+    JSON.stringify(ctxHints));
+  check('「更多操作」以子菜单呈现（预览 / 打开方式 / 压缩 / 解压 / 复制路径不丢）',
+    ctxInfo?.items.find((i) => i.label === '更多操作')?.sub === true, JSON.stringify(ctxInfo?.items));
   await shot('light-context-menu');
+  await page.evaluate(() => { [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === '更多操作')?.click(); });
+  await sleep(400);
+  const moreOps = await page.evaluate(() => [...document.querySelectorAll('.fm-menu[data-fm-level="1"] .fm-mi')].map((b) => b.dataset.label));
+  check('「更多操作」子菜单含 预览 / 打开方式 / 压缩… / 复制路径',
+    ['预览', '打开方式', '压缩…', '复制路径'].every((k) => moreOps.includes(k)), moreOps.join(','));
+  await shot('light-context-menu-more');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await sleep(300);
+  // 面板装不下时：锁 max-height + 面板内滚动，绝不进入工具栏（ref03 的上翻盖工具栏）
+  await page.setViewport({ width: 1440, height: 380, deviceScaleFactor: 1 });
+  await sleep(500);
+  await ctxOpen('a.txt', 372);
+  const clamp = await page.evaluate(() => {
+    const p = document.querySelector('.fm-menu');
+    const tb = document.querySelector('.finder-toolbar');
+    if (!p || !tb) return null;
+    const pr = p.getBoundingClientRect();
+    const cs = getComputedStyle(p);
+    return {
+      top: Math.round(pr.top), bottom: Math.round(pr.bottom),
+      toolbarBottom: Math.round(tb.getBoundingClientRect().bottom),
+      maxH: cs.maxHeight, overflowY: cs.overflowY,
+      scrollH: p.scrollHeight, clientH: p.clientHeight, vh: window.innerHeight,
+    };
+  });
+  check('光标落在底部时菜单不进入工具栏（top ≥ 工具栏底）', !!clamp && clamp.top >= clamp.toolbarBottom, JSON.stringify(clamp));
+  check('放不下面板时锁 max-height 并在面板内滚动（不靠上翻遮盖）',
+    !!clamp && clamp.maxH !== 'none' && clamp.overflowY === 'auto' && clamp.scrollH > clamp.clientH, JSON.stringify(clamp));
+  check('夹紧后的面板不超出视口底部', !!clamp && clamp.bottom <= clamp.vh - 4, JSON.stringify(clamp));
+  await shot('light-context-menu-low');
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await sleep(500);
 
   // ---------- ⑭ 回收站 ----------
   section('⑭ 回收站：还原 / 彻底删除 / 清空回收站 可用且可发现（还原往返）');
