@@ -450,7 +450,8 @@ export default function Finder({ win }) {
     e.preventDefault(); e.stopPropagation();
     if (!sel.has(entry.name)) setSel(new Set([entry.name]));
     const paths = pathOf(entry);
-    const one = sel.size === 1;
+    // 右键未选中项时菜单作用于该单项（上面的 setSel 是异步的，这里按“右键后应有的选择”算）
+    const one = sel.has(entry.name) ? sel.size === 1 : true;
     const items = isTrash ? [
       { label: '放回原处', icon: <IconRefresh />, action: restoreSelected, disabled: !sel.size },
       { label: '彻底删除…', icon: <IconDelete />, danger: true, action: deleteForeverSelected, disabled: !sel.size },

@@ -1331,6 +1331,12 @@ async function main() {
     ctxHints['打开'] === 'Enter' && ctxHints['属性'] === 'Alt+Enter' && ctxHints['剪切'] === 'Ctrl+X'
     && ctxHints['复制'] === 'Ctrl+C' && ctxHints['重命名'] === 'F2' && ctxHints['删除'] === 'Delete',
     JSON.stringify(ctxHints));
+  const renameOff = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.fm-menu .fm-mi')].find((x) => x.dataset.label === '重命名');
+    return b ? { disabled: b.disabled, ariaDisabled: b.getAttribute('aria-disabled') } : null;
+  });
+  check('右键未选中项时菜单作用于该单项（重命名可用）',
+    !!renameOff && renameOff.disabled === false, JSON.stringify(renameOff));
   check('「更多操作」以子菜单呈现（预览 / 打开方式 / 压缩 / 解压 / 复制路径不丢）',
     ctxInfo?.items.find((i) => i.label === '更多操作')?.sub === true, JSON.stringify(ctxInfo?.items));
   await shot('light-context-menu');
