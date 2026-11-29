@@ -1691,8 +1691,8 @@ try {
     const cmdDir = `uitest-cmd-dir-${Date.now()}`;
     await clickCmd('新建');
     const newItems = await ctxLabels(0);
-    check('命令栏「新建 ▸」下拉为 文件夹 / 文本文档',
-      JSON.stringify(newItems) === JSON.stringify(['文件夹', '文本文档']), newItems.join(','));
+    check('命令栏「新建 ▸」下拉为 文件夹 / 文本文档 / Markdown 文档 / JSON 文档',
+      JSON.stringify(newItems) === JSON.stringify(['文件夹', '文本文档', 'Markdown 文档', 'JSON 文档']), newItems.join(','));
     await ctxClick(0, '文件夹');
     await sleep(450);
     const mkTitle = await page.$eval('.dialog h3', (el) => el.innerText.trim()).catch(() => '');
@@ -1792,29 +1792,44 @@ try {
     }, cmdFile);
     await sleep(400);
     const itemLabels = await ctxLabels(0);
-    check('条目右键（文件）项与改造前一致：打开/预览/剪切/复制/重命名/删除/压缩…/发送到/属性',
-      ['打开', '预览', '剪切', '复制', '重命名', '删除', '压缩…', '发送到', '属性'].every((k) => itemLabels.includes(k))
-      && itemLabels.some((t) => t.startsWith('分享…')), itemLabels.join(','));
+    check('条目右键（文件）= 设计稿 7 项：打开/下载/分享/剪切/复制/重命名/删除',
+      JSON.stringify(itemLabels) === JSON.stringify(['打开', '下载', '分享…', '剪切', '复制', '重命名', '删除']), itemLabels.join(','));
+    const itemHints = await page.$$eval('.fm-menu[data-fm-level="0"] .fm-mi', (els) => els
+      .map((e) => [e.dataset.label, e.querySelector('.fm-mi-kbd')?.textContent.trim() || '']));
+    check('条目右键键位提示 = Enter / Ctrl+X / Ctrl+C / F2 / Delete',
+      JSON.stringify(itemHints) === JSON.stringify([
+        ['打开', 'Enter'], ['下载', ''], ['分享…', ''], ['剪切', 'Ctrl+X'],
+        ['复制', 'Ctrl+C'], ['重命名', 'F2'], ['删除', 'Delete'],
+      ]), JSON.stringify(itemHints));
     check('条目右键不再出现「快速预览」旧文案',
       !itemLabels.some((t) => t.includes('快速预览')), itemLabels.join(','));
     check('条目右键不再出现「显示简介」「废纸篓」旧文案',
       !itemLabels.some((t) => /显示简介|废纸篓/.test(t)), itemLabels.join(','));
-    await ctxClick(0, '发送到');
-    const sendTo = await ctxLabels(1);
-    check('「发送到 ▸」收拢 下载 / 复制路径', ['下载', '复制路径'].every((k) => sendTo.includes(k)), sendTo.join(','));
     await page.keyboard.press('Escape');
+    await sleep(250);
+    // 设计稿裁到 7 项后，预览 / 打开方式 / 压缩… / 解压到… / 复制路径 / 属性 归到「更多 ▾」
+    await page.evaluate((n) => {
+      document.querySelector(`.finder-item[data-name="${n}"]`)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }, cmdFile);
+    await sleep(300);
+    await clickCmd('更多');
+    const moreItemLabels = await ctxLabels(0);
+    check('「更多 ▾」接管 预览 / 打开方式 / 压缩… / 复制路径 / 属性（能力一条不少）',
+      ['预览', '打开方式', '压缩…', '复制路径', '属性'].every((k) => moreItemLabels.includes(k)), moreItemLabels.join(','));
+    check('「发送到 ▸」改平铺：复制路径 直接在「更多 ▾」里（下载已在右键一级）',
+      moreItemLabels.includes('复制路径'), moreItemLabels.join(','));
     await page.keyboard.press('Escape');
     await sleep(250);
 
-    // 目录条目：打开方式 ▸ 在终端中打开
+    // 目录选中：「更多 ▾」里的打开方式 ▸ 含 在终端中打开
     await page.evaluate(() => {
-      const el = document.querySelector('.finder-item[data-name="docs"]');
-      el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 480, clientY: 380 }));
+      document.querySelector('.finder-item[data-name="docs"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    await sleep(400);
-    const dirLabels = await ctxLabels(0);
-    check('目录条目右键含「打开方式」子菜单、无「预览」',
-      dirLabels.includes('打开方式') && !dirLabels.includes('预览'), dirLabels.join(','));
+    await sleep(300);
+    await clickCmd('更多');
+    const dirMoreLabels = await ctxLabels(0);
+    check('目录选中：「更多 ▾」有「打开方式」、无「预览」',
+      dirMoreLabels.includes('打开方式') && !dirMoreLabels.includes('预览'), dirMoreLabels.join(','));
     await ctxClick(0, '打开方式');
     const openWith = await ctxLabels(1);
     check('「打开方式 ▸」内含 在终端中打开', openWith.includes('在终端中打开'), openWith.join(','));
@@ -1839,10 +1854,19 @@ try {
       }, name);
       await sleep(400);
     };
+    // 设计稿把右键菜单裁到 7 项后，条目级二级能力从「更多 ▾」进：
+    const openMoreMenu = async (name) => {
+      await page.keyboard.press('Escape');
+      await page.evaluate((n) => {
+        document.querySelector(`.finder-item[data-name="${n}"]`)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      }, name);
+      await sleep(300);
+      await clickCmd('更多');
+    };
 
-    await openItemMenu(cmdFile);
+    await openMoreMenu(cmdFile);
     const fileItemLabels = await ctxLabels(0);
-    check('文件条目右键有「打开方式」子菜单', fileItemLabels.includes('打开方式'), fileItemLabels.join(','));
+    check('文件选中后「更多 ▾」有「打开方式」子菜单', fileItemLabels.includes('打开方式'), fileItemLabels.join(','));
     await ctxClick(0, '打开方式');
     const fileOpenWith = await ctxLabels(1);
     check('文件条目「打开方式 ▸」= 用编辑器打开 / 用预览打开（与桌面逐项一致）',
@@ -1852,14 +1876,14 @@ try {
     check('文件窗口「打开方式 › 用编辑器打开」真的打开编辑器', !!(await page.$('.window .editor-window')), '未找到 .editor-window');
     await closeTopWin('.editor-window');
 
-    await openItemMenu(cmdFile);
+    await openMoreMenu(cmdFile);
     await ctxClick(0, '打开方式');
     await ctxClick(1, '用预览打开');
     await sleep(1500);
     check('文件窗口「打开方式 › 用预览打开」真的打开预览窗口', !!(await page.$('.window .preview-window')), '未找到 .preview-window');
     await closeTopWin('.preview-window');
 
-    await openItemMenu('docs');
+    await openMoreMenu('docs');
     await ctxClick(0, '打开方式');
     const dirOpenWith = await ctxLabels(1);
     check('目录条目「打开方式 ▸」= 在终端中打开（与桌面逐项一致）',
@@ -2610,14 +2634,17 @@ try {
     check('双击另一个文本文件打开记事本（第 2 个）', await dblClickItem(pasteName));
     check('双击图片打开预览', await dblClickItem(imgName));
 
-    // 属性窗口：文件窗口条目右键 → 属性（原「显示简介」，按术语表已改）
+    // 属性窗口：文件窗口条目选中 → 更多 ▾ → 属性（原「显示简介」，按术语表已改）
+    // （设计稿把右键菜单裁到 7 项后，属性归到顶栏「更多 ▾」）
     const ctxOpened = await page.evaluate((n) => {
       const el = [...document.querySelectorAll('.finder-item')].find((x) => x.textContent.includes(n));
       if (!el) return false;
-      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 260 }));
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       return true;
     }, imgName);
     await sleep(400);
+    await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
+    await sleep(500);
     const infoClicked = await page.evaluate(() => {
       const it = [...document.querySelectorAll('.context-menu .dropdown-item, .fm-menu .fm-mi')].find((b) => b.innerText.trim() === '属性');
       if (!it) return false;
@@ -4198,12 +4225,14 @@ try {
     await openFinderWin();
     await page.evaluate((n) => {
       document.querySelector(`.finder-item[data-name="${n}"]`)
-        ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 640, clientY: 420 }));
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     }, keyTxt);
-    await sleep(400);
+    await sleep(350);
+    await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
+    await sleep(450);
     await ctxClick(0, '预览');
     await sleep(1400);
-    check('入口② 文件右键「预览」打开预览窗口', !!(await page.$('.window .preview-window')));
+    check('入口② 文件「更多 ▾ › 预览」打开预览窗口', !!(await page.$('.window .preview-window')));
     await closeWindows();
 
     // ---- C6：Ctrl+M 已删除（不最小化） ----

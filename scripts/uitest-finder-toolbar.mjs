@@ -576,6 +576,12 @@ async function main() {
   check('「查看」起点对位参考图（窗口内 827）', tbPos.view && Math.abs(tbPos.view.left - 827) <= 4, JSON.stringify(tbPos.view));
   check('「更多」起点对位参考图（窗口内 913）', tbPos.more && Math.abs(tbPos.more.left - 913) <= 4, JSON.stringify(tbPos.more));
   check('工具栏没有「分享」按钮，空位用 32px 间距吸掉', tbPos.share === null && tbPos.gapW === 32, JSON.stringify({ share: tbPos.share, gapW: tbPos.gapW }));
+  // 设计稿首屏：1160 窗、默认图标视图 = 7 列
+  const iconCols = await page.evaluate(() => {
+    const g = document.querySelector('.v-icons');
+    return g ? getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length : 0;
+  });
+  check('默认 1160 窗口下图标视图 7 列（设计稿首屏）', iconCols === 7, `${iconCols} 列`);
   await maximize();
   const wideW = await finderW();
   check('窗口已最大化（容器宽度 ≥1000）', wideW >= 1000, `finder 宽 ${wideW}`);
@@ -1191,8 +1197,17 @@ async function main() {
   check('菜单项 16px 图标', menuGeo?.icW === 16, String(menuGeo?.icW));
   const newMenuLabels = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => (b.dataset.label || b.textContent.trim())));
   check('新建▾ 菜单含 文件夹 / 文本文档', ['文件夹', '文本文档'].every((k) => newMenuLabels.some((l) => l.includes(k))), newMenuLabels.join(','));
-  check('新建▾ 菜单保持 文件夹 / 文本文档（Markdown/JSON 已就位，等 core 断言同步后开启）',
-    JSON.stringify(newMenuLabels) === JSON.stringify(['文件夹', '文本文档']), newMenuLabels.join(','));
+  check('新建▾ 菜单 = 设计 3 项 + JSON（项目支持新建 .json）',
+    JSON.stringify(newMenuLabels) === JSON.stringify(['文件夹', '文本文档', 'Markdown 文档', 'JSON 文档']), newMenuLabels.join(','));
+  const newMenuBox = await page.evaluate(() => {
+    const p = document.querySelector('.fm-menu');
+    const r = p.getBoundingClientRect();
+    const icons = [...p.querySelectorAll('.fm-mi .fm-mi-ic')].map((i) => Math.round(i.getBoundingClientRect().width));
+    return { w: Math.round(r.width), h: Math.round(r.height), icons };
+  });
+  check('新建▾ 菜单 200×158（4 项 × 36 + padding 12 + 边框 2）',
+    newMenuBox.w === 200 && Math.abs(newMenuBox.h - 158) <= 4, JSON.stringify(newMenuBox));
+  check('新建▾ 四项都带 16px 类型图标', newMenuBox.icons.length === 4 && newMenuBox.icons.every((v) => v === 16), JSON.stringify(newMenuBox.icons));
   await shot('light-new-menu');
   // 键盘：↓ 移动高亮
   await page.keyboard.press('ArrowDown');
@@ -1232,6 +1247,18 @@ async function main() {
   await sleep(500);
   const newDlg = await page.evaluate(() => !!document.querySelector('.dialog .form-fields'));
   check('菜单项点击执行动作（新建文件夹弹窗出现）', newDlg);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // 新建 Markdown（设计稿 04 的第三项）：弹窗要预填未命名.md
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="新建"]')?.click());
+  await sleep(350);
+  await page.evaluate(() => { [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === 'Markdown 文档')?.click(); });
+  await sleep(500);
+  const mdField = await page.evaluate(() => {
+    const inp = document.querySelector('.dialog .form-fields input');
+    return { title: document.querySelector('.dialog h3')?.innerText.trim() || '', value: inp ? inp.value : '', placeholder: inp ? inp.placeholder : '' };
+  });
+  check('「Markdown 文档」打开新建弹窗且预填 未命名.md', mdField.value === '未命名.md', JSON.stringify(mdField));
   await page.keyboard.press('Escape');
   await sleep(300);
   // 查看菜单
@@ -1309,17 +1336,15 @@ async function main() {
   });
   check('右键菜单打开（.fm-menu 出现）', ctxOpened && !!ctxInfo && ctxInfo.items.length > 0, JSON.stringify(ctxInfo?.items?.map((i) => i.label)));
   const ctxLabelsList = ctxInfo ? ctxInfo.items.map((i) => i.label) : [];
-  check('右键菜单保留全部能力（打开/下载/预览/打开方式/剪切/复制/重命名/删除/压缩/发送到/分享/属性）',
-    ['打开', '下载', '预览', '打开方式', '剪切', '复制', '重命名', '删除', '压缩…', '发送到', '属性']
-      .every((k) => ctxLabelsList.includes(k)) && ctxLabelsList.some((l) => l.startsWith('分享')),
+  check('右键菜单 = 设计稿 7 项（打开/下载/分享/剪切/复制/重命名/删除）',
+    JSON.stringify(ctxLabelsList) === JSON.stringify(['打开', '下载', '分享…', '剪切', '复制', '重命名', '删除']),
     ctxLabelsList.join(','));
-  check('右键菜单面板 200 宽（设计稿 min-width）', ctxInfo?.w === 200, JSON.stringify({ w: ctxInfo?.w, h: ctxInfo?.h }));
+  check('右键菜单面板 200 × 288（设计稿 7 项：12 + 252 + 22 + 2）',
+    ctxInfo?.w === 200 && Math.abs(ctxInfo.h - 288) <= 4, JSON.stringify({ w: ctxInfo?.w, h: ctxInfo?.h }));
   const ctxHints = Object.fromEntries((ctxInfo?.items || []).map((i) => [i.label, i.hint]));
-  check('设计稿 5 项键位提示逐项对位（Enter / Ctrl+X / Ctrl+C / F2 / Delete）',
-    ctxHints['打开'] === 'Enter' && ctxHints['剪切'] === 'Ctrl+X'
-    && ctxHints['复制'] === 'Ctrl+C' && ctxHints['重命名'] === 'F2' && ctxHints['删除'] === 'Delete',
+  check('设计稿 5 项键位提示逐项对位（Enter / Ctrl+X / Ctrl+C / F2 / Delete；下载/分享无提示）',
+    JSON.stringify(ctxHints) === JSON.stringify({ 打开: 'Enter', 下载: '', '分享…': '', 剪切: 'Ctrl+X', 复制: 'Ctrl+C', 重命名: 'F2', 删除: 'Delete' }),
     JSON.stringify(ctxHints));
-  check('「属性」不带键位提示（core 用精确文案点它）', ctxHints['属性'] === '', JSON.stringify(ctxHints));
   const renameOff = await page.evaluate(() => {
     const b = [...document.querySelectorAll('.fm-menu .fm-mi')].find((x) => x.dataset.label === '重命名');
     return b ? { disabled: b.disabled, ariaDisabled: b.getAttribute('aria-disabled') } : null;
@@ -1327,13 +1352,22 @@ async function main() {
   check('右键未选中项时菜单作用于该单项（重命名可用）',
     !!renameOff && renameOff.disabled === false, JSON.stringify(renameOff));
   await shot('light-context-menu');
-  // 「发送到 ▸」与「打开方式 ▸」两个子菜单照样能展开
-  await page.evaluate(() => { [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === '发送到')?.click(); });
+  // 设计稿裁到 7 项后，预览/打开方式/压缩…/解压到…/复制路径/属性 归到顶栏「更多 ▾」
+  await page.keyboard.press('Escape');
+  await sleep(250);
+  await page.evaluate(() => { [...document.querySelectorAll('.finder-item')].find((e) => e.dataset.name === 'a.txt')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+  await sleep(250);
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
   await sleep(400);
-  const sendTo = await page.evaluate(() => [...document.querySelectorAll('.fm-menu[data-fm-level="1"] .fm-mi')].map((b) => b.dataset.label));
-  check('「发送到」子菜单含 下载 / 复制路径',
-    ['下载', '复制路径'].every((k) => sendTo.includes(k)), sendTo.join(','));
-  await shot('light-context-menu-sendto');
+  const moreAll = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.dataset.label));
+  check('「更多 ▾」接管 预览 / 打开方式 / 压缩… / 复制路径 / 属性（能力一条不少）',
+    ['预览', '打开方式', '压缩…', '复制路径', '属性'].every((k) => moreAll.includes(k)), moreAll.join(','));
+  await page.evaluate(() => { [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === '打开方式')?.click(); });
+  await sleep(400);
+  const moreOpenWith = await page.evaluate(() => [...document.querySelectorAll('.fm-menu[data-fm-level="1"] .fm-mi')].map((b) => b.dataset.label));
+  check('「更多 ▾ › 打开方式」子菜单 = 用编辑器打开 / 用预览打开',
+    JSON.stringify(moreOpenWith) === JSON.stringify(['用编辑器打开', '用预览打开']), moreOpenWith.join(','));
+  await shot('light-more-item-actions');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await sleep(300);
