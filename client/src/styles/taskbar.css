@@ -80,7 +80,11 @@
   background: rgba(244, 241, 236, .28); overflow: hidden;
 }
 .tray-progress i { display: block; height: 100%; border-radius: 1px; background: var(--desk-task-fg); transition: width .18s linear; }
-.tray-transfers .transfer-badge { position: absolute; top: 0; right: 0; }
+/* 任务数徽标：两位数（10+）在 32px 按钮里也要不压图标，比默认小一号并推到角上 */
+.tray-transfers .transfer-badge {
+  position: absolute; top: -3px; right: -4px; height: 14px; min-width: 14px; padding: 0 3px;
+  border-radius: 7px; font-size: 9px; line-height: 14px;
+}
 /* 通知铃：未读时右上一个点（与旧版一致），铃铛本身只在有通知时出现 */
 .tray-bell { width: 32px; padding: 0; }
 .tb-tray .avatar-btn { width: 24px; height: 24px; font-size: 12px; }

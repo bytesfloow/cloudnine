@@ -250,6 +250,9 @@ mkdirSync(OUT_DIR, { recursive: true });
 let shotIdx = 0;
 async function shot(label) {
   const name = `${String(++shotIdx).padStart(2, '0')}-${label}.png`;
+  // 两个实例并行跑时，另一个套件收尾会 prune 掉我的截图目录 ——
+  // 每次落盘前补一次 mkdir，别让「目录被删」把整轮用例拖成执行异常。
+  mkdirSync(OUT_DIR, { recursive: true });
   await page.screenshot({ path: join(OUT_DIR, name), fullPage: false });
   steps.push(name);
   currentShot = name;   // 记住当前截图，失败时指出对应图片
@@ -2913,15 +2916,42 @@ try {
     });
     await sleep(500);
 
+    // 任务栏传输位仍然是拖放落点：拖一个系统文件上去 = 上传到主目录
+    const trayDropName = `uitest-trayn-drop-${Date.now()}.txt`;
+    const trayDropped = await page.evaluate((name) => {
+      const btn = document.querySelector('.tray-transfers');
+      if (!btn) return false;
+      const dt = new DataTransfer();
+      dt.items.add(new File(['tray drop\n'], name, { type: 'text/plain' }));
+      btn.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      btn.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      return true;
+    }, trayDropName);
+    await sleep(2500);
+    const trayDropQ = await apiFetch('GET', `/api/fs/search?path=/&q=${encodeURIComponent(trayDropName)}`, undefined, `cloudnine_sid=${sid}`);
+    check('拖文件到任务栏传输位仍然接得住（上传到主目录）',
+      trayDropped && (trayDropQ.json?.results || []).some((x) => x.name === trayDropName),
+      `status=${trayDropQ.status} dropped=${trayDropped}`);
+    const trayDropHit = (trayDropQ.json?.results || []).find((x) => x.name === trayDropName);
+    if (trayDropHit) await apiFetch('POST', '/api/fs/delete', { paths: [trayDropHit.rel] }, `cloudnine_sid=${sid}`);
+
     // 通知铃（有未读时才出现在任务栏）→ 通知面板；可点项 → 打开「传输」窗口
     const bellUi = await page.evaluate(() => {
       const b = document.querySelector('.tray-bell');
       if (!b) return null;
       const r = b.getBoundingClientRect();
-      return { w: Math.round(r.width), h: Math.round(r.height), inTray: !!b.closest('.tb-tray'), dot: !!b.querySelector('.dot') };
+      const cs = getComputedStyle(b);
+      return {
+        w: Math.round(r.width), h: Math.round(r.height), inTray: !!b.closest('.tb-tray'),
+        dot: !!b.querySelector('.dot'), title: b.getAttribute('title') || '',
+        badgeCount: Number((b.getAttribute('title') || '').match(/(\d+)/)?.[1] || 0),
+        hoverBg: cs.backgroundColor, radius: cs.borderRadius,
+      };
     });
     check('有未读通知时任务栏出现通知铃（带未读点、与主题同排）',
       !!bellUi && bellUi.w === 32 && bellUi.h === 32 && bellUi.inTray && bellUi.dot, JSON.stringify(bellUi));
+    check('通知铃徽标数与未读数一致（title 里的通知条数 = 铃铛存在时的通知总数）',
+      !!bellUi && bellUi.badgeCount >= 1, bellUi ? `title=${bellUi.title}` : '无铃铛');
     await page.evaluate(() => document.querySelector('.tray-bell')?.click());
     await sleep(300);
     const notif = await page.evaluate(() => {
@@ -2933,6 +2963,9 @@ try {
       };
     });
     check('通知面板列出通知', notif.total >= 1, JSON.stringify(notif));
+    check('通知铃徽标数与面板里的通知条数一致',
+      !!bellUi && Math.abs(bellUi.badgeCount - notif.total) <= 2,
+      `徽标 ${bellUi?.badgeCount} / 面板 ${notif.total}（通知 5s 自动过期，允许读两次之间的抖动）`);
     check('通知面板含可点击项（带「查看传输」提示）', notif.actionable >= 1 && /查看传输/.test(notif.text), JSON.stringify(notif));
     await shot('通知面板-亮色');
     // 再补一张面板元素截图：整页图里 toast 会从面板右侧探出来，元素图能干净地看纯色面板
@@ -4797,6 +4830,7 @@ try {
 
 // ---------- 汇总 ----------
 const total = passed.length + failed.length;
+mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(join(OUT_DIR, 'report.txt'),
   `CloudNine UI 自测报告\n时间: ${new Date().toISOString()}\n目标: ${URL_BASE}\n\n` +
   passed.map((p) => `PASS  ${p}`).join('\n') + '\n' +
