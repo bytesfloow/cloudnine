@@ -1133,6 +1133,9 @@ async function main() {
   const emptySearch = await emptyInfo();
   check('搜索无结果标题「没有找到匹配的项目」', emptySearch?.h2 === '没有找到匹配的项目', JSON.stringify(emptySearch));
   check('搜索无结果动作：清除搜索', JSON.stringify(emptySearch?.actions) === JSON.stringify(['清除搜索']), JSON.stringify(emptySearch?.actions));
+  // 量底前先把鼠标移开：hover 会换成 var(--fm-content)，那不属于组件本身的令牌断言
+  await page.mouse.move(2, 2);
+  await sleep(200);
   // P2-2 回归：Finder 内的 .btn 只吃 --fm-*，不被外壳全局 .btn（31h/76/r4/#E5E5E5/12.5px）捕获
   const emptyBtn = await page.evaluate(() => {
     const b = document.querySelector('.finder-empty .actions .btn');

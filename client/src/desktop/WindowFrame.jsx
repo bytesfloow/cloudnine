@@ -72,10 +72,12 @@ export default function WindowFrame({ win, focused, children }) {
     clampedRef.current = true;
     if (rect.max || win.snap) return;
     const vw = window.innerWidth, vh = window.innerHeight;
-    // rail 只负责「不盖住」：最小左边界取 rail 右边 +8；rail 让位迁到 store 后这里自动变成 no-op
+    // rail 只负责「不盖住」：最小左边界取 rail 右边 +8；但视口真放不下时以「不出界」优先
     const rail = document.querySelector('.rail');
     const minX = rail ? Math.round(rail.getBoundingClientRect().right) + 8 : 0;
-    const nx = Math.min(Math.max(minX, rect.x), Math.max(minX, vw - rect.w - 8));
+    const maxX = Math.max(0, vw - rect.w - 8);
+    // 视口真放不下（窄屏 + rail）时「不出界」优先于「让开 rail」
+    const nx = Math.min(Math.max(minX, rect.x), maxX);
     const ny = Math.min(Math.max(0, rect.y), Math.max(0, vh - SHELL_BOTTOM_H - 8 - rect.h));
     if (nx !== rect.x || ny !== rect.y) commitRect(win.id, { x: nx, y: ny });
   }, []);
