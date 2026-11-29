@@ -40,6 +40,7 @@
   color: var(--cap-glyph);
   transition: background-color .08s ease;
 }
+.tc:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tc:hover { background: var(--hover); }
 .tc:active { background: var(--pressed); }
 /* 关闭键的红底是 Win11 官方取值（#c42b1c / 按下 #b92718），两套主题同色（docs §6 W3），

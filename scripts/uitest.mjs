@@ -2179,14 +2179,26 @@ try {
         const cs = getComputedStyle(el);
         return { fg: cs.color, bg: bgOf(el) };
       };
+      // R4：禁用态改为整体 opacity .42（颜色与可用态相同）——对比度要按合成后的有效色算
+      const blend = (fg, bg, a) => {
+        const f = (fg.match(/[\d.]+/g) || []).map(Number);
+        const b = (bg.match(/[\d.]+/g) || []).map(Number);
+        return `rgb(${[0, 1, 2].map((i) => Math.round(a * f[i] + (1 - a) * b[i])).join(',')})`;
+      };
+      const readDisabled = (el) => {
+        const cs = getComputedStyle(el);
+        const bg = bgOf(el);
+        const a = parseFloat(cs.opacity || '1');
+        return { fg: blend(cs.color, bg, a), bg };
+      };
       const disabledEl = document.querySelector('.finder-toolbar .tb-btn:disabled');
-      let disabled = disabledEl ? { fg: getComputedStyle(disabledEl).color, bg: bgOf(disabledEl) } : null;
+      let disabled = disabledEl ? readDisabled(disabledEl) : null;
       if (!disabled) {
         // 没有现成的禁用控件就临时置一个，量完立即还原
         const probe = document.querySelector('.finder-toolbar .tb-btn');
         if (probe) {
           probe.disabled = true;
-          disabled = { fg: getComputedStyle(probe).color, bg: bgOf(probe) };
+          disabled = readDisabled(probe);
           probe.disabled = false;
         }
       }

@@ -6,7 +6,7 @@
  *   ① 标题栏 48px / 控制按钮 28×28 r8 / 16·600 名称省略
  *   ② 工具栏单行（无分享 / 无排序 / 粘贴单按钮 / 32px r6 / 16px 图标）
  *   ③ 面包屑 `/` 分隔 / 点击跳转 / Ctrl+L 编辑 / 路径错误
- *   ④ 禁用态（不用 opacity，禁用与可用对比度差 ≥2.0 档）
+ *   ④ 禁用态（叠 opacity .42，禁用与可用对比度差 ≥2.0 档）
  *   ⑤ 多选 + 状态栏（N 个项目 · 已选择 K 个 · 合计大小）
  *   ⑥ 侧边栏（图标 / 回收站徽标 / 存储计量条）
  *   ⑦ 图标视图（124px 列宽、标签居中、56×56 图标盒、两行截断）
@@ -641,7 +641,9 @@ async function main() {
   check('「粘贴」是单按钮（无分裂按钮 .cmd-split）', pasteBtn.isSingle === true && pasteBtn.splitCount === 0, JSON.stringify(pasteBtn));
   check('宽窗下「上传 / 查看」标签可见、其余 icon-only', wide.find((c) => c.cmd === '上传')?.labelShown === true && wide.find((c) => c.cmd === '查看')?.labelShown === true,
     JSON.stringify(wide.filter((c) => c.labelShown).map((c) => c.cmd)));
-  check('工具栏禁用态不用 opacity（opacity = 1）', wide.filter((c) => c.disabled).every((c) => c.opacity === '1'),
+  // 旧断言：禁用态「不用 opacity」（opacity = 1，只换色）。
+  // 新断言（R4 设计稿）：禁用态改叠 opacity .42 —— 与可用态同色，只整体降透明。
+  check('工具栏禁用态叠 opacity .42（设计稿口径）', wide.filter((c) => c.disabled).every((c) => c.opacity === '0.42'),
     JSON.stringify(wide.filter((c) => c.disabled).map((c) => `${c.cmd}:${c.opacity}`)));
   await shot('light-1440-toolbar');
 
@@ -693,6 +695,23 @@ async function main() {
   check('Tab 到工具栏的每个控件都匹配 :focus-visible 且 outline ≥2px（输入框用外层环形阴影）',
     focusStops.length >= 8 && ringIssues.length === 0,
     `命中 ${focusStops.length} 个：${focusStops.map((s) => s.cmd).join('/')}；异常 ${JSON.stringify(ringIssues.slice(0, 3))}`);
+  // R4：新建按钮焦点环必须是白色（accent 底上 accent 环看不见）
+  const newRing = await page.evaluate(() => {
+    const b = document.querySelector('.finder-toolbar [data-cmd="新建"]');
+    b.focus();
+    return { color: getComputedStyle(b).outlineColor, width: getComputedStyle(b).outlineWidth, style: getComputedStyle(b).outlineStyle };
+  });
+  check('「新建」焦点环为 2px 白色（设计稿 outline-color:#fff）',
+    newRing.style === 'solid' && newRing.width === '2px' && newRing.color === 'rgb(255, 255, 255)', JSON.stringify(newRing));
+  // R4：窗口控制三键焦点环 2px accent（不是浏览器默认 1px auto）
+  const tcRing = await page.evaluate(() => {
+    const b = document.querySelector('.finder-winctl .tc-min');
+    b.focus();
+    const cs = getComputedStyle(b);
+    return { color: cs.outlineColor, width: cs.outlineWidth, style: cs.outlineStyle };
+  });
+  check('窗口控制焦点环为 2px accent（非默认 1px auto）',
+    tcRing.style === 'solid' && tcRing.width === '2px' && tcRing.color !== 'rgb(0, 0, 0)', JSON.stringify(tcRing));
   await page.evaluate(() => document.activeElement?.blur?.());
   await sleep(150);
   await page.evaluate(() => document.body.click());
@@ -1549,10 +1568,17 @@ async function main() {
   await sleep(300);
   const lightBg = await barMetrics();
   const lightDisabled = await page.evaluate(() => {
+    const parse = (c) => (String(c).match(/[\d.]+/g) || []).map(Number);
+    const blend = (fg, bg, a) => `rgb(${[0, 1, 2].map((i) => Math.round(a * fg[i] + (1 - a) * bg[i])).join(', ')})`;
     const dis = document.querySelector('.finder-toolbar .tb-btn:disabled');
     const en = [...document.querySelectorAll('.finder-toolbar .tb-btn:not(:disabled)')].find((b) => !b.classList.contains('tb-new'));
     const bg = getComputedStyle(document.querySelector('.finder-toolbar')).backgroundColor;
-    return { dis: dis ? getComputedStyle(dis).color : '', en: en ? getComputedStyle(en).color : '', bg };
+    const alpha = dis ? parseFloat(getComputedStyle(dis).opacity || '1') : 1;
+    // R4：禁用态不再换色，而是整体 opacity .42 —— 对比度要按「合成后的有效色」算
+    return {
+      dis: dis ? blend(parse(getComputedStyle(dis).color), parse(bg), alpha) : '',
+      en: en ? getComputedStyle(en).color : '', bg, alpha,
+    };
   });
   await setTheme('dark');
   await sleep(400);
@@ -1562,10 +1588,16 @@ async function main() {
     darkBg.toolbar?.bg !== lightBg.toolbar?.bg && darkBg.sidebar?.bg !== lightBg.sidebar?.bg && darkBg.statusbar?.bg !== lightBg.statusbar?.bg,
     JSON.stringify({ toolbar: [lightBg.toolbar?.bg, darkBg.toolbar?.bg], sidebar: [lightBg.sidebar?.bg, darkBg.sidebar?.bg], statusbar: [lightBg.statusbar?.bg, darkBg.statusbar?.bg] }));
   const darkDisabled = await page.evaluate(() => {
+    const parse = (c) => (String(c).match(/[\d.]+/g) || []).map(Number);
+    const blend = (fg, bg, a) => `rgb(${[0, 1, 2].map((i) => Math.round(a * fg[i] + (1 - a) * bg[i])).join(', ')})`;
     const dis = document.querySelector('.finder-toolbar .tb-btn:disabled');
     const en = [...document.querySelectorAll('.finder-toolbar .tb-btn:not(:disabled)')].find((b) => !b.classList.contains('tb-new'));
     const bg = getComputedStyle(document.querySelector('.finder-toolbar')).backgroundColor;
-    return { dis: dis ? getComputedStyle(dis).color : '', en: en ? getComputedStyle(en).color : '', bg };
+    const alpha = dis ? parseFloat(getComputedStyle(dis).opacity || '1') : 1;
+    return {
+      dis: dis ? blend(parse(getComputedStyle(dis).color), parse(bg), alpha) : '',
+      en: en ? getComputedStyle(en).color : '', bg, alpha,
+    };
   });
   const lightGap = contrast(lightDisabled.en, lightDisabled.bg) - contrast(lightDisabled.dis, lightDisabled.bg);
   const darkGap = contrast(darkDisabled.en, darkDisabled.bg) - contrast(darkDisabled.dis, darkDisabled.bg);

@@ -100,6 +100,7 @@
   width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent;
   display: grid; place-items: center; color: var(--fm-text-2);
 }
+.finder-winctl .tc:focus-visible { outline: 2px solid var(--fm-accent); outline-offset: -2px; border-radius: 6px; }
 .finder-winctl .tc:hover { background: var(--fm-hover); color: var(--fm-text); }
 .finder-winctl .tc:active { background: var(--fm-press); }
 .finder-winctl .tc-close:hover { background: var(--fm-danger); color: #fff; }
@@ -121,7 +122,9 @@
 .finder-toolbar .tb-btn.is-icon { width: 32px; padding: 0; }
 .finder-toolbar .tb-btn:hover:not(:disabled) { background: var(--fm-hover); }
 .finder-toolbar .tb-btn:active:not(:disabled) { background: var(--fm-press); }
-.finder-toolbar .tb-btn:disabled { color: var(--fm-text-dis); background: transparent; cursor: default; }
+/* 禁用态按设计稿叠 opacity .42（不再只换灰）：底色/图标与可用态同源，只整体降透明。
+   暗色下禁用/可用的相对亮度差见 docs/design/design-fix-r4.md 实测。 */
+.finder-toolbar .tb-btn:disabled { opacity: .42; color: var(--fm-text); background: transparent; cursor: default; }
 .finder-toolbar .tb-btn:focus-visible { outline: 2px solid var(--fm-focus); outline-offset: 2px; }
 .finder-toolbar .tb-btn .tb-ico { display: inline-flex; flex: none; width: 16px; height: 16px; align-items: center; justify-content: center; }
 .finder-toolbar .tb-btn .tb-label { white-space: nowrap; }
@@ -139,8 +142,9 @@
 }
 .finder-toolbar .tb-new:hover:not(:disabled) { background: var(--fm-accent-hover); }
 .finder-toolbar .tb-new:active:not(:disabled) { background: var(--fm-accent-press); }
-.finder-toolbar .tb-new:disabled { background: var(--fm-stroke-2); color: var(--fm-text-dis); }
-.finder-toolbar .tb-new:focus-visible { outline: 2px solid var(--fm-focus); outline-offset: 2px; }
+.finder-toolbar .tb-new:disabled { opacity: .42; background: var(--fm-stroke-2); color: #FFFFFF; }
+/* 新建是 accent 底，accent 环压在 accent 上几乎看不见 —— 设计稿用白环 */
+.finder-toolbar .tb-new:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
 .finder-toolbar .tb-new .tb-ico { display: inline-flex; flex: none; }
 .finder-toolbar .tb-new .tb-chev { width: 12px; height: 12px; opacity: .9; display: inline-flex; }
 /* 「新建 / 查看」的下拉箭头：与设计稿 .chev 同尺寸（12px），宽 88 / 82 的来源 */
@@ -305,10 +309,12 @@
 .v-list .item {
   display: grid; grid-template-columns: minmax(200px, 1fr) 160px 140px 96px;
   align-items: center; height: 40px; border-radius: 8px; padding: 0;
+  flex: none; /* 列表容器是 flex column：不加 flex:none 时窗口一矮，行会被压到 <40px */
   border: 1px solid transparent;
 }
 .v-list .item:hover { background: var(--fm-hover); }
-.v-list .c { padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fm-text-2); font-size: var(--fm-fs-13); }
+.v-list .c { padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fm-text-2); font-size: var(--fm-fs-13); line-height: 22px; }
+/* 行高按设计稿的行盒 22px（原来 line-height: normal ≈17px，文字基线比设计稿低约 1.5px） */
 .v-list .c-name { display: flex; align-items: center; gap: 10px; color: var(--fm-text); }
 .v-list .c-name .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v-list .c-size { text-align: right; }
@@ -368,11 +374,13 @@
   overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
 }
 @keyframes fm-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-/* 属性契约：prefers-reduced-motion 下菜单进入动画归零（不动效障碍） */
-@media (prefers-reduced-motion: reduce) {
-  .fm-menu { animation-duration: 1ms !important; }
-}
 /* 面包屑折叠「…」：与普通 crumb 同一套尺寸，点开折叠段菜单 */
+.crumb-edit {
+  width: 22px; height: 22px; flex: none; display: inline-grid; place-items: center;
+  border: 0; border-radius: 6px; background: transparent; color: var(--fm-text-3); cursor: default;
+}
+.crumb-edit:hover { background: var(--fm-hover); color: var(--fm-text); }
+.crumb-edit:focus-visible { outline: 2px solid var(--fm-focus); outline-offset: 1px; }
 .crumb-more { font-weight: 600; color: var(--fm-text-2) !important; }
 .crumb-more:hover { color: var(--fm-text) !important; }
 .fm-mi {
@@ -380,9 +388,13 @@
   border: 0; border-radius: 8px; background: none; text-align: left; white-space: nowrap;
   font-size: var(--fm-fs-13); color: var(--fm-text);
 }
+/* 属性契约：prefers-reduced-motion 下菜单进入动画归零（不动效障碍） */
+@media (prefers-reduced-motion: reduce) {
+  .fm-menu { animation-duration: 1ms !important; }
+}
 .fm-mi:hover:not(:disabled), .fm-mi:focus-visible, .fm-mi.active { background: var(--fm-hover); }
 .fm-mi:active:not(:disabled) { background: var(--fm-press); }
-.fm-mi:disabled, .fm-mi[aria-disabled="true"] { color: var(--fm-text-dis); background: none; cursor: default; }
+.fm-mi:disabled, .fm-mi[aria-disabled="true"] { opacity: .42; color: var(--fm-text); background: none; cursor: default; }
 .fm-mi.danger { color: var(--fm-danger); }
 .fm-mi.danger:hover:not(:disabled), .fm-mi.danger.active { background: var(--fm-danger-soft); }
 .fm-mi-ic { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
