@@ -21,9 +21,9 @@ import {
   IconDownload, IconCut, IconCopy, IconPaste, IconRename, IconDelete, IconInfo, IconShare,
   IconUpload, IconRefresh, IconSearchEmpty, IconClock, IconBin, IconFolderOutline,
   IconFolderOpen, IconTerminal, IconTrashX, IconRestoreItem, IconEye, IconEyeOff, IconSort,
-  IconOpenWith, IconArchive, IconArchiveExtract, IconNewFolder, IconEditor,
+  IconOpenWith, IconArchive, IconArchiveExtract, IconNewFolder, IconNewFile, IconNewMd, IconNewJson, IconEditor,
   IconSortAZ, IconSortSize, IconSortTime, IconSortAsc, IconArrowDown,
-  IconViewGrid, IconViewList, FolderIcon, TxtIcon,
+  IconViewGrid, IconViewList,
 } from './finder/FinderIcons.jsx';
 
 export default function Finder({ win }) {
@@ -519,8 +519,10 @@ export default function Finder({ win }) {
       { label: '刷新', icon: <IconRefresh />, action: () => act('refresh') },
     ] : [
       { label: '新建', icon: <IconNewFolder />, items: [
-        { label: '文件夹', icon: <FolderIcon size={16} />, action: () => newItem('dir') },
-        { label: '文本文档', icon: <TxtIcon size={16} />, action: () => newItem('file') },
+        { label: '文件夹', icon: <IconNewFolder />, action: () => newItem('dir') },
+        { label: '文本文档', icon: <IconNewFile />, action: () => newItem('file') },
+        { label: 'Markdown 文档', icon: <IconNewMd />, action: () => newItem('md') },
+        { label: 'JSON 文档', icon: <IconNewJson />, action: () => newItem('json') },
       ] },
       '-',
       { label: cb ? (cb.mode === 'copy' ? '粘贴项目' : '移动项目到此处') : '粘贴', icon: <IconPaste />, disabled: !cb, action: paste },

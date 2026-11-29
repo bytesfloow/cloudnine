@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useStore, setWindowTitle, updateWindowProps, openWindow, notify, basename, fmtSize, fmtTime, fileCat, extname } from '../store.js';
 import { api } from '../api.js';
-import { FileIcon, IconChevron } from '../icons.jsx';
+import { FileIcon } from '../icons.jsx';
+import { IconChevLeft, IconChevRight } from './finder/FinderIcons.jsx';
 import ImageViewer, { useImageView, MIN_ZOOM, MAX_ZOOM } from './ImageViewer.jsx';
 
 // 图片缩放/旋转工具组：预览窗口底部统一操作条与移动端预览共用
@@ -227,9 +228,9 @@ export default function PreviewWindow({ win }) {
     <div className="preview-window">
       {siblings?.length > 1 && (
         <div className="preview-nav">
-          <button className="tb-btn" onClick={() => nav(-1)} title="上一个"><IconChevron dir="left" /></button>
+          <button className="tb-btn" onClick={() => nav(-1)} title="上一个"><IconChevLeft /></button>
           <span className="preview-nav-count">{(index ?? 0) + 1} / {siblings.length}</span>
-          <button className="tb-btn" onClick={() => nav(1)} title="下一个"><IconChevron /></button>
+          <button className="tb-btn" onClick={() => nav(1)} title="下一个"><IconChevRight /></button>
         </div>
       )}
       <div className="preview-body">

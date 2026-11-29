@@ -7,8 +7,9 @@ import { api } from '../api.js';
 import { lockFlow } from './account.js';
 import { START_MENU_APPS, pluginApps, AppIcon } from '../apps/registry.jsx';
 import {
-  IconSearch, IconNewFolder, IconUpload, IconGrid, IconDoc, IconPhoto, IconInfo, IconGear,
-} from '../icons.jsx';
+  IconSearch, IconNewFolder, IconUpload, IconInfo, IconShowDesktop, IconGear16, IconLock16,
+  IconEditor, IconEye,
+} from '../windows/finder/FinderIcons.jsx';
 
 // 固定应用：严格 7 项，与旧底栏 Dock 的 7 项一一对应（docs §1.3 / §2.4）。
 // 应用信息（名称 / 图标 / 窗口类型 / 启动 props）全部来自 client/src/apps/registry.jsx，
@@ -26,18 +27,10 @@ const COMMANDS = [
     run: () => bus.emit('desktop-action', { action: 'uploadFile' }),
   },
   {
-    key: 'minAll', label: '最小化全部窗口', hint: '显示桌面', Icon: IconGrid,
+    key: 'minAll', label: '最小化全部窗口', hint: '显示桌面', Icon: IconShowDesktop,
     run: minimizeAllWindows,
   },
 ];
-
-const IconLock = ({ size = 15 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="4" y="10.5" width="16" height="9.6" rx="2.4" />
-    <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
-    <path d="M12 14.5v2.2" />
-  </svg>
-);
 
 // 开始菜单只负责渲染弹层；开合由任务栏的开始按钮控制（共用 store.popover 单槽位）
 export default function StartMenu() {
@@ -100,7 +93,9 @@ function StartMenuPanel() {
     run: cmd.run,
   });
   const recentRow = (item) => {
-    const Icon = fileCat(item.name, 'file') === 'image' ? IconPhoto : IconDoc;
+    // 最近打开的文件：用 16 线型（IconEye 代表图片预览 / IconEditor 代表文本），
+    // 48/24 彩色文件图标只允许出现在桌面与文件窗口的“大图标”网格里
+    const Icon = fileCat(item.name, 'file') === 'image' ? IconEye : IconEditor;
     return {
       key: `recent:${item.path}`,
       label: item.name,
@@ -338,7 +333,7 @@ function StartMenuPanel() {
           title="设置（插件管理 / 外观 / 关于）"
           onClick={() => { closePopover(); openWindow('settings'); }}
         >
-          <IconGear size={15} /><span>设置</span>
+          <IconGear16 size={15} /><span>设置</span>
         </button>
         <button
           type="button"
@@ -346,7 +341,7 @@ function StartMenuPanel() {
           title="锁定（回到登录页）"
           onClick={async () => { closePopover(); await lockFlow(); }}
         >
-          <IconLock size={15} /><span>锁定</span>
+          <IconLock16 size={15} /><span>锁定</span>
         </button>
       </div>
     </div>

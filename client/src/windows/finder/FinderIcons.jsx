@@ -257,6 +257,47 @@ export const IconFormat = ({ size = 16 }) => (
   <L size={size}><G><path d="M6.2 3.2c-1.1 0-1.7.6-1.7 1.8v1.2c0 .8-.5 1.3-1.3 1.5.8.2 1.3.7 1.3 1.5v1.2c0 1.2.6 1.8 1.7 1.8" /><path d="M9.8 3.2c1.1 0 1.7.6 1.7 1.8v1.2c0 .8.5 1.3 1.3 1.5-.8.2-1.3.7-1.3 1.5v1.2c0 1.2-.6 1.8-1.7 1.8" /></G></L>
 );
 
+
+/* ---------------- 16×16 线型 · 第五批（R3 家族收敛：托盘/导航/锁） ---------------- */
+
+export const IconBell16 = ({ size = 16 }) => (
+  <L size={size}><G><path d="M4.4 6.8a3.6 3.6 0 0 1 7.2 0v2.4l1.2 1.8H3.2l1.2-1.8z" /><path d="M6.4 12.4a1.6 1.6 0 0 0 3.2 0" /></G></L>
+);
+export const IconWindows16 = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.4" y="2.4" width="4.8" height="4.8" rx="1" /><rect x="8.8" y="2.4" width="4.8" height="4.8" rx="1" /><rect x="2.4" y="8.8" width="4.8" height="4.8" rx="1" /><rect x="8.8" y="8.8" width="4.8" height="4.8" rx="1" /></G></L>
+);
+export const IconDisk16 = ({ size = 16 }) => (
+  <L size={size}><G><circle cx="8" cy="8" r="5.6" /><circle cx="8" cy="8" r="1.8" /><path d="M8 2.4a5.6 5.6 0 0 1 4.9 2.9" /></G></L>
+);
+export const IconTransfer16 = ({ size = 16 }) => (
+  <L size={size}><G><path d="M2.6 12.2h10.8" /><path d="M5.6 9.2V3.9M3.8 5.7 5.6 3.9l1.8 1.8" /><path d="M10.4 3.9v5.3M8.6 7.4l1.8 1.8 1.8-1.8" /></G></L>
+);
+export const IconPlugin16 = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.4" y="2.4" width="4.8" height="4.8" rx="1.2" /><rect x="8.8" y="2.4" width="4.8" height="4.8" rx="1.2" /><rect x="2.4" y="8.8" width="4.8" height="4.8" rx="1.2" /><path d="M11 8.6v4.8M8.6 11h4.8" /></G></L>
+);
+export const IconLock16 = ({ size = 16 }) => (
+  <L size={size}><G><rect x="3.4" y="7" width="9.2" height="6.6" rx="1.6" /><path d="M5.6 7V5.4a2.4 2.4 0 0 1 4.8 0V7" /></G></L>
+);
+export const IconChevLeft = ({ size = 16 }) => (
+  <L size={size}><G sw={1.5}><path d="M9.5 4.5 6 8l3.5 3.5" /></G></L>
+);
+export const IconChevRight = ({ size = 16 }) => (
+  <L size={size}><G sw={1.5}><path d="M6.5 4.5 10 8l-3.5 3.5" /></G></L>
+);
+
+
+/* 10×10 列头排序箭头：列头盒子就是 10px，若拿 16 视框缩下来描边会掉到 ~0.9px。
+   这里用 10 视框 + 1.4 描边（在 10px 上就是 1.4px），与 16 视框图标看上去同粗。 */
+const L10 = ({ size = 10, children }) => (
+  <svg width={size} height={size} viewBox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">{children}</svg>
+);
+export const IconChevUp10 = ({ size = 10 }) => (
+  <L10 size={size}><g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M2.2 6.4 5 3.6l2.8 2.8" /></g></L10>
+);
+export const IconChevDown10 = ({ size = 10 }) => (
+  <L10 size={size}><g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M2.2 3.6 5 6.4l2.8-2.8" /></g></L10>
+);
+
 /* ---------------- 48×48 彩色文件图标 ---------------- */
 
 const FOLDER_BACK_TOP = '#D4A85A', FOLDER_BACK_BOTTOM = '#A87830';

@@ -8,7 +8,7 @@ import { addUpload, uploadStats } from '../transfers.js';
 import { changePasswordFlow, logoutFlow } from './account.js';
 import StartMenu from './StartMenu.jsx';
 import { appForWindow, AppIcon, TASKBAR_APPS } from '../apps/registry.jsx';
-import { IconBell, IconWindows, IconDisk, IconTransfer } from '../icons.jsx';
+import { IconBell16, IconWindows16, IconDisk16, IconTransfer16 } from '../windows/finder/FinderIcons.jsx';
 import {
   IconSun, IconMoon, FolderIcon, TrashFolderIcon, IconRestore, IconMin, IconMax, IconClose,
   IconShowDesktop, IconKey, IconGear16, IconLogout, IconMore, IconBellOff, IconCheckCircle,
@@ -227,7 +227,7 @@ export default function Taskbar() {
             kind="notifications"
             className="tray-bell"
             title={`通知（${s.notifications.length}）`}
-            button={<span className="bell"><IconBell size={17} /><i className="dot" /></span>}
+            button={<span className="bell"><IconBell16 size={17} /><i className="dot" /></span>}
           >
             {(close) => <NotificationsPanel close={close} />}
           </TrayPopover>
@@ -244,7 +244,7 @@ export default function Taskbar() {
             onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
             onDrop={dropUpload}
           >
-            <IconTransfer size={17} />
+            <IconTransfer16 size={17} />
             <span className="tray-progress" aria-hidden="true"><i style={{ width: `${stats.totalProgress}%` }} /></span>
             <span className="transfer-badge">{stats.activeCount}</span>
           </button>
@@ -283,14 +283,14 @@ function SystemBar({ stats, s }) {
   return (
     <div className="tray-sysbar">
       <button className="tray-sysbtn" title="开始菜单" aria-label="开始菜单" onClick={() => openPopover('start')}>
-        <IconWindows size={15} />
+        <IconWindows16 size={15} />
       </button>
       <button className="tray-sysbtn" title={stats.activeCount ? `${stats.activeCount} 个传输进行中` : '传输'} aria-label="传输" onClick={() => { closePopover(); openWindow('transfers'); }}>
-        <IconTransfer size={15} />
+        <IconTransfer16 size={15} />
         {stats.activeCount > 0 && <span className="transfer-badge">{stats.activeCount}</span>}
       </button>
       <button className="tray-sysbtn" title={diskTitle} aria-label="磁盘监控" onClick={() => { closePopover(); openWindow('disk'); }}>
-        <IconDisk size={15} />
+        <IconDisk16 size={15} />
       </button>
       <button
         className="tray-sysbtn tray-account"

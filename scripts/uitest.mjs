@@ -1652,8 +1652,9 @@ try {
       (await page.$$eval('.fm-menu[data-fm-level="0"] .fm-mi[aria-haspopup="menu"]', (els) => els.length)) === 3);
     await ctxClick(0, '新建');
     const finderNew = await ctxLabels(1);
-    check('Finder「新建」子菜单为 文件夹 / 文本文档',
-      JSON.stringify(finderNew) === JSON.stringify(['文件夹', '文本文档']), finderNew.join(','));
+    // 旧断言：新建子菜单 2 项。R3 按「与工具栏 新建▾ 对齐」的要求改成 4 项（图标也换成 16 线型）
+    check('Finder「新建」子菜单 4 项（文件夹 / 文本文档 / Markdown / JSON）',
+      JSON.stringify(finderNew) === JSON.stringify(['文件夹', '文本文档', 'Markdown 文档', 'JSON 文档']), finderNew.join(','));
     await ctxClick(0, '排序方式');
     const finderSort = await ctxLabels(1);
     check('Finder「排序方式」二级子菜单（名称/大小/修改时间 + 升降序）',
@@ -3092,6 +3093,50 @@ try {
     });
     check('通知行（error）带 16px 类型图标且行高不变',
       !!errRow && errRow.svg && errRow.withIcon === errRow.withoutIcon, JSON.stringify(errRow));
+    // ================= R3：图标家族收敛 =================
+    // UI 控件（按钮 / 菜单项 / 导航 / 侧栏 / 列头）只允许家族 A：16 视框（列头 10 视框同源例外）。
+    // 应用大图标（任务栏固定应用 / 开始菜单应用行 / 桌面应用图标）与文件类型插图在白名单里。
+    section('图标家族收敛（UI 控件统一 16 视框）');
+    const familyScan = (scope = 'button svg, .fm-mi svg, .dropdown-item svg, .set-nav-item svg, .col-btn svg, .sb-item svg, .winmenu-btn svg') => page.evaluate((scopeSel) => {
+      // 白名单：应用大图标场景（任务栏固定应用 / 窗口按钮 / 开始菜单应用行 / 桌面应用图标）
+      // 与插图（空态、插件空态、关于 logo、预览舞台、编辑器内容）
+      const isWhitelisted = (el) => !!el.closest('.tb-app, .tb-win, .win-more-ico, .sm-app, .sm-recent, .sm-plugin, .desktop-appicon, .di-icon-wrap, .tr-icon, .es-icon, .finder-empty .pict, .plug-empty-icon, .plug-drop-icon, .about-logo, .preview-stage, .cm-editor, .editor-fallback');
+      const bad = [];
+      document.querySelectorAll(scopeSel).forEach((svg) => {
+        if (isWhitelisted(svg)) return;
+        const vb = svg.getAttribute('viewBox');
+        if (vb !== '0 0 16 16' && vb !== '0 0 10 10') {
+          bad.push({ vb, cls: (svg.closest('button') || {}).className || svg.parentElement?.className || '' });
+        }
+      });
+      return bad;
+    }, scope);
+    const familyStatic = await familyScan();
+    check('静态 UI（工具栏 / 任务栏 / 侧栏 / 标题栏 / 导航）无 48·24 视框', familyStatic.length === 0,
+      JSON.stringify(familyStatic.slice(0, 5)));
+
+    // 菜单里的图标同样要 16 视框（打开一个桌面右键 + 一个 Finder 菜单各扫一次）
+    await page.evaluate(() => {
+      document.querySelector('.desktop-icons')?.dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, clientX: 900, clientY: 700,
+      }));
+    });
+    await sleep(300);
+    const familyCtx = await familyScan('.context-menu .dropdown-item svg');
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    await page.evaluate(() => {
+      const f = [...document.querySelectorAll('[data-win-id]')].find((w) => w.classList.contains('finder-win'));
+      f?.querySelector('.finder-toolbar [data-cmd="更多"]')?.click();
+    });
+    await sleep(300);
+    const familyFinder = await familyScan('.fm-menu .fm-mi svg');
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    check('菜单项（全局右键 + Finder 更多▾）图标全部 16 视框',
+      familyCtx.length === 0 && familyFinder.length === 0,
+      JSON.stringify({ ctx: familyCtx.slice(0, 5), finder: familyFinder.slice(0, 5) }));
+
     // 回到普通目录并把焦点还给原来的非 finder 窗口：
     // 后续窗口几何用例依赖「.window.focused .window-titlebar」存在（finder 用的是 .finder-titlebar）
     await page.evaluate(() => {

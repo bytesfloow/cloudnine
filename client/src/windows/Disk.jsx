@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useStore, setState, openWindow, notify } from '../store.js';
 import { api } from '../api.js';
 import { fmtSize } from '../store.js';
-import { IconRefresh } from '../icons.jsx';
+import { IconRefresh } from './finder/FinderIcons.jsx';
 
 export default function DiskWindow() {
   const s = useStore();

@@ -5,10 +5,10 @@ import {
 } from '../store.js';
 import { api } from '../api.js';
 import { pluginAppById } from '../apps/registry.jsx';
-import { IconPlugin, IconRefresh, IconUpload, IconInfo, IconDoc } from '../icons.jsx';
+
 import {
   IconPalette, IconSun, IconMoon, IconShowDesktop, IconGridLg, IconGridMd, IconGridSm,
-  IconCheck, IconOpenWith, IconPluginRemove,
+  IconCheck, IconOpenWith, IconPluginRemove, IconPlugin16, IconRefresh, IconUpload, IconInfo,
 } from './finder/FinderIcons.jsx';
 
 /* ============================================================================
@@ -29,7 +29,7 @@ import {
    ========================================================================== */
 
 const SECTIONS = [
-  { key: 'plugins', label: '插件', Icon: IconPlugin },
+  { key: 'plugins', label: '插件', Icon: IconPlugin16 },
   { key: 'appearance', label: '外观', Icon: IconPalette }, // 眼睛是「查看」语义，外观用调色板
   { key: 'about', label: '关于', Icon: IconInfo },
 ];
@@ -293,7 +293,7 @@ function PluginsPanel() {
         <div className="plug-loading"><span className="boot-spinner" /> 正在读取插件列表…</div>
       ) : s.plugins.length === 0 ? (
         <div className="plug-empty">
-          <span className="plug-empty-icon"><IconPlugin size={40} /></span>
+          <span className="plug-empty-icon"><IconPlugin16 size={40} /></span>
           <div className="plug-empty-title">还没有安装任何插件</div>
           <div className="plug-empty-sub">插件是纯静态前端包（plugin.json + 入口 HTML），装上后会出现在桌面和开始菜单里。</div>
         </div>
@@ -304,7 +304,7 @@ function PluginsPanel() {
               <div className="plug-icon">
                 {p.iconUrl
                   ? <img src={p.iconUrl} alt="" className="plug-icon-img" draggable={false} />
-                  : <IconPlugin size={34} />}
+                  : <IconPlugin16 size={34} />}
               </div>
               <div className="plug-main">
                 <div className="plug-title-row">
@@ -423,7 +423,7 @@ function AboutPanel() {
     <div className="set-panel">
       <div className="section-head"><h4>关于</h4></div>
       <div className="about-head">
-        <span className="about-logo"><IconDoc size={34} /></span>
+        <span className="about-logo"><IconInfo size={34} /></span>
         <div>
           <div className="about-title">{s.siteName || info?.siteName || 'CloudNine'}</div>
           <div className="about-sub">自托管浏览器云桌面 · v{info?.version || s.version || '—'}</div>

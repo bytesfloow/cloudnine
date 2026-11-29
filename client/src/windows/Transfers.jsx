@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useStore, bus, getState, fmtSpeed, notify } from '../store.js';
 import { pauseUpload, resumeUpload, cancelUpload, clearFinishedUploads, fmtProgress, fmtUploaded, addUpload } from '../transfers.js';
 import { api } from '../api.js';
-import { FileIcon, IconUpload } from '../icons.jsx';
-import { IconUploadFolder, IconBroom, IconPause, IconPlay, IconRefresh, IconClose } from './finder/FinderIcons.jsx';
+import { FileIcon } from '../icons.jsx';
+import { IconUploadFolder, IconBroom, IconPause, IconPlay, IconRefresh, IconClose, IconUpload } from './finder/FinderIcons.jsx';
 
 // 系统文件选择器（同文件窗口工具栏的上传入口），落点与桌面拖放一致：主目录
 function pickUpload(folder, destDir) {

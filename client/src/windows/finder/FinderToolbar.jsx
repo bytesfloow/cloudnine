@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   IconBack, IconFwd, IconPlus, IconUpload, IconDownload, IconCut, IconCopy, IconPaste,
   IconRename, IconDelete, IconViewGrid, IconViewList, IconMore, IconSearch, IconClose,
-  IconRefresh, IconChevDown, IconShare, FolderIcon, TxtIcon, FileTypeIcon,
+  IconRefresh, IconChevDown, IconShare, IconNewFolder, IconNewFile, IconNewMd, IconNewJson,
   IconSort, IconEye, IconEyeOff, IconSelectAll, IconSelectNone, IconClipboardClear,
   IconFolderOutline, IconRestoreItem, IconTrashX,
 } from './FinderIcons.jsx';
@@ -146,10 +146,10 @@ export default function FinderToolbar({
   // 新建菜单（设计稿 ref04）：文件夹 / 文本文档 / Markdown 文档（+ JSON：项目 touch 任意
   // 扩展名都能建、编辑器也认 .json）。图标取文件类型映射，与列表/图标视图同一套。
   const newItems = () => [
-    mi('文件夹', () => act('newFolder'), { icon: <FolderIcon size={16} /> }),
-    mi('文本文档', () => act('newFile'), { icon: <TxtIcon size={16} /> }),
-    mi('Markdown 文档', () => act('newMd'), { icon: <FileTypeIcon name="新建文档.md" type="file" size={16} /> }),
-    mi('JSON 文档', () => act('newJson'), { icon: <FileTypeIcon name="新建文档.json" type="file" size={16} /> }),
+    mi('文件夹', () => act('newFolder'), { icon: <IconNewFolder /> }),
+    mi('文本文档', () => act('newFile'), { icon: <IconNewFile /> }),
+    mi('Markdown 文档', () => act('newMd'), { icon: <IconNewMd /> }),
+    mi('JSON 文档', () => act('newJson'), { icon: <IconNewJson /> }),
   ];
 
   // 「更多」永远列全量动作：窄窗收纳只是把一级入口搬进来，能力一个不少

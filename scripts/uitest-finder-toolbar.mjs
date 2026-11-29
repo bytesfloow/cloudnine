@@ -936,6 +936,18 @@ async function main() {
     arrow: Math.round(document.querySelector('.colhead .c-name svg')?.getBoundingClientRect().width || 0),
   }));
   check('点击「名称」列头出现排序箭头（10px）', s1.arrow === 10, `arrow=${s1.arrow}`);
+  // R3：列头 10px 盒子 + 10 视框专用档，有效描边 1.4px（旧实现 16 视框缩到 10px = 0.94px）
+  const arrowStroke = await page.evaluate(() => {
+    const svg = document.querySelector('.colhead .c-name svg');
+    if (!svg) return null;
+    const path = svg.querySelector('path');
+    const box = svg.getBoundingClientRect();
+    const vbW = Number((svg.getAttribute('viewBox') || '').split(' ')[2]) || 16;
+    const css = parseFloat(getComputedStyle(path).strokeWidth);
+    return { vb: svg.getAttribute('viewBox'), box: Math.round(box.width), css, effective: +(css * box.width / vbW).toFixed(2) };
+  });
+  check('列头箭头有效描边 1.4px（改前 0.94）', !!arrowStroke && arrowStroke.effective === 1.4,
+    JSON.stringify(arrowStroke));
   check('列头 aria-label 标注排序方向（升序/降序）', /升序|降序/.test(s1.header), s1.header);
   await page.evaluate(() => document.querySelector('.colhead .c-name')?.click());
   await sleep(500);
@@ -1224,6 +1236,11 @@ async function main() {
   check('新建▾ 菜单含 文件夹 / 文本文档', ['文件夹', '文本文档'].every((k) => newMenuLabels.some((l) => l.includes(k))), newMenuLabels.join(','));
   check('新建▾ 菜单 = 设计 3 项 + JSON（项目支持新建 .json）',
     JSON.stringify(newMenuLabels) === JSON.stringify(['文件夹', '文本文档', 'Markdown 文档', 'JSON 文档']), newMenuLabels.join(','));
+  // R3：新建菜单的图标必须来自 16 线型家族（不再用 48 彩色文件图标压 16）
+  const newMenuVbs = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi .fm-mi-ic svg')]
+    .map((s) => s.getAttribute('viewBox')));
+  check('新建▾ 4 项图标均为 16 视框线型', newMenuVbs.length === 4 && newMenuVbs.every((v) => v === '0 0 16 16'),
+    JSON.stringify(newMenuVbs));
   // R2b：更多▾ 及其三类子菜单逐项图标
   await page.keyboard.press('Escape');
   await sleep(250);

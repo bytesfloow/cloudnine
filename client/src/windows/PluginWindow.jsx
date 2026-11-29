@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore, setWindowTitle, closeWindow, notify, bus, basename, extname, markWindowDirty, isWindowDirty } from '../store.js';
 import { api } from '../api.js';
-import { IconRefresh, IconPlugin } from '../icons.jsx';
+import { IconPlugin } from '../icons.jsx';
+import { IconRefresh } from './finder/FinderIcons.jsx';
 
 /* ============================================================================
    插件宿主窗口（PluginHost）

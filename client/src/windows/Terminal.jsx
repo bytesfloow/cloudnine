@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { useStore, bus, getState, nextId, openContextMenu } from '../store.js';
-import { IconChevron } from '../icons.jsx';
+import { IconChevDown } from './finder/FinderIcons.jsx';
 import WindowMenu from './WindowMenu.jsx';
 import {
   IconPlus, IconClose, IconEraser, IconRefresh, IconCopy, IconPaste,
@@ -294,7 +294,7 @@ export default function TerminalWindow({ win }) {
         }} aria-label="新建标签页"><IconPlus size={13} /></button>
         <WindowMenu
           className="term-tab-menu"
-          icon={<IconChevron dir="down" size={9} />}
+          icon={<IconChevDown size={9} />}
           title="标签页菜单"
           items={tabMenu}
         />

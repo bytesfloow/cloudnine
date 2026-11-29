@@ -1,6 +1,6 @@
 import React from 'react';
 import { joinPath } from '../../store.js';
-import { FileTypeIcon, IconChevUp, IconChevDown } from './FinderIcons.jsx';
+import { FileTypeIcon, IconChevUp10, IconChevDown10 } from './FinderIcons.jsx';
 import { fmSize, fmTypeName, fmDate } from './fmFormat.js';
 import RenameInput from './RenameInput.jsx';
 
@@ -20,7 +20,7 @@ function ColumnHead({ k, label, sort, setSort, cls }) {
       aria-label={`${label}${active ? `，当前${sort.asc ? '升序' : '降序'}` : ''}，单击排序`}
     >
       {label}
-      {active && (sort.asc ? <IconChevUp size={10} /> : <IconChevDown size={10} />)}
+      {active && (sort.asc ? <IconChevUp10 /> : <IconChevDown10 />)}
     </button>
   );
 }
