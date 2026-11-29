@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import {
-  IconFiles, IconTerminal, IconEditor, IconEye, IconInfo, IconTransfer, IconShare, IconDisk,
+  IconEye, IconInfo, IconShare, IconDisk,
   IconTrash, IconPlugin, IconSettings,
 } from '../icons.jsx';
+import { AppIconFiles, AppIconEditor, AppIconTransfer, AppIconTerminal } from './AppIcons.jsx';
 
 /* ============================================================================
    统一应用注册表
@@ -48,7 +49,7 @@ const SAME_AS_FINDER = null; // 回收站 = 文件资源管理器窗口的 {tras
 // （docs §1.2 / §1.3；uitest 会断言项数与顺序）
 export const BUILTIN_APPS = [
   {
-    id: 'finder', name: '文件资源管理器', icon: IconFiles, windowType: 'finder',
+    id: 'finder', name: '文件资源管理器', icon: AppIconFiles, windowType: 'finder',
     defaults: { title: '文件资源管理器', width: 1160, height: 720, minWidth: 560, minHeight: 380, multi: true },
     startMenu: true, taskbar: true, order: 10,
     props: (st) => ({ cwd: st.homeRel || '' }),
@@ -57,14 +58,14 @@ export const BUILTIN_APPS = [
     core: true,
   },
   {
-    id: 'terminal', name: '终端', icon: IconTerminal, windowType: 'terminal',
+    id: 'terminal', name: '终端', icon: AppIconTerminal, windowType: 'terminal',
     defaults: { title: '终端', width: 760, height: 460, minWidth: 420, minHeight: 300, multi: true },
     startMenu: true, taskbar: true, order: 20,
     load: () => import('../windows/Terminal.jsx'),
   },
   {
     // 开始菜单 / 任务栏上叫「记事本」，窗口标题仍是「文本编辑」（与改造前一致）
-    id: 'editor', name: '记事本', icon: IconEditor, windowType: 'editor',
+    id: 'editor', name: '记事本', icon: AppIconEditor, windowType: 'editor',
     defaults: { title: '文本编辑', width: 800, height: 560, minWidth: 480, minHeight: 360, multi: true },
     startMenu: true, taskbar: true, order: 30,
     load: () => import('../windows/Editor.jsx'),
@@ -85,7 +86,7 @@ export const BUILTIN_APPS = [
   // multi: true 的五个类型（finder/terminal/editor/preview/info）同类型可多开：
   // 任务栏必须每窗口一个按钮，按 type 去重会让按钮数与窗口数对不上（见 docs §5.3）
   {
-    id: 'transfers', name: '传输', icon: IconTransfer, windowType: 'transfers',
+    id: 'transfers', name: '传输', icon: AppIconTransfer, windowType: 'transfers',
     defaults: { title: '传输', width: 720, height: 480, minWidth: 520, minHeight: 360, multi: false },
     startMenu: true, taskbar: true, order: 40,
     load: () => import('../windows/Transfers.jsx'),

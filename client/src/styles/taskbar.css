@@ -26,12 +26,18 @@
 .tb-app:hover { background: var(--desk-task-btn-hover); }
 .tb-app:active { background: var(--desk-task-btn); }
 .tb-app:focus-visible { outline: 2px solid var(--desk-task-fg); outline-offset: -2px; }
+/* 颜色语义（用户裁定）：闲置一律中性前景，只有「当前窗口所属的应用」才用 accent。
+   之前四枚图标是 48 视框、颜色写死 #0a7cff，四个一律蓝，压在深 navy 任务栏上既抢眼
+   又不分当前/非当前。现在图标改成 currentColor（AppIcons.jsx），颜色完全由这里决定。 */
+.tb-app { color: rgba(244, 241, 236, .86); }
+.tb-app:hover { color: var(--desk-task-fg); }
+.tb-app.active { color: var(--desk-accent); }
 .tb-app.running::after,
 .tb-app.active::after {
   content: ''; position: absolute; left: 50%; bottom: 2px; width: 9px; height: 2px;
   border-radius: 1px; background: var(--desk-muted); transform: translateX(-50%);
 }
-.tb-app.active::after { width: 15px; background: var(--desk-task-fg); }
+.tb-app.active::after { width: 15px; background: var(--desk-accent); }
 .tb-app .transfer-badge { position: absolute; top: -2px; right: -3px; }
 
 /* ---------- 左：窗口按钮 ---------- */
