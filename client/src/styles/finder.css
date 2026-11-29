@@ -138,9 +138,18 @@
 .finder-toolbar .tb-new:focus-visible { outline: 2px solid var(--fm-focus); outline-offset: 2px; }
 .finder-toolbar .tb-new .tb-ico { display: inline-flex; flex: none; }
 .finder-toolbar .tb-new .tb-chev { width: 12px; height: 12px; opacity: .9; display: inline-flex; }
+/* 「新建 / 查看」的下拉箭头：与设计稿 .chev 同尺寸（12px），宽 88 / 82 的来源 */
+.finder-toolbar .tb-btn .tb-chev { width: 12px; height: 12px; display: inline-flex; flex: none; opacity: .7; }
+.finder-toolbar .tb-btn .tb-chev svg { width: 12px; height: 12px; }
 
 /* 分组竖线 */
 .finder-toolbar .tb-sep { width: 1px; height: 20px; background: var(--fm-stroke-2); margin: 0 8px; flex: none; }
+/* 设计稿「上传」与「下载」之间的「分享」位：项目无此能力，用等宽间距吸掉这块空位，
+   右侧控件因此与参考图保持逐像素对位（不留假按钮，也不给个空洞）。窄窗先让它收掉。 */
+.finder-toolbar .tb-gap { width: 32px; flex: none; }
+@container finder (max-width: 980px) {
+  .finder-toolbar .tb-gap { display: none; }
+}
 
 /* ---------- 面包屑 ---------- */
 .crumbs-wrap {
@@ -180,7 +189,9 @@
 
 /* 窄窗折叠（lab-opt：上传 / 查看 的文字标签） */
 @container finder (max-width: 980px) {
-  .finder-toolbar .finder-search { width: 160px; }
+  /* 搜索框可以压缩：宽度仍是设计稿的 160，但这一档按钮一个都不该被挤进「更多」，
+     真到极限时先收搜索框（到 112 为止），再让 JS 按 DROP_ORDER 收按钮。 */
+  .finder-toolbar .finder-search { width: 160px; flex: 0 1 160px; min-width: 112px; }
   .finder-toolbar .tb-lab-opt { display: none; }
 }
 /* 第三段降级（≤640）：搜索收成图标，点开后搜索框在剩余空间内伸缩（面包屑保留最小宽度），

@@ -539,6 +539,43 @@ async function main() {
     defGeom && defGeom.x >= 0 && defGeom.y >= 0 && defGeom.x + defGeom.w <= 1440 && defGeom.y + defGeom.h <= 900 - 40,
     JSON.stringify(defGeom));
   await shot('default-geometry-1440');
+  // 工具栏几何：相对窗口左边量（不受窗口落点影响），与设计稿 1160 宽下的内部坐标对比
+  const tbPos = await page.evaluate(() => {
+    const win = document.querySelector('.window.focused') || document.querySelector('.window');
+    const wr = win.getBoundingClientRect();
+    const one = (cmd) => {
+      const el = document.querySelector(`.finder-toolbar [data-cmd="${cmd}"]`);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: Math.round(r.left - wr.left), w: Math.round(r.width) };
+    };
+    const chev = (cmd) => {
+      const el = document.querySelector(`.finder-toolbar [data-cmd="${cmd}"] .tb-chev`);
+      return el ? { px: Math.round(el.getBoundingClientRect().width), opacity: getComputedStyle(el).opacity } : null;
+    };
+    const gap = document.querySelector('.finder-toolbar .tb-gap');
+    return {
+      new: one('新建'), upload: one('上传'), download: one('下载'), view: one('查看'), more: one('更多'),
+      share: one('分享'),
+      chevNew: chev('新建'), chevView: chev('查看'),
+      gapW: gap ? Math.round(gap.getBoundingClientRect().width) : 0,
+    };
+  });
+  // 参考图（1440×900、窗口 1160、窗口左 250）：新建 622 / 上传 714 / 下载 835 / 查看 1077 / 更多 1163
+  // 工具栏文字标签在 Finder 里是 13px（设计稿 .btn-new 继承 body 14px，参考图实测按钮 90）——
+  // 三个带文字的控件因此各窄 2px，右侧控件（右对齐）累计右移 6px，仍在 ±6 内。
+  check('「新建」宽 88（icon + 13px 标签 + 12px ▾）',
+    tbPos.new && Math.abs(tbPos.new.w - 88) <= 2 && tbPos.chevNew?.px === 12,
+    JSON.stringify({ w: tbPos.new?.w, chev: tbPos.chevNew }));
+  check('「新建」起点对位参考图（窗口内 372）', tbPos.new && Math.abs(tbPos.new.left - 372) <= 6, JSON.stringify(tbPos.new));
+  check('「上传」起点对位参考图（窗口内 464）', tbPos.upload && Math.abs(tbPos.upload.left - 464) <= 6, JSON.stringify(tbPos.upload));
+  check('「下载」起点对位参考图（窗口内 585）', tbPos.download && Math.abs(tbPos.download.left - 585) <= 4, JSON.stringify(tbPos.download));
+  check('「查看」带 12px ▾（设计稿 82 宽）',
+    tbPos.chevView?.px === 12 && tbPos.view && Math.abs(tbPos.view.w - 82) <= 3,
+    JSON.stringify({ w: tbPos.view?.w, chev: tbPos.chevView }));
+  check('「查看」起点对位参考图（窗口内 827）', tbPos.view && Math.abs(tbPos.view.left - 827) <= 4, JSON.stringify(tbPos.view));
+  check('「更多」起点对位参考图（窗口内 913）', tbPos.more && Math.abs(tbPos.more.left - 913) <= 4, JSON.stringify(tbPos.more));
+  check('工具栏没有「分享」按钮，空位用 32px 间距吸掉', tbPos.share === null && tbPos.gapW === 32, JSON.stringify({ share: tbPos.share, gapW: tbPos.gapW }));
   await maximize();
   const wideW = await finderW();
   check('窗口已最大化（容器宽度 ≥1000）', wideW >= 1000, `finder 宽 ${wideW}`);

@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   IconBack, IconFwd, IconPlus, IconUpload, IconDownload, IconCut, IconCopy, IconPaste,
   IconRename, IconDelete, IconViewGrid, IconViewList, IconMore, IconSearch, IconClose,
-  IconRefresh, FolderIcon, TxtIcon,
+  IconRefresh, IconChevDown, FolderIcon, TxtIcon,
 } from './FinderIcons.jsx';
 
 // 文件资源管理器 · 工具栏（阶段 A 单行设计；阶段 B 补齐三段降级 + 面包屑折叠）
@@ -25,7 +25,7 @@ const mi = (label, action, extra = {}) => ({ label, action, ...extra });
 // 新建 / 删除 / 更多 / 后退 / 前进 永不收纳：主操作、危险操作与「收进来的东西去哪看」。
 const DROP_ORDER = ['查看', '重命名', '下载', '粘贴', '复制', '剪切', '上传'];
 
-function Btn({ cmd, label, icon, onClick, disabled, title, primary, isIcon, cls = '', labelCls = '', style }) {
+function Btn({ cmd, label, icon, onClick, disabled, title, primary, isIcon, chev, cls = '', labelCls = '', style }) {
   const c = ['tb-btn'];
   if (primary) c[0] = 'tb-new';
   if (isIcon) c.push('is-icon');
@@ -38,11 +38,13 @@ function Btn({ cmd, label, icon, onClick, disabled, title, primary, isIcon, cls 
       disabled={disabled}
       title={title || label}
       aria-label={label || title}
+      aria-haspopup={chev ? 'menu' : undefined}
       onClick={onClick}
       style={style}
     >
       {icon ? <span className="tb-ico" aria-hidden="true">{icon}</span> : null}
       {label ? <span className={`tb-label${labelCls ? ` ${labelCls}` : ''}`}>{label}</span> : null}
+      {chev ? <span className="tb-chev" aria-hidden="true"><IconChevDown size={12} /></span> : null}
     </button>
   );
 }
@@ -296,6 +298,7 @@ export default function FinderToolbar({
         <Btn cmd="清空回收站" label="清空回收站" title="清空回收站" icon={<IconDelete />} onClick={() => act('emptyTrash')} />
         <span className="tb-sep" aria-hidden="true" />
         <Btn cmd="查看" label="查看" title="查看（图标 / 列表 / 排序 / 显示隐藏文件 / 刷新）" labelCls="tb-lab-opt"
+          chev
           icon={view === 'list' ? <IconViewList /> : <IconViewGrid />}
           onClick={(e) => openMenu(viewMenuItems(), { anchor: e.currentTarget })} />
         <Btn cmd="更多" title="更多操作" isIcon icon={<IconMore />} onClick={(e) => openMenu(trashMoreItems(), { anchor: e.currentTarget })} />
@@ -311,7 +314,7 @@ export default function FinderToolbar({
       <Btn cmd="前进" title="前进（Alt+→）" isIcon icon={<IconFwd />} disabled={hIdx >= history.length - 1} onClick={fwd} />
       {breadcrumb}
       <span className="tb-sep" aria-hidden="true" />
-      <Btn cmd="新建" label="新建" title="新建（文件夹 / 文本文档）" primary icon={<IconPlus />}
+      <Btn cmd="新建" label="新建" title="新建（文件夹 / 文本文档）" primary icon={<IconPlus />} chev
         disabled={isTrash}
         onClick={(e) => openMenu(newItems(), { anchor: e.currentTarget })} />
       {!dropped.has('上传') ? (
@@ -321,6 +324,10 @@ export default function FinderToolbar({
           disabled={isTrash} onClick={() => act('uploadFile')} />
       ) : null}
       <span className="tb-sep" aria-hidden="true" />
+      {/* 设计稿这里放了「分享」：项目只有单个文件的分享弹窗，没有工具栏级分享能力，
+          按裁定不打入工具栏。空位用一块与点击区等宽的间距吸掉（不是假按钮、也不留空洞），
+          右侧控件才能与参考图逐像素对位（新建 x=624 vs 设计 622）。 */}
+      <span className="tb-gap" aria-hidden="true" />
       {!dropped.has('下载') ? (
         <Btn cmd="下载" title="下载（打包，需选 2 项以上）" isIcon icon={<IconDownload />} disabled={selCount < 2} onClick={() => act('download')} />
       ) : null}
@@ -333,6 +340,7 @@ export default function FinderToolbar({
       <span className="tb-sep" aria-hidden="true" />
       {!dropped.has('查看') ? (
         <Btn cmd="查看" label="查看" title="查看（图标 / 列表 / 排序 / 显示隐藏文件 / 刷新）" labelCls="tb-lab-opt"
+          chev
           icon={view === 'list' ? <IconViewList /> : <IconViewGrid />}
           onClick={(e) => openMenu(viewMenuItems(), { anchor: e.currentTarget })} />
       ) : null}
