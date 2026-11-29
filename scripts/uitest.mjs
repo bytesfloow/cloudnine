@@ -577,6 +577,51 @@ try {
   const keyDir = `uitest-key-dir-${Date.now()}`;
   const keyNewDir = `uitest-key-new-${Date.now()}`;
   if (!MOBILE) {
+  // ---------- 桌面外壳（阶段 C）公共操作----------
+  // 任务栏改版后：托盘只剩「主题切换 + 时钟」，开始 / 传输 / 磁盘 / 账户 收在时钟弹层的系统条里，
+  // 下面几段用例只是换了入口，断言的行为不变（打开弹层 / 不被遮挡 / 能关闭 / 主题三档生效）。
+  const openTrayFlyout = async () => {
+    if (await page.evaluate(() => !!document.querySelector('.tb-popover'))) return true;
+    await page.evaluate(() => document.querySelector('.tray-clock')?.click());
+    await sleep(350);
+    return page.evaluate(() => !!document.querySelector('.tb-popover'));
+  };
+  const closeTrayFlyout = async () => { await page.keyboard.press('Escape'); await sleep(250); };
+  // 时钟弹层系统条上的入口：开始菜单 / 传输 / 磁盘监控 / 账户
+  const clickTraySysBtn = async (label) => {
+    await openTrayFlyout();
+    const ok = await page.evaluate((l) => {
+      const b = [...document.querySelectorAll('.tray-sysbtn')].find((x) => x.getAttribute('aria-label') === l);
+      if (!b) return false;
+      b.click();
+      return true;
+    }, label);
+    await sleep(350);
+    return ok;
+  };
+  // 主题三档：亮 / 暗走托盘的主题按钮（互切），跟随系统走设置窗口的三档选择
+  const setThemeViaUi = async (want) => {
+    if (want === 'light' || want === 'dark') {
+      const cur = await page.evaluate(() => document.documentElement.dataset.theme);
+      if (cur !== want) { await page.click('.tray-theme'); await sleep(450); }
+      return;
+    }
+    await clickTraySysBtn('账户');
+    await page.evaluate(() => [...document.querySelectorAll('.context-menu .dropdown-item')]
+      .find((b) => (b.dataset.label || b.innerText).includes('设置'))?.click());
+    // 设置窗口默认停在「插件」分区，主题三档在「外观」里
+    await page.waitForSelector('.settings-window [data-section="appearance"]', { timeout: 8000 }).catch(() => {});
+    await page.evaluate(() => document.querySelector('.settings-window [data-section="appearance"]')?.click());
+    await page.waitForSelector('[data-theme-choice="auto"]', { timeout: 8000 }).catch(() => {});
+    await page.evaluate(() => document.querySelector('[data-theme-choice="auto"]')?.click());
+    await sleep(400);
+    await page.evaluate(() => {
+      const w = [...document.querySelectorAll('.window')].find((x) => x.querySelector('.settings-window'));
+      w?.querySelector('.tc-close')?.click();
+    });
+    await sleep(400);
+  };
+
   // ---------- 桌面直览：主目录里的真实文件直接铺在桌面上 ----------
   section('桌面直览（主目录）');
   const dsid = await loginViaApi();
@@ -1299,9 +1344,12 @@ try {
   check('桌面图标区从屏幕最顶（y = 0）开始', deskLayout.iconsTop === 0, `top=${deskLayout.iconsTop}`);
   check('桌面图标区底部仍为任务栏让位', deskLayout.iconsBottom <= deskLayout.tbTop, JSON.stringify(deskLayout));
 
-  // ---------- T9：桌面排布（左上起横排）/ 图标大小 / 回收站徽标即时刷新 ----------
+  // ---------- T9：桌面 rail 排布 / 图标大小 / 回收站徽标即时刷新 ----------
+  // 阶段 C 起桌面不再是壁纸上的大网格，而是左侧 220px 的 rail（分组快捷方式柱）。
+  // 本节只把「布局」断言换成 rail 模型；双击 / 框选 / 右键 / Shift 连选 / 拖拽 / 徽标
+  // 这些行为断言的意图一字不改（框选场景按 rail 结构重写了起止点）。
   section('桌面排布与图标大小（T9）');
-  // 造足够多的条目，才能验「满行换行」与「缩窗重算列数」
+  // 造足够多的条目，才能验「组内满两列换行」与「窄窗降为单列」
   const gridRel = (n) => (homeRel ? `${homeRel}/${n}` : n);
   for (const n of gridNames) {
     await apiFetch('POST', '/api/fs/write', { path: gridRel(n), content: 'grid layout\n' }, `cloudnine_sid=${dsid}`);
@@ -1334,14 +1382,29 @@ try {
     else if (Math.abs(cur.left - gWide[0].left) > 2 || cur.top <= prev.top) flowOk = false;
   }
   const rowsWide = new Set(gWide.map((x) => x.top)).size;
-  check('桌面图标左上起、同一行从左往右、满行换行向下（T9 ①）',
+  // rail 模型（阶段 C）：桌面不再是壁纸上的大网格，而是左侧 220px 快捷方式栏，
+  // 分组 位置 / 应用 / 文件夹 / 文件，每组内部 2 列卡片（卡片宽 96）。
+  const railModel = await page.evaluate(() => {
+    const groups = [...document.querySelectorAll('.rail-group')];
+    return {
+      heads: groups.map((g) => g.querySelector('.rail-h')?.textContent.trim()),
+      tracks: groups.map((g) => getComputedStyle(g.querySelector('.rail-grid')).gridTemplateColumns.split(' ').filter(Boolean).length),
+      railW: Math.round(document.querySelector('.rail').getBoundingClientRect().width),
+      cardW: Math.round(document.querySelector('.desk-item').getBoundingClientRect().width),
+    };
+  });
+  check('桌面改为 rail 分组（位置 / 应用 / 文件夹 / 文件），每组 2 列、卡片 96',
+    JSON.stringify(railModel.heads) === JSON.stringify(['位置', '应用', '文件夹', '文件'])
+    && railModel.tracks.every((n) => n === 2) && railModel.railW === 220 && railModel.cardW === 96,
+    JSON.stringify(railModel));
+  check('rail 组内图标左起横排、满两列换行向下（T9 ①）',
     flowOk, `首格=${JSON.stringify(gWide[0])} 每行 ${colsWide} 共 ${gWide.length} 项`);
-  check('图标超过一行时向下换行（不是纵向填充）',
+  check('组内图标超过一行时向下换行（不是纵向填充）',
     rowsWide >= 2 && colsWide < gWide.length, `每行 ${colsWide}，共 ${rowsWide} 行 / ${gWide.length} 项`);
   await shot('桌面左上起横排');
 
-  // 缩窄窗口：列数重算，且不横向溢出/被裁
-  await page.setViewport({ width: 900, height: 760, deviceScaleFactor: 1 });
+  // 窄窗：按设计稿断点重算（≤820px → rail 100px + 单列），且不横向溢出/被裁
+  await page.setViewport({ width: 800, height: 760, deviceScaleFactor: 1 });
   await sleep(700);
   const gNarrow = await iconGeom();
   const colsNarrow = firstRowCount(gNarrow);
@@ -1353,38 +1416,54 @@ try {
       overflowX: Math.round(c.scrollWidth - c.clientWidth),
       maxRight: Math.round(Math.max(...icons.map((el) => el.getBoundingClientRect().right))),
       right: Math.round(cr.right),
+      railW: Math.round(document.querySelector('.rail').getBoundingClientRect().width),
     };
   });
-  check('缩窗后列数重算，图标不横向溢出/被裁',
-    colsNarrow < colsWide && narrowBounds.overflowX <= 1 && narrowBounds.maxRight <= narrowBounds.right + 1,
+  check('窄窗按设计稿断点重算（≤820px → rail 100 + 单列），不横向溢出/被裁',
+    colsNarrow === 1 && colsWide === 2 && narrowBounds.railW === 100
+    && narrowBounds.overflowX <= 1 && narrowBounds.maxRight <= narrowBounds.right + 1,
     `宽屏每行 ${colsWide} → 窄屏每行 ${colsNarrow}；${JSON.stringify(narrowBounds)}`);
   await shot('桌面窄窗重排列');
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   await sleep(700);
 
-  // ② 布局常量改了，三个靠 getBoundingClientRect 的交互必须回归：框选 / Shift 连选 /（拖拽在别处）
-  const marqueeStart = await page.evaluate(() => {
-    const c = document.querySelector('.desktop-icons').getBoundingClientRect();
-    return { x: Math.round(c.left + 6), y: Math.round(c.bottom - 8) };
+  // ② 布局换了模型，靠 getBoundingClientRect 的交互必须回归：框选 / Shift 连选 /（拖拽在别处）
+  // 框选场景对齐 rail：「文件」分组内部从左上拖到右下，断言选中的就是几何上落在框内的项。
+  const marqueeBox = await page.evaluate(() => {
+    const group = [...document.querySelectorAll('.rail-group')]
+      .find((g) => g.querySelector('.rail-h')?.textContent.trim() === '文件');
+    const cards = [...group.querySelectorAll('.desktop-icon[data-entry]')];
+    if (cards.length < 3) return null;
+    const g = group.getBoundingClientRect();
+    const first = cards[0].getBoundingClientRect();
+    const last = cards[Math.min(3, cards.length - 1)].getBoundingClientRect();
+    return {
+      start: { x: Math.round(g.left + 2), y: Math.round(first.top - 6) },
+      end: { x: Math.round(last.right - 2), y: Math.round(last.bottom - 2) },
+      total: cards.length,
+    };
   });
-  const marqueeEnd = await page.evaluate(() => {
-    const third = document.querySelectorAll('.desktop-icon[data-entry]')[2].getBoundingClientRect();
-    return { x: Math.round(third.right - 2), y: Math.round(third.top + 4) };
-  });
-  await page.mouse.move(marqueeStart.x, marqueeStart.y);
+  await page.mouse.move(marqueeBox.start.x, marqueeBox.start.y);
   await page.mouse.down();
-  await page.mouse.move(marqueeEnd.x, marqueeEnd.y, { steps: 10 });
+  await page.mouse.move(marqueeBox.end.x, marqueeBox.end.y, { steps: 10 });
   await sleep(200);
-  const marqueeState = await page.evaluate(() => ({
-    box: !!document.querySelector('.marquee'),
-    selected: [...document.querySelectorAll('.desktop-icon[data-entry].selected')].map((e) => e.dataset.entry),
-    expected: [...document.querySelectorAll('.desktop-icon[data-entry]')].slice(0, 3).map((e) => e.dataset.entry),
-  }));
+  const marqueeState = await page.evaluate((mm) => {
+    const inBox = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.left < mm.end.x && r.right > mm.start.x && r.top < mm.end.y && r.bottom > mm.start.y;
+    };
+    return {
+      box: !!document.querySelector('.marquee'),
+      selected: [...document.querySelectorAll('.desktop-icon[data-entry].selected')].map((e) => e.dataset.entry).sort(),
+      expected: [...document.querySelectorAll('.desktop-icon[data-entry]')].filter(inBox).map((e) => e.dataset.entry).sort(),
+    };
+  }, marqueeBox);
   await page.mouse.up();
   await sleep(300);
-  check('橡皮筋框选仍按元素实际位置命中',
-    marqueeState.box && marqueeState.selected.length >= 3 && marqueeState.expected.every((n) => marqueeState.selected.includes(n)),
-    `框=${marqueeState.box} 选中 ${marqueeState.selected.length} 项：${marqueeState.selected.slice(0, 4).join(',')}`);
+  check('橡皮筋框选仍按元素实际位置命中（文件分组内框住两行）',
+    marqueeState.box && marqueeState.expected.length >= 3
+    && JSON.stringify(marqueeState.selected) === JSON.stringify(marqueeState.expected),
+    `框=${marqueeState.box} 框内 ${marqueeState.expected.length} 项 / 实选 ${marqueeState.selected.length} 项：${marqueeState.selected.slice(0, 4).join(',')}`);
   check('松开鼠标后框选框消失', !(await page.$('.marquee')));
 
   // Shift 连选：anchor 取决于上一次点击，必须分两次派发（同 tick 会被 React 批量吞掉）
@@ -1402,20 +1481,18 @@ try {
     shiftSel.selected.length === 3 && shiftSel.names.every((n) => shiftSel.selected.includes(n)),
     `选中 ${shiftSel.selected.length}：${shiftSel.selected.join(',')}`);
 
-  // ③ 三档图标大小：图标与格子一起变、选择持久化
+  // ③ 三档图标大小：rail 模型下卡片宽固定，档位只改「图标字形 + 名称字号」
   const sizeState = () => page.evaluate(() => {
     const icon = document.querySelector('.desktop-icon[data-entry]');
     const grid = document.querySelector('.desktop-grid');
     const r = icon.getBoundingClientRect();
-    const svg = icon.querySelector('.di-icon-wrap svg')?.getBoundingClientRect();
-    const top = Math.round(r.top);
+    const svg = icon.querySelector('.desk-ico svg')?.getBoundingClientRect();
     return {
-      cell: Math.round(r.width),
-      svg: svg ? Math.round(svg.width) : 0,
-      row: [...document.querySelectorAll('.desktop-grid > .desktop-icon')]
-        .filter((el) => Math.round(el.getBoundingClientRect().top) === top).length,
-      autoRows: getComputedStyle(grid).gridAutoRows,
-      font: getComputedStyle(icon.querySelector('.di-label')).fontSize,
+      card: Math.round(r.width),
+      cols: getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length,
+      glyph: svg ? Math.round(svg.width) : 0,
+      glyphH: svg ? Math.round(svg.height) : 0,
+      font: getComputedStyle(icon.querySelector('.nm')).fontSize,
       stored: JSON.parse(localStorage.getItem('cloudnine-desktop-view') || '{}').iconSize || '',
     };
   });
@@ -1428,12 +1505,16 @@ try {
   const midChecked = await page.evaluate(() => [...document.querySelectorAll('.context-menu[data-ctx-level="1"] .dropdown-item')]
     .find((b) => b.dataset.label === '中等图标')?.querySelector('.di-check')?.innerText.trim());
   check('默认档为「中等图标」且带 ✓', midChecked === '✓', `check=${midChecked}`);
+  check('默认档：字形 40、卡片宽 96、2 列（与原型 rail 的 40×40 图标容器一致）',
+    sizeMedium.glyph === 40 && sizeMedium.card === 96 && sizeMedium.cols === 2 && sizeMedium.stored === 'medium',
+    JSON.stringify(sizeMedium));
   await ctxClick(1, '大图标');
   await sleep(600);
   const sizeLarge = await sizeState();
-  check('「大图标」真的变大一档（图标 + 格子 + 字号）',
-    sizeLarge.cell > sizeMedium.cell && sizeLarge.svg > sizeMedium.svg && sizeLarge.row < sizeMedium.row
-      && sizeLarge.autoRows !== sizeMedium.autoRows && sizeLarge.stored === 'large',
+  check('「大图标」字形真的变大一档（字形 48 + 字号），卡片宽与列数不变',
+    sizeLarge.glyph === 48 && sizeLarge.glyph > sizeMedium.glyph
+    && parseFloat(sizeLarge.font) > parseFloat(sizeMedium.font)
+    && sizeLarge.card === sizeMedium.card && sizeLarge.cols === 2 && sizeLarge.stored === 'large',
     `中 ${JSON.stringify(sizeMedium)} / 大 ${JSON.stringify(sizeLarge)}`);
   await shot('桌面大图标');
 
@@ -1442,9 +1523,10 @@ try {
   await ctxClick(1, '小图标');
   await sleep(600);
   const sizeSmall = await sizeState();
-  check('「小图标」真的变小一档（图标 + 格子 + 字号）',
-    sizeSmall.cell < sizeMedium.cell && sizeSmall.svg < sizeMedium.svg && sizeSmall.row > sizeMedium.row
-      && sizeSmall.autoRows !== sizeMedium.autoRows && sizeSmall.stored === 'small',
+  check('「小图标」字形真的变小一档（字形 32 + 字号），卡片宽与列数不变',
+    sizeSmall.glyph === 32 && sizeSmall.glyph < sizeMedium.glyph
+    && parseFloat(sizeSmall.font) < parseFloat(sizeMedium.font)
+    && sizeSmall.card === sizeMedium.card && sizeSmall.cols === 2 && sizeSmall.stored === 'small',
     `中 ${JSON.stringify(sizeMedium)} / 小 ${JSON.stringify(sizeSmall)}`);
   await shot('桌面小图标');
 
@@ -1452,15 +1534,18 @@ try {
   await page.waitForSelector('.desktop-grid', { timeout: 15000 });
   await sleep(1800);
   const sizeReloaded = await sizeState();
-  check('图标大小写入 localStorage，刷新后保持',
-    sizeReloaded.stored === 'small' && sizeReloaded.cell === sizeSmall.cell && sizeReloaded.svg === sizeSmall.svg,
+  check('图标大小写入 localStorage，刷新后保持（字形 + 字号）',
+    sizeReloaded.stored === 'small' && sizeReloaded.glyph === sizeSmall.glyph
+    && sizeReloaded.font === sizeSmall.font && sizeReloaded.card === sizeMedium.card,
     `刷新前 ${JSON.stringify(sizeSmall)} → 刷新后 ${JSON.stringify(sizeReloaded)}`);
   await ctxOpenBlank();
   await ctxClick(0, '查看');
   await ctxClick(1, '中等图标');
   await sleep(500);
   const sizeReset = await sizeState();
-  check('「中等图标」可切回默认档', sizeReset.stored === 'medium' && sizeReset.cell === sizeMedium.cell, JSON.stringify(sizeReset));
+  check('「中等图标」可切回默认档（字形回到 40）',
+    sizeReset.stored === 'medium' && sizeReset.glyph === sizeMedium.glyph,
+    JSON.stringify(sizeReset));
 
   // ④ 回收站徽标：删除 / 拖到回收站 / 清空，都要立刻反映，不等 App.jsx 的 30s 轮询
   const badgeCount = () => page.evaluate(() => document.querySelector('.desktop-badge')?.innerText.trim() || '');
@@ -1898,13 +1983,7 @@ try {
     });
     // 基线必须在亮色下取：--theme dark 冷启动跑同一套用例时，这里先切回亮色
     if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== 'light') {
-      await page.evaluate(() => document.querySelector('.tray-account')?.click());
-      await sleep(250);
-      await page.evaluate(() => [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')]
-        .find((b) => b.innerText.includes('浅色主题'))?.click());
-      await sleep(450);
-      await page.keyboard.press('Escape');
-      await sleep(200);
+      await setThemeViaUi('light');
     }
     const lightCmd = await cmdStyle();
 
@@ -2037,20 +2116,13 @@ try {
       `可用 ${contrast['可用']?.ratio} vs 禁用 ${contrast['禁用']?.ratio}（差 ${(contrast['可用']?.ratio ?? 0) - (contrast['禁用']?.ratio ?? 0)}）`);
 
     await shot('窗口与任务栏-亮色');
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
-    await sleep(250);
-    await page.evaluate(() => [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')].find((b) => b.innerText.includes('深色主题'))?.click());
-    await sleep(450);
+    await setThemeViaUi('dark');
     const darkCmd = await cmdStyle();
     check('命令栏跟随亮/暗主题（背景与文字色都变）且无毛玻璃',
       lightCmd.bg !== darkCmd.bg && lightCmd.color !== darkCmd.color && darkCmd.backdrop === 'none',
       `${lightCmd.bg}/${lightCmd.color} vs ${darkCmd.bg}/${darkCmd.color}`);
-    await page.keyboard.press('Escape');   // 先关掉账户弹层再截暗色图
-    await sleep(300);
     await shot('文件窗口命令栏-暗色');
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
-    await sleep(250);
-    await page.evaluate(() => [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')].find((b) => b.innerText.includes('跟随系统'))?.click());
+    await setThemeViaUi('auto');
     await sleep(400);
 
     // 清理本节产物（命令栏创建的目录 + 副本）
@@ -2261,16 +2333,8 @@ try {
     await sleep(500);
 
     // 阶段 3 · T13 的截图要求亮色：先把主题锁定为浅色（后续用例会自行切换）
-    // 账户弹层里点主题不会自动关面板（Win11 快捷设置就是这个行为，不改），
-    // 所以这里切完必须显式按 Escape 关掉，否则后面的「托盘弹层能开关」用例会读到上一个状态。
     if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== 'light') {
-      await page.evaluate(() => document.querySelector('.tray-account')?.click());
-      await sleep(250);
-      await page.evaluate(() => [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')]
-        .find((b) => b.innerText.includes('浅色主题'))?.click());
-      await sleep(400);
-      await page.keyboard.press('Escape');
-      await sleep(200);
+      await setThemeViaUi('light');
     }
 
     const closeTransfers = () => page.evaluate(() => {
@@ -2344,9 +2408,8 @@ try {
     await sleep(150);
     await shot('通知右下角');
 
-    // 通知在场时，任务栏托盘弹层仍能正常开关，且不会被 toast 遮挡
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
-    await sleep(300);
+    // 通知在场时，任务栏托盘的时钟弹层仍能正常开关，且不会被 toast 遮挡
+    await openTrayFlyout();
     const popWithToast = await page.evaluate(() => {
       const pop = document.querySelector('.tb-popover');
       if (!pop) return null;
@@ -2357,8 +2420,7 @@ try {
     });
     check('通知在场时托盘弹层仍能打开且未被遮挡',
       !!popWithToast?.open && popWithToast.hitInsidePopover, JSON.stringify(popWithToast));
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
-    await sleep(250);
+    await closeTrayFlyout();
     check('通知在场时托盘弹层能正常关闭', !(await page.$('.tb-popover')));
     check('需求1：点击前传输窗口未打开', !(await hasTransfers()));
     await clickLastStart();
@@ -2473,16 +2535,22 @@ try {
     await page.waitForSelector('.taskbar', { timeout: 15000 });
     await sleep(900);
     check('Dock 已移除（.dock 不存在）', !(await page.$('.dock')), '仍存在 .dock');
-    check('开始按钮位置已留出', !!(await page.$('.taskbar .tb-start')), '未找到 .tb-start');
+    // 阶段 C：任务栏按设计稿改成「左 = 窗口按钮、右 = 主题 + 时钟」，旧开始按钮 / 固定应用已移除
+    check('任务栏左侧是窗口按钮区，旧开始按钮已按设计稿移除',
+      !!(await page.$('.taskbar .tb-windows')) && !(await page.$('.taskbar .tb-start')));
 
     const trayParts = await page.evaluate(() => ({
-      disk: !!document.querySelector('.tray-disk'),
-      transfers: !!document.querySelector('.tray-transfers'),
-      bell: !!document.querySelector('.tray-bell'),
       clock: !!document.querySelector('.tray-clock'),
-      account: !!document.querySelector('.tray-account'),
+      theme: !!document.querySelector('.tray-theme'),
+      trayBtns: document.querySelectorAll('.tb-tray .tray-btn').length,
     }));
-    check('托盘五项齐备（磁盘/传输/通知/时钟/账户）', Object.values(trayParts).every(Boolean), JSON.stringify(trayParts));
+    await openTrayFlyout();
+    const sysEntries = await page.$$eval('.tray-sysbtn', (els) => els.map((b) => b.getAttribute('aria-label')));
+    await closeTrayFlyout();
+    check('托盘只有主题 + 时钟，开始/传输/磁盘/账户收在时钟弹层系统条',
+      trayParts.clock && trayParts.theme && trayParts.trayBtns === 2
+      && ['开始菜单', '传输', '磁盘监控', '账户'].every((l) => sysEntries.includes(l)),
+      JSON.stringify({ ...trayParts, sysEntries }));
 
     const clickPinned = async (label) => {
       const el = await page.$(`.tb-app[title="${label}"]`);
@@ -2505,14 +2573,21 @@ try {
     check('固定项打开文件资源管理器', await clickPinned('文件资源管理器'));
     await page.waitForSelector('.finder', { timeout: 15000 });
     await sleep(600);
-    // 固定项单击语义：已聚焦 → 最小化；再点 → 经 activateOrOpen 还原最上层的那个
-    await page.click('.tb-app[title="文件资源管理器"]');
+    // 应用入口从任务栏固定项迁到 rail 的「应用」组（同样沿用 .tb-app 钩子），
+    // 单击语义 = 打开 / 置顶（不再承担「已聚焦就最小化」的任务栏职责，那个归窗口按钮）
+    check('应用入口：窗口已聚焦时再点 → 只置顶，不重复开窗、不最小化',
+      await page.evaluate(() => {
+        const wins = [...document.querySelectorAll('.window')].filter((w) => !w.classList.contains('minimized'));
+        return wins.length === 1 && wins[0].classList.contains('focused');
+      }), '窗口数/焦点不符');
+    // 最小化 → 从 rail 的「文件资源管理器」入口再点一次 → activateOrOpen 还原
+    await page.evaluate(() => document.querySelector('.tb-win')?.click());
     await sleep(500);
-    check('固定项：窗口已聚焦时再点 → 最小化',
+    check('任务栏窗口按钮再次点击 → 最小化',
       await page.evaluate(() => { const w = document.querySelector('.window'); return !!w && w.classList.contains('minimized'); }), '未最小化');
     await page.click('.tb-app[title="文件资源管理器"]');
     await sleep(500);
-    check('固定项：再点 → 还原（activateOrOpen）',
+    check('最小化后从 rail 应用入口再点 → 还原（activateOrOpen）',
       await page.evaluate(() => { const w = document.querySelector('.window'); return !!w && !w.classList.contains('minimized'); }), '仍最小化');
 
     // 同类型再开一个：双击桌面文件夹 → 第二个文件窗口
@@ -2748,22 +2823,27 @@ try {
     page.off('request', onDiskReq);
     check('磁盘信息每 20s 自动刷新（R1）', diskReq > diskBefore, `21s 内新增 ${diskReq - diskBefore} 次 /api/disk 请求`);
 
-    const diskText = await page.$eval('.tray-disk', (el) => el.innerText).catch(() => '');
-    check('托盘磁盘显示最紧张挂载点的占用百分比', /\d+%/.test(diskText), diskText);
-    await page.evaluate(() => document.querySelector('.tray-disk')?.click());
-    await sleep(300);
-    const diskRows = await page.$$('.tb-popover .disk-row');
-    check('磁盘面板列出挂载点', diskRows.length >= 1, `行数 ${diskRows.length}`);
-    if (diskRows.length) {
-      await diskRows[0].click();
-      await sleep(1500);
-      check('点磁盘行打开「磁盘监控」窗口', !!(await page.$('.disk-window')), '未找到 .disk-window');
-    }
+    // 磁盘：改版前是托盘上的百分比 + 弹层；现在时钟弹层系统条的「磁盘」直接开监控窗口
+    await openTrayFlyout();
+    const diskEntries = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('.tray-sysbtn')].find((x) => x.getAttribute('aria-label') === '磁盘监控');
+      return { present: !!b, title: b?.getAttribute('title') || '' };
+    });
+    check('时钟弹层系统条有磁盘入口且带占用率提示',
+      diskEntries.present && /%/.test(diskEntries.title), JSON.stringify(diskEntries));
+    await clickTraySysBtn('磁盘监控');
+    await page.waitForSelector('.disk-window', { timeout: 8000 }).catch(() => {});
+    check('系统条「磁盘」打开「磁盘监控」窗口', !!(await page.$('.disk-window')), '未找到 .disk-window');
+    await page.evaluate(() => {
+      const w = [...document.querySelectorAll('.window')].find((x) => x.querySelector('.disk-window'));
+      w?.querySelector('.tc-close')?.click();
+    });
+    await sleep(600);
 
-    // 托盘传输按钮 → 打开「传输」窗口；拖系统文件到固定项「传输」= 上传到主目录
-    await page.evaluate(() => document.querySelector('.tray-transfers')?.click());
+    // 系统条传输入口 → 打开「传输」窗口；拖系统文件到 rail 的「传输」入口 = 上传到主目录
+    await clickTraySysBtn('传输');
     await page.waitForSelector('.transfers-window', { timeout: 8000 }).catch(() => {});
-    check('托盘传输按钮打开「传输」窗口', !!(await page.$('.transfers-window')), '未打开 .transfers-window');
+    check('系统条「传输」打开「传输」窗口', !!(await page.$('.transfers-window')), '未打开 .transfers-window');
     await page.evaluate(() => {
       const w = [...document.querySelectorAll('.window')].find((x) => x.querySelector('.transfers-window'));
       w?.querySelector('.tc-close')?.click();
@@ -2801,14 +2881,16 @@ try {
     }, { base: badgeBase, size: 12 * 1024 * 1024 });
     check('粘贴两个文件加入上传队列', pasteOk.prevented === true, JSON.stringify(pasteOk));
 
+    // 传输徽标现在挂在时钟弹层系统条的「传输」入口上（任务栏本身按设计稿只留主题 + 时钟）
+    await openTrayFlyout();
     const badge = await page.waitForFunction(() => {
-      const el = document.querySelector('.tray-transfers .transfer-badge');
+      const el = document.querySelector('.tray-sysbtn .transfer-badge');
       return el ? el.textContent.trim() : null;
     }, { timeout: 10000 }).then((h) => h.jsonValue()).catch(() => null);
     check('传输徽标数 = 进行中的上传数（2）', badge === '2', `badge=${badge}`);
 
-    // 通知铃：可点项 → 打开「传输」窗口
-    await page.evaluate(() => document.querySelector('.tray-bell')?.click());
+    // 通知列表就在时钟弹层里（通知铃图标已按设计稿并入时钟）；可点项 → 打开「传输」窗口
+    await openTrayFlyout();
     await sleep(300);
     const notif = await page.evaluate(() => {
       const rows = [...document.querySelectorAll('.tb-popover .notif-row')];
@@ -2834,37 +2916,51 @@ try {
     await page.waitForSelector('.transfers-window', { timeout: 8000 }).catch(() => {});
     check('点通知项跳转到「传输」窗口', !!(await page.$('.transfers-window')), '未打开 .transfers-window');
 
-    const badgeGone = await page.waitForFunction(() => !document.querySelector('.tray-transfers .transfer-badge'), { timeout: 120000 })
-      .then(() => true).catch(() => false);
+    // 徽标渲染在系统条里，弹层关着就查不到 —— 轮询期间保持弹层打开
+    await openTrayFlyout();
+    let badgeGone = false;
+    for (let i = 0; i < 40 && !badgeGone; i++) {
+      badgeGone = await page.evaluate(() => !document.querySelector('.tray-sysbtn .transfer-badge'));
+      if (!badgeGone) await sleep(3000);
+    }
     check('传输结束后徽标消失', badgeGone, '徽标仍在');
 
-    // 账户菜单：修改密码入口 + 三档主题（不真的改密码，避免破坏后续登录）
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
-    await sleep(250);
-    const accItems = await page.$$eval('.tb-popover .account-popover .dropdown-item', (els) => els.map((e) => e.innerText.trim()));
-    check('账户菜单含「修改密码 / 三档主题 / 退出登录」',
+    // 账户菜单（在时钟弹层系统条里）：修改密码 / 设置 / 退出登录
+    const openAccountMenu = async () => {
+      await openTrayFlyout();
+      await page.evaluate(() => document.querySelector('.tray-account')?.click());
+      await sleep(350);
+    };
+    const clickAcc = (label) => page.evaluate((l) => {
+      [...document.querySelectorAll('.context-menu .dropdown-item')]
+        .find((b) => (b.dataset.label || b.innerText).includes(l))?.click();
+    }, label);
+    await openAccountMenu();
+    const accItems = await page.$$eval('.context-menu .dropdown-item', (els) => els.map((e) => (e.dataset.label || e.innerText).trim()));
+    check('账户菜单含「修改密码 / 设置 / 退出登录」',
       accItems.some((t) => /修改密码/.test(t))
-      && ['浅色主题', '深色主题', '跟随系统'].every((k) => accItems.some((t) => t.includes(k)))
+      && accItems.some((t) => /设置/.test(t))
       && accItems.some((t) => /退出登录/.test(t)),
       accItems.join(','));
+    await page.keyboard.press('Escape');
+    await sleep(200);
 
+    // 三档主题：亮/暗走托盘的主题按钮，跟随系统走设置窗口的三档选择
     const themeState = () => page.evaluate(() => ({ attr: document.documentElement.dataset.theme, saved: localStorage.getItem('cloudnine-theme') }));
-    const clickAcc = (label) => page.evaluate((l) => {
-      [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')].find((b) => b.innerText.includes(l))?.click();
-    }, label);
-    await clickAcc('深色主题');
+    await setThemeViaUi('dark');
     await sleep(250);
     const darkTheme = await themeState();
-    check('账户菜单切深色主题生效', darkTheme.attr === 'dark' && darkTheme.saved === 'dark', JSON.stringify(darkTheme));
-    await clickAcc('浅色主题');
+    check('托盘主题按钮切深色主题生效', darkTheme.attr === 'dark' && darkTheme.saved === 'dark', JSON.stringify(darkTheme));
+    await setThemeViaUi('light');
     await sleep(250);
     const lightTheme = await themeState();
-    check('账户菜单切浅色主题生效', lightTheme.attr === 'light' && lightTheme.saved === 'light', JSON.stringify(lightTheme));
-    await clickAcc('跟随系统');
+    check('托盘主题按钮切浅色主题生效', lightTheme.attr === 'light' && lightTheme.saved === 'light', JSON.stringify(lightTheme));
+    await setThemeViaUi('auto');
     await sleep(250);
     const autoTheme = await themeState();
-    check('账户菜单切「跟随系统」生效', autoTheme.saved === 'auto', JSON.stringify(autoTheme));
+    check('设置窗口「跟随系统」生效', autoTheme.saved === 'auto', JSON.stringify(autoTheme));
 
+    await openAccountMenu();
     await clickAcc('修改密码');
     await sleep(400);
     const pwDlg = await page.evaluate(() => {
@@ -2881,8 +2977,7 @@ try {
     check('取消修改密码后不残留弹窗', !(await page.$('.dialog')), '弹窗未关闭');
 
     // 退出登录：二次确认 → 登录页 → 重新登录（后续健康检查仍在桌面壳里跑）
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
-    await sleep(250);
+    await openAccountMenu();
     await clickAcc('退出登录');
     await sleep(400);
     const logoutTitle = await page.$eval('.dialog h3', (el) => el.innerText.trim()).catch(() => '');
@@ -2922,13 +3017,19 @@ try {
     await page.waitForSelector('.taskbar', { timeout: 15000 });
     await sleep(800);
 
-    const startBtn = await page.$('.tb-start');
-    check('开始按钮是可点击按钮（占位 span 已替换）',
-      !!startBtn && await page.$eval('.tb-start', (el) => el.tagName === 'BUTTON' && !el.getAttribute('aria-hidden')));
+    // 阶段 C：开始菜单入口从任务栏左侧移到时钟弹层的系统条（任务栏上只剩窗口按钮 + 主题 + 时钟）
+    await openTrayFlyout();
+    const startEntry = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('.tray-sysbtn')].find((x) => x.getAttribute('aria-label') === '开始菜单');
+      return b ? { tag: b.tagName, hidden: b.getAttribute('aria-hidden') } : null;
+    });
+    check('时钟弹层里的开始入口是可点击按钮',
+      !!startEntry && startEntry.tag === 'BUTTON' && !startEntry.hidden, JSON.stringify(startEntry));
+    await closeTrayFlyout();
     check('开始菜单初始关闭', !(await page.$('.startmenu')));
 
     const openStart = async () => {
-      await page.evaluate(() => document.querySelector('.tb-start')?.click());
+      await clickTraySysBtn('开始菜单');
       await page.waitForSelector('.startmenu', { timeout: 8000 });
       await sleep(250);
     };
@@ -2985,12 +3086,11 @@ try {
       smRecentName);
 
     // 与任务栏托盘共用 store.popover 单槽位
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
+    await page.evaluate(() => document.querySelector('.tray-clock')?.click());
     await sleep(300);
-    check('打开托盘弹层后开始菜单自动收起（单槽位）',
+    check('打开时钟弹层后开始菜单自动收起（单槽位）',
       !(await page.$('.startmenu')) && !!(await page.$('.tb-popover')), '仍有两层同时打开');
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
-    await sleep(250);
+    await closeTrayFlyout();
 
     // Esc
     await openStart();
@@ -3002,11 +3102,13 @@ try {
     await page.mouse.click(1180, 300);
     await sleep(300);
     check('点击菜单外部关闭开始菜单', !(await page.$('.startmenu')));
-    // 再次单击开始按钮
+    // 再次单击开始入口：此时时钟弹层已被开始菜单占位，改成「点时钟 → 菜单收起、换成时钟弹层」
     await openStart();
-    await page.evaluate(() => document.querySelector('.tb-start')?.click());
-    await sleep(300);
-    check('开始菜单已打开时再点按钮关闭', !(await page.$('.startmenu')));
+    await page.evaluate(() => document.querySelector('.tray-clock')?.click());
+    await sleep(350);
+    check('开始菜单打开时点时钟 → 菜单收起并打开时钟弹层',
+      !(await page.$('.startmenu')) && !!(await page.$('.tb-popover')));
+    await closeTrayFlyout();
 
     // 搜索：实时过滤
     await openStart();
@@ -3226,14 +3328,8 @@ try {
     check('关闭后停止轮询 /api/system', sysReq === reqClosed, `关闭后 5.5s 内仍新增 ${sysReq - reqClosed} 次`);
     page.off('request', onSysReq);
 
-    // 亮色 / 暗色两套主题下各截一张
-    const accOpen = () => page.evaluate(() => document.querySelector('.tray-account')?.click());
-    const accClick = (label) => page.evaluate((l) => {
-      [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')].find((b) => b.innerText.includes(l))?.click();
-    }, label);
-    await accOpen();
-    await sleep(250);
-    await accClick('深色主题');
+    // 亮色 / 暗色两套主题下各截一张（主题切换走托盘的主题按钮）
+    await setThemeViaUi('dark');
     await sleep(350);
     await openStart();
     check('暗色主题下开始菜单正常显示', (await page.evaluate(() => document.documentElement.dataset.theme)) === 'dark');
@@ -3266,9 +3362,7 @@ try {
       && darkMenu.radius === '8px',
       JSON.stringify(darkMenu));
 
-    await accOpen();
-    await sleep(250);
-    await accClick('浅色主题');
+    await setThemeViaUi('light');
     await sleep(350);
     await openStart();
     check('亮色主题下开始菜单正常显示', (await page.evaluate(() => document.documentElement.dataset.theme)) === 'light');
@@ -3283,9 +3377,7 @@ try {
     check('亮/暗主题下右键菜单背景色确实不同', !!darkMenu && !!lightMenu && darkMenu.bg !== lightMenu.bg,
       `${darkMenu?.bg} vs ${lightMenu?.bg}`);
 
-    await accOpen();
-    await sleep(250);
-    await accClick('跟随系统');
+    await setThemeViaUi('auto');
     await sleep(250);
 
     // 锁定 = 回到登录页（与退出登录同一流程）
@@ -3355,30 +3447,19 @@ try {
         fg: rows ? getComputedStyle(rows).color : null,
       };
     });
-    const setThemeViaAccount = async (label) => {
-      const open = await page.evaluate(() => !!document.querySelector('.tb-popover .account-popover'));
-      if (!open) {
-        await page.evaluate(() => document.querySelector('.tray-account')?.click());
-        await sleep(250);
-      }
-      await page.evaluate((l) => [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')]
-        .find((b) => b.innerText.includes(l))?.click(), label);
-      await sleep(500);
-    };
+    // 终端配色跟随主题切换（亮 → 暗 → 亮）：主题切换走托盘的主题按钮
     if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== 'light') {
-      await setThemeViaAccount('浅色主题');
+      await setThemeViaUi('light');
     }
     const termLight = await termColors();
-    await setThemeViaAccount('深色主题');
+    await setThemeViaUi('dark');
     const termDark = await termColors();
-    await setThemeViaAccount('浅色主题');
+    await setThemeViaUi('light');
     const termLightAgain = await termColors();
     check('终端配色跟随主题切换（亮 → 暗 → 亮，背景/前景立即变化）',
       termLight.bg === 'rgb(255, 255, 255)' && termDark.bg === 'rgb(31, 31, 31)'
       && termLightAgain.bg === termLight.bg && termLight.fg !== termDark.fg,
       JSON.stringify({ termLight, termDark, termLightAgain }));
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
-    await sleep(250);
     await openWinMenu('.terminal-window .term-tab-menu');
     const termMenu = await winMenuLabels();
     check('终端下拉五项齐备（新建/关闭标签/清屏/重置/关闭窗口）',
@@ -4390,17 +4471,17 @@ try {
       three.length === 3 && overlapped.length === 0, `${JSON.stringify(three)} 重合=${overlapped.join(',')}`);
 
     // ---- ⑧ 任务栏按钮溢出（12 个窗口 / 窄视口折叠）----
-    for (let k = 0; k < 9; k++) await newFinder(900);
+    // 阶段 C：任务栏只剩窗口按钮 + 托盘，1000px 下 12 个按钮能完全展开，
+    // 所以折叠用例把窗口加到 16 个、视口收到 800px（仍 >767 的桌面阈值），确保真的触发「更多」
+    for (let k = 0; k < 13; k++) await newFinder(900);
     const winCount = (await page.$$('.window')).length;
     await sleep(500);
     const trayGeo = () => page.evaluate(() => {
       const tray = document.querySelector('.tb-tray').getBoundingClientRect();
-      const strip = document.querySelector('.tb-showdesk').getBoundingClientRect();
       const area = document.querySelector('.tb-windows').getBoundingClientRect();
       const clock = document.querySelector('.tray-clock');
       return {
         trayLeft: Math.round(tray.left), trayRight: Math.round(tray.right), trayW: Math.round(tray.width),
-        stripLeft: Math.round(strip.left), stripW: Math.round(strip.width),
         areaRight: Math.round(area.right), vw: window.innerWidth,
         clockW: clock ? Math.round(clock.getBoundingClientRect().width) : 0,
         btns: document.querySelectorAll('.tb-win').length,
@@ -4412,8 +4493,8 @@ try {
     const tg = await trayGeo();
     check('12+ 窗口：1440px 下每个窗口都有自己的按钮（折叠数为 0）',
       winCount >= 12 && tg.btns === winCount && tg.more === 0, `wins=${winCount} btn=${tg.btns} more=${tg.more}`);
-    check('任务栏托盘不被挤压、显示桌面细条常驻',
-      tg.trayRight <= tg.stripLeft && tg.stripW >= 4 && tg.clockW > 0, JSON.stringify(tg));
+    check('任务栏托盘不被挤压、贴住右内边距（无显示桌面细条）',
+      tg.trayRight <= tg.vw - 15 && tg.trayRight >= tg.vw - 17 && tg.clockW > 0, JSON.stringify(tg));
     check('按钮区不裁切（悬停标题浮层不会被 overflow 裁掉）', tg.overflow === 'visible', tg.overflow);
 
     const btnFit = await page.evaluate(() => {
@@ -4454,11 +4535,12 @@ try {
       !!tip && tip.opacity !== '0' && tip.top > 0 && tip.bottom > 0 && tip.w > 0, JSON.stringify(tip));
 
     // 窄视口触发折叠：多出来的进「更多」，托盘宽度不变
-    await page.setViewport({ width: 1000, height: 900 });
+    await page.setViewport({ width: 800, height: 900 });
     await sleep(900);
     const tgNarrow = await trayGeo();
     check('窄视口下自动折叠进「更多」，未渲染的按钮一个不少',
-      tgNarrow.more === 1 && tgNarrow.btns + tgNarrow.moreCount === winCount && tgNarrow.trayRight <= tgNarrow.stripLeft,
+      tgNarrow.more === 1 && tgNarrow.btns + tgNarrow.moreCount === winCount
+      && tgNarrow.trayRight <= tgNarrow.vw - 15,
       JSON.stringify(tgNarrow));
     await page.evaluate(() => document.querySelector('.tb-more')?.click());
     await sleep(400);
@@ -4488,24 +4570,37 @@ try {
     await sleep(700);
 
     // ---- ⑨ 显示桌面 Win+D 双向切换（§5.3 ⑤）----
+    // 设计稿的任务栏没有右端「显示桌面」细条，同一动作走任务栏空白处右键菜单（同一个 toggleShowDesktop）
+    const showDesktopViaMenu = async () => {
+      await page.evaluate(() => {
+        const tb = document.querySelector('.taskbar');
+        const r = tb.getBoundingClientRect();
+        tb.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: Math.round(r.width / 2), clientY: Math.round(r.top + 10) }));
+      });
+      await sleep(350);
+      const labels = await page.evaluate(() => [...document.querySelectorAll('.context-menu .dropdown-item')].map((b) => b.dataset.label || b.innerText.trim()));
+      await page.evaluate(() => document.querySelector('.context-menu .dropdown-item')?.click());
+      await sleep(600);
+      return labels[0] || '';
+    };
     const winTotal = (await page.$$('.window')).length;
-    await page.evaluate(() => document.querySelector('.tb-showdesk')?.click());
-    await sleep(600);
+    const sdLabel1 = await showDesktopViaMenu();
     const sd1 = await page.evaluate(() => ({
       total: document.querySelectorAll('.window').length,
       min: document.querySelectorAll('.window.minimized').length,
       focus: document.querySelectorAll('.window.focused').length,
     }));
-    await page.evaluate(() => document.querySelector('.tb-showdesk')?.click());
-    await sleep(600);
+    const sdLabel2 = await showDesktopViaMenu();
     const sd2 = await page.evaluate(() => ({
       total: document.querySelectorAll('.window').length,
       min: document.querySelectorAll('.window.minimized').length,
       focus: document.querySelectorAll('.window.focused').length,
     }));
-    check('任务栏「显示桌面」细条：全部最小化 → 再点全部还原',
-      sd1.min === sd1.total && sd1.total === winTotal && sd1.focus === 0
-      && sd2.min === 0 && sd2.total === winTotal && sd2.focus === 1, `${JSON.stringify(sd1)} / ${JSON.stringify(sd2)}`);
+    check('任务栏右键「最小化全部 / 还原所有」：全部最小化 → 再点全部还原',
+      /最小化全部/.test(sdLabel1) && /还原/.test(sdLabel2)
+      && sd1.min === sd1.total && sd1.total === winTotal && sd1.focus === 0
+      && sd2.min === 0 && sd2.total === winTotal && sd2.focus === 1,
+      `${sdLabel1}/${sdLabel2} ${JSON.stringify(sd1)} / ${JSON.stringify(sd2)}`);
 
     // 空白右键：同一个入口，标签随状态双向切换
     await page.evaluate(() => {
