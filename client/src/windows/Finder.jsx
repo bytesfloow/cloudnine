@@ -18,7 +18,7 @@ import FinderListView from './finder/FinderListView.jsx';
 import FinderMenu from './finder/FinderMenu.jsx';
 import { fmSize } from './finder/fmFormat.js';
 import {
-  IconDownload, IconCut, IconCopy, IconPaste, IconRename, IconDelete, IconInfo,
+  IconDownload, IconCut, IconCopy, IconPaste, IconRename, IconDelete, IconInfo, IconShare,
   IconUpload, IconRefresh, IconSearchEmpty, IconClock, IconBin, IconFolderOutline,
   FolderIcon, TxtIcon,
 } from './finder/FinderIcons.jsx';
@@ -441,10 +441,9 @@ export default function Finder({ win }) {
   }
 
   // ---------- 右键菜单 ----------
-  // 项集 = 改造前的能力集合（core 逐项锁定：打开/预览/剪切/复制/重命名/删除/压缩…/发送到/属性
-  // + 分享…），本轮只做设计稿要求的增量：补「下载」与键位提示。
-  // 设计稿把菜单裁到 7 项，但先得同步 core 里 9 条右键断言（属并行同事的 uitest.mjs，本轮不动），
-  // 所以项数暂保持、只把键位提示与下载对齐设计。
+  // 设计稿 ref03 = 7 项 + 键位提示（打开·下载·分享 / 剪切·复制·重命名 / 删除），300 高上下。
+  // 「预览 / 打开方式 / 压缩 / 解压 / 复制路径 / 属性」是项目真有的二级能力，
+  // 按顶栏「更多 ▾」归位（见 selActionItems），面板不再为它们撑到 454/490 高。
   function itemMenu(e, entry) {
     e.preventDefault(); e.stopPropagation();
     if (!sel.has(entry.name)) setSel(new Set([entry.name]));
@@ -459,28 +458,35 @@ export default function Finder({ win }) {
     ] : [
       { label: '打开', hint: 'Enter', action: () => openEntry(entry) },
       { label: '下载', icon: <IconDownload />, action: () => act('download') },
-      ...(entry.type !== 'dir' ? [{ label: '预览', action: () => openPreview([paths]) }] : []),
-      // 文件 = 用编辑器打开 / 用预览打开，目录 = 在终端中打开（§1.5，与桌面右键同一份）
-      { label: '打开方式', items: openWithItems(paths, entry) },
+      { label: shareBlockReason(entry) ? `分享…（${shareBlockReason(entry)}）` : '分享…', icon: <IconShare />, disabled: !!shareBlockReason(entry), action: () => shareDialog({ path: paths, name: entry.name, entry }) },
       '-',
       { label: '剪切', icon: <IconCut />, hint: 'Ctrl+X', action: () => setClipboard('cut', [paths], cwd) },
       { label: '复制', icon: <IconCopy />, hint: 'Ctrl+C', action: () => setClipboard('copy', [paths], cwd) },
-      '-',
       { label: '重命名', icon: <IconRename />, hint: 'F2', action: () => setRenaming(entry.name), disabled: !one },
+      '-',
       { label: '删除', icon: <IconDelete />, hint: 'Delete', danger: true, action: trashSelected },
-      '-',
-      { label: '压缩…', action: () => compressDialog(sel.has(entry.name) ? [...sel].map((n) => joinPath(cwd, n)) : [paths]) },
-      ...(isArchive(entry) ? [{ label: '解压到…', action: () => extractDialog(entry) }] : []),
-      { label: '发送到', items: [
-        ...(entry.type !== 'dir' ? [{ label: '下载', icon: <IconDownload />, action: () => downloadPath(paths) }] : []),
-        { label: '复制路径', action: () => copyPathText(paths) },
-      ] },
-      '-',
-      { label: shareBlockReason(entry) ? `分享…（${shareBlockReason(entry)}）` : '分享…', disabled: !!shareBlockReason(entry), action: () => shareDialog({ path: paths, name: entry.name, entry }) },
-      // 属性不给键位提示：core 用 `innerText === '属性'` 点它（带 hint 会多出 Alt+Enter）
-      { label: '属性', icon: <IconInfo />, action: () => openWindow('info', { path: paths }) },
     ];
     openMenu(items, { x: e.clientX, y: e.clientY });
+  }
+
+  // 「更多 ▾」里的条目级二级能力：按当前选择算可用性，能力与改造前逐项一致
+  // （预览 / 打开方式 ▸ / 压缩… / 解压到… / 复制路径 / 属性）。
+  function selActionItems() {
+    const sels = (entries || []).filter((e) => sel.has(e.name));
+    const one = sels.length === 1 ? sels[0] : null;
+    const paths = sels.map((e) => e.path || joinPath(cwd, e.name));
+    const onePath = one ? (one.path || joinPath(cwd, one.name)) : '';
+    const none = sels.length === 0;
+    return [
+      ...(one && one.type !== 'dir' ? [{ label: '预览', action: () => openPreview([onePath]) }] : []),
+      // 文件 = 用编辑器打开 / 用预览打开，目录 = 在终端中打开（§1.5，与桌面右键同一份）
+      { label: '打开方式', disabled: !one, items: one ? openWithItems(onePath, one) : [] },
+      { label: '压缩…', disabled: none, action: () => compressDialog(paths) },
+      ...(one && isArchive(one) ? [{ label: '解压到…', action: () => extractDialog(one) }] : []),
+      { label: '复制路径', disabled: none, action: () => copyPathText(paths) },
+      '-',
+      { label: '属性', icon: <IconInfo />, disabled: !one, action: () => one && openWindow('info', { path: onePath }) },
+    ];
   }
 
   function blankMenu(e) {
@@ -616,6 +622,7 @@ export default function Finder({ win }) {
         searchMode={searchMode}
         upStats={uploadStats()}
         openMenu={openMenu}
+        itemActions={isTrash ? [] : selActionItems()}
       />
 
       <div className="finder-main">

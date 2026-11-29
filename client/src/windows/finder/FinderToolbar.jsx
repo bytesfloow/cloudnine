@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   IconBack, IconFwd, IconPlus, IconUpload, IconDownload, IconCut, IconCopy, IconPaste,
   IconRename, IconDelete, IconViewGrid, IconViewList, IconMore, IconSearch, IconClose,
-  IconRefresh, IconChevDown, FolderIcon, TxtIcon,
+  IconRefresh, IconChevDown, FolderIcon, TxtIcon, FileTypeIcon,
 } from './FinderIcons.jsx';
 
 // 文件资源管理器 · 工具栏（阶段 A 单行设计；阶段 B 补齐三段降级 + 面包屑折叠）
@@ -57,7 +57,7 @@ export default function FinderToolbar({
   selCount, clipboard, view, showHidden, sortItems,
   query, setQuery, runSearch, searchMode,
   upStats = { activeCount: 0, totalProgress: 0 },
-  openMenu,
+  openMenu, itemActions = [],
 }) {
   const hasSel = selCount > 0;
   const cb = clipboard;
@@ -135,13 +135,13 @@ export default function FinderToolbar({
     mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
   ];
 
-  // 新建菜单：core 锁定了「文件夹 / 文本文档」两项（exact），设计稿还要求 Markdown
-  // 文档（项目也支持），但要先同步那条断言（属并行同事的 uitest.mjs，本轮不动）；
-  // 切换代码已就位（act newMd/newJson + fsops.createItem 已支持 md/json），
-  // 授权后把这四项打开即可。
+  // 新建菜单（设计稿 ref04）：文件夹 / 文本文档 / Markdown 文档（+ JSON：项目 touch 任意
+  // 扩展名都能建、编辑器也认 .json）。图标取文件类型映射，与列表/图标视图同一套。
   const newItems = () => [
     mi('文件夹', () => act('newFolder'), { icon: <FolderIcon size={16} /> }),
     mi('文本文档', () => act('newFile'), { icon: <TxtIcon size={16} /> }),
+    mi('Markdown 文档', () => act('newMd'), { icon: <FileTypeIcon name="新建文档.md" type="file" size={16} /> }),
+    mi('JSON 文档', () => act('newJson'), { icon: <FileTypeIcon name="新建文档.json" type="file" size={16} /> }),
   ];
 
   // 「更多」永远列全量动作：窄窗收纳只是把一级入口搬进来，能力一个不少
@@ -155,6 +155,10 @@ export default function FinderToolbar({
     mi('重命名', () => act('rename'), { disabled: selCount !== 1, hint: 'F2', icon: <IconRename /> }),
     mi('下载', () => act('download'), { disabled: selCount < 2, icon: <IconDownload /> }),
     '-',
+    // 条目级二级能力（预览 / 打开方式 ▸ / 压缩 / 解压 / 复制路径 / 属性）：
+    // 右键菜单按设计稿裁到 7 项后，这些真实能力归到「更多」，一条不丢
+    ...itemActions,
+    ...(itemActions.length ? ['-'] : []),
     mi('排序方式', () => {}, { items: sortItems() }),
     mi('视图', () => {}, { items: [
       mi('图标', () => act('viewIcon'), { checked: view === 'icon' }),
