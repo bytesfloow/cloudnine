@@ -853,6 +853,23 @@ async function main() {
     sideHead ? `${sideHead.text} ${contrast(sideHead.color, sideHead.bg).toFixed(2)}:1（${sideHead.color} on ${sideHead.bg}）` : '未找到 .side-h');
   check('侧栏分组名仍为 12px 同色系（只换色阶，不换字重/大小）',
     !!sideHead && sideHead.fs === '12px', JSON.stringify(sideHead));
+  // 存储区：说明文字对比度 + aria-label 要有 role（axe aria-prohibited-attr）
+  const storageA11y = await page.evaluate(() => {
+    const st = document.querySelector('.finder-sidebar .storage');
+    const m = document.querySelector('.storage-m');
+    const sb = document.querySelector('.finder-sidebar');
+    if (!st || !m || !sb) return null;
+    return {
+      role: st.getAttribute('role'), label: st.getAttribute('aria-label'),
+      color: getComputedStyle(m).color, bg: getComputedStyle(sb).backgroundColor,
+      fs: getComputedStyle(m).fontSize,
+    };
+  });
+  check('存储说明文字（.storage-m）对比度 ≥4.5（设计稿 2.92:1）',
+    !!storageA11y && contrast(storageA11y.color, storageA11y.bg) >= 4.5,
+    storageA11y ? `${contrast(storageA11y.color, storageA11y.bg).toFixed(2)}:1（${storageA11y.color} on ${storageA11y.bg}）` : '未找到 .storage-m');
+  check('存储区 aria-label 所在元素带 role=group（不再是裸 div）',
+    !!storageA11y && storageA11y.role === 'group' && storageA11y.label === '存储空间', JSON.stringify(storageA11y));
   await shot('light-1440-sidebar');
 
   // ---------- ⑦ 图标视图几何（阶段 B） ----------
