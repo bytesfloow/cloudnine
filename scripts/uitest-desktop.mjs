@@ -605,8 +605,153 @@ try {
     !!fileMenuSpec && fileMenuSpec.slotW === 16 && fileMenuSpec.slotH === 16
     && fileMenuSpec.indent === 36 && fileMenuSpec.rowH === 36,
     JSON.stringify(fileMenuSpec));
+
+  // R2a：文件右键的两个子菜单
+  const subMenuIcons = async (parentLabel) => {
+    await page.evaluate((l) => {
+      [...document.querySelectorAll('.context-menu[data-ctx-level="0"] .dropdown-item')]
+        .find((b) => (b.dataset.label || b.innerText.trim()) === l)?.click();
+    }, parentLabel);
+    await sleep(300);
+    const r = await page.evaluate(() => ({
+      labels: [...document.querySelectorAll('.context-menu[data-ctx-level="1"] .dropdown-item')].map((b) => b.dataset.label),
+      icons: [...document.querySelectorAll('.context-menu[data-ctx-level="1"] .dropdown-item')].map((b) => {
+        const svg = b.querySelector('.di-check svg');
+        return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+      }),
+    }));
+    await page.keyboard.press('Escape');
+    await sleep(150);
+    return r;
+  };
+  const sendTo = await subMenuIcons('发送到');
+  check('发送到▸ 3 项全部有 16×16 图标', sendTo.labels.length === 3 && sendTo.icons.every((x) => x === '16x16'),
+    JSON.stringify(sendTo));
+  const openWith = await subMenuIcons('打开方式');
+  check('打开方式▸ 2 项全部有 16×16 图标', openWith.labels.length === 2 && openWith.icons.every((x) => x === '16x16'),
+    JSON.stringify(openWith));
   await page.keyboard.press('Escape');
   await sleep(250);
+
+  // R2a：系统图标右键（主目录 / 回收站）
+  const sysMenuIcons = async (label) => {
+    await page.evaluate((l) => {
+      const icon = [...document.querySelectorAll('.desktop-sysicon')].find((x) => x.textContent.includes(l));
+      const r = icon.getBoundingClientRect();
+      icon.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 10 }));
+    }, label);
+    await sleep(300);
+    const r = await page.evaluate(() => ({
+      labels: [...document.querySelectorAll('.context-menu[data-ctx-level="0"] .dropdown-item')].map((b) => b.dataset.label),
+      icons: [...document.querySelectorAll('.context-menu[data-ctx-level="0"] .dropdown-item')].map((b) => {
+        const svg = b.querySelector('.di-check svg');
+        return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+      }),
+    }));
+    await page.keyboard.press('Escape');
+    await sleep(150);
+    return r;
+  };
+  const homeMenu = await sysMenuIcons('主目录');
+  check('主目录图标右键 2 项全部有 16×16 图标', homeMenu.labels.length === 2 && homeMenu.icons.every((x) => x === '16x16'),
+    JSON.stringify(homeMenu));
+  const trashMenu = await sysMenuIcons('回收站');
+  check('回收站图标右键 2 项全部有 16×16 图标', trashMenu.labels.length === 2 && trashMenu.icons.every((x) => x === '16x16'),
+    JSON.stringify(trashMenu));
+
+  // R2a：空白右键的四个子菜单
+  const blankSub = async (parentLabel) => {
+    await page.evaluate(() => {
+      document.querySelector('.desktop-icons').dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, clientX: 900, clientY: 700,
+      }));
+    });
+    await sleep(300);
+    const r = await subMenuIcons(parentLabel);
+    await page.keyboard.press('Escape');
+    await sleep(150);
+    return r;
+  };
+  const viewSub = await blankSub('查看');
+  check('查看▸ 4 项全部有 16×16 图标（选中态是 svg 勾）', viewSub.labels.length === 4 && viewSub.icons.every((x) => x === '16x16'),
+    JSON.stringify(viewSub));
+  const checkedIsSvg = await page.evaluate(() => {
+    document.querySelector('.desktop-icons').dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: 900, clientY: 700,
+    }));
+    return null;
+  });
+  await sleep(250);
+  await page.evaluate(() => {
+    [...document.querySelectorAll('.context-menu[data-ctx-level="0"] .dropdown-item')]
+      .find((b) => b.dataset.label === '查看')?.click();
+  });
+  await sleep(250);
+  const checkedSvg = await page.evaluate(() => {
+    const checked = [...document.querySelectorAll('.context-menu[data-ctx-level="1"] .dropdown-item')]
+      .find((b) => b.querySelector('.di-check svg'));
+    const slot = checked?.querySelector('.di-check');
+    return { has: !!checked, text: slot ? slot.innerText.trim() : null };
+  });
+  check('查看▸ 当前档勾选是 IconCheck（svg），不是文字「✓」', checkedSvg.has === true && checkedSvg.text === '',
+    JSON.stringify(checkedSvg));
+  await page.keyboard.press('Escape');
+  await sleep(150);
+  const sortSub = await blankSub('排序方式');
+  check('排序方式▸ 7 项全部有 16×16 图标', sortSub.labels.length === 7 && sortSub.icons.every((x) => x === '16x16'),
+    JSON.stringify(sortSub));
+  const newSub = await blankSub('新建');
+  check('新建▸ 4 项全部有 16×16 图标', newSub.labels.length === 4 && newSub.icons.every((x) => x === '16x16'),
+    JSON.stringify(newSub));
+  const clipSub = await blankSub('剪贴板');
+  check('剪贴板▸ 2 项全部有 16×16 图标', clipSub.labels.length === 2 && clipSub.icons.every((x) => x === '16x16'),
+    JSON.stringify(clipSub));
+
+  // R2a：新建▸ 4 项各自真能建出来（同名冲突用时间戳后缀）
+  const stamp = String(Date.now()).slice(-6);
+  const created = [];
+  const createViaMenu = async (label, name) => {
+    await page.evaluate(() => {
+      document.querySelector('.desktop-icons').dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, clientX: 900, clientY: 700,
+      }));
+    });
+    await sleep(300);
+    await page.evaluate(() => {
+      [...document.querySelectorAll('.context-menu[data-ctx-level="0"] .dropdown-item')]
+        .find((b) => b.dataset.label === '新建')?.click();
+    });
+    await sleep(250);
+    await page.evaluate((l) => {
+      [...document.querySelectorAll('.context-menu[data-ctx-level="1"] .dropdown-item')]
+        .find((b) => b.dataset.label === l)?.click();
+    }, label);
+    await page.waitForSelector('.dialog input', { timeout: 5000 });
+    await page.evaluate((v) => {
+      const i = document.querySelector('.dialog input');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(i, v);
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('.dialog-actions .btn-primary').click();
+    }, name);
+    await page.waitForFunction(() => !document.querySelector('.dialog'), { timeout: 8000 });
+    await sleep(600);
+    created.push(name);
+  };
+  await createViaMenu('文件夹', `r2a-dir-${stamp}`);
+  await createViaMenu('文本文档', `r2a-file-${stamp}.md`);
+  await createViaMenu('Markdown 文档', `r2a-md-${stamp}.md`);
+  await createViaMenu('JSON 文档', `r2a-json-${stamp}.json`);
+  const listRes = await apiFetch('GET', '/api/fs/list?path=', undefined, `cloudnine_sid=${sid}`);
+  const createdNames = new Set((listRes.json?.entries || []).map((e) => e.name));
+  check('新建▸ 四项各自真能建出来（文件夹 / txt / md / json）',
+    created.every((n) => createdNames.has(n)), JSON.stringify({ created, hit: created.filter((n) => createdNames.has(n)) }));
+  // 清理刚建的四个条目
+  for (const n of created) {
+    await apiFetch('POST', '/api/fs/delete', { paths: [rel(n)] }, `cloudnine_sid=${sid}`);
+  }
+  await page.keyboard.press('Escape');
+  await sleep(200);
 
   // 半透明不能把字看糊：主文本与合成后底色的对比度，亮/暗都 ≥ 4.5:1
   const menuContrast = async () => page.evaluate(() => {
@@ -666,6 +811,52 @@ try {
   await sleep(200);
 
   // 控制台错误：favicon / 静态资源 404 与 401（会话轮询偶发）是已知噪音，不算桌面层缺陷
+  // ================= R2a：任务栏「更多 N」窗口溢出 =================
+  // 放在最后：会故意多开窗口逼出溢出按钮，不影响前面的窗口数/位置断言
+  section('任务栏「更多 N」溢出（按钮图标 + 弹层窗口应用图标）');
+  // 收窄到 800（桌面壳）再多开几个轻量文件夹窗口，逼出溢出按钮；本块在套件最末，测完恢复视口
+  await page.setViewport({ width: 800, height: 640, deviceScaleFactor: 1 });
+  await sleep(700);
+  for (let round = 0; round < 3; round++) {
+    await page.evaluate(() => {
+      const icon = [...document.querySelectorAll('.desktop-icon[data-entry]')].find((x) => !x.dataset.entry.includes('.'));
+      if (!icon) return;
+      for (let i = 0; i < 5; i++) {
+        icon.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        icon.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+        icon.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        icon.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 }));
+      }
+    });
+    await sleep(900);
+    if (await page.$('.tb-more')) break;
+  }
+  const moreBtn = await page.evaluate(() => {
+    const b = document.querySelector('.tb-more');
+    return b ? { hasSvg: !!b.querySelector('svg'), text: b.innerText.trim(), wins: document.querySelectorAll('.tb-win').length } : null;
+  });
+  check('「更多 N」溢出按钮带 16px 图标', !!moreBtn?.hasSvg, JSON.stringify(moreBtn || { wins: await page.evaluate(() => document.querySelectorAll('.tb-win').length) }));
+  if (moreBtn) {
+    await page.evaluate(() => document.querySelector('.tb-more').click());
+    await sleep(350);
+    const moreRows = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.win-more .win-more-item')];
+      return {
+        n: rows.length,
+        icons: rows.map((r) => {
+          const svg = r.querySelector('.win-more-ico svg');
+          return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+        }),
+      };
+    });
+    check('溢出弹层每行带窗口应用图标（16×16）', moreRows.n > 0 && moreRows.icons.every((x) => x === '16x16'), JSON.stringify(moreRows));
+    await shot('R2a-溢出弹层');
+    await page.keyboard.press('Escape');
+    await sleep(200);
+  }
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await sleep(500);
+
   const realErrors = consoleErrors.filter((t) => !/401|Unauthorized|favicon|404 \(Not Found\)|DevTools/i.test(t));
   check('无 JS 运行时错误', realErrors.length === 0, realErrors.slice(0, 3).join(' | '));
 

@@ -11,7 +11,11 @@ import { FileTypeIcon, HomeFolderIcon, TrashFolderIcon } from '../windows/finder
 import {
   IconFolderOpen, IconOpenWith, IconEye, IconRename, IconCopy, IconCut, IconDelete,
   IconArchive, IconArchiveExtract, IconSendTo, IconShare, IconInfo, IconNewFolder,
-  IconRefresh, IconPaste, IconUpload, IconTerminal, IconSort,
+  IconRefresh, IconPaste, IconUpload, IconTerminal, IconSort, IconSortAZ, IconSortSize,
+  IconSortTime, IconSortAsc, IconArrowDown, IconTag, IconFolderOutline, IconEyeOff,
+  IconGridLg, IconGridMd, IconGridSm, IconNewFile, IconNewMd, IconNewJson,
+  IconClipboardClear, IconDownload, IconPackage, IconCopyPath, IconBin, IconTrashX,
+  IconAppMinus, IconEditor,
 } from '../windows/finder/FinderIcons.jsx';
 import { desktopApps, AppIcon } from '../apps/registry.jsx';
 import {
@@ -157,15 +161,15 @@ export default function DesktopIcons() {
   function sysMenu(e, key) {
     if (key !== '__trash__') {
       openContextMenu(e.clientX, e.clientY, [
-        { label: '打开', action: () => openWindow('finder', { cwd: '' }) },
-        { label: '在终端中打开', action: () => openWindow('terminal', { cwd: '' }) },
+        { label: '打开', icon: <IconFolderOpen />, action: () => openWindow('finder', { cwd: '' }) },
+        { label: '在终端中打开', icon: <IconTerminal />, action: () => openWindow('terminal', { cwd: '' }) },
       ]);
       return;
     }
     openContextMenu(e.clientX, e.clientY, [
-      { label: '打开回收站', action: () => openWindow('finder', { trash: true }) },
+      { label: '打开回收站', icon: <IconBin />, action: () => openWindow('finder', { trash: true }) },
       ...(s.trashCount > 0 ? ['-', {
-        label: '清空回收站', danger: true, action: async () => {
+        label: '清空回收站', icon: <IconTrashX />, danger: true, action: async () => {
           if (!await confirmDialog({ title: '清空回收站', message: `将彻底删除回收站中的 ${s.trashCount} 项，此操作不可撤销。`, danger: true, okText: '清空' })) return;
           await api.trashEmpty();
           setState({ trashCount: 0 });
@@ -182,8 +186,8 @@ export default function DesktopIcons() {
     setAppSel(app.id);
     setDesktopSel([]);
     openContextMenu(e.clientX, e.clientY, [
-      { label: '打开', action: () => openApp(app) },
-      { label: '从桌面移除', action: () => setAppDesktopVisible(app.id, false) },
+      { label: '打开', icon: <IconOpenWith />, action: () => openApp(app) },
+      { label: '从桌面移除', icon: <IconAppMinus />, action: () => setAppDesktopVisible(app.id, false) },
     ]);
   }
 
@@ -251,7 +255,8 @@ export default function DesktopIcons() {
     const p = await createItem(cwd, kind);
     if (!p) return;
     setDesktopSel([basename(p)]);
-    if (kind === 'file') openWindow('editor', { path: p, name: basename(p) });
+    // 纯文本类新文件建完直接进编辑器（文件夹不弹窗），与文件管理器同一套行为
+    if (kind !== 'dir') openWindow('editor', { path: p, name: basename(p) });
   }
 
   async function doTrash(paths = selectedPaths, names = selectedEntries.map((e) => e.name)) {
@@ -288,7 +293,11 @@ export default function DesktopIcons() {
     const paths = multi ? selectedPaths : [path];
     const targets = multi ? selectedEntries : [entry];
     const filesOnly = targets.filter((x) => x.type !== 'dir').map((x) => joinPath(cwd, x.name));
-    const openIn = openWithItems(path, entry, { siblings: filesOnly });
+    // 子菜单图标在桌面侧补（openWithItems 是纯数据模块，不能在这里塞 JSX）
+    const openIn = openWithItems(path, entry, { siblings: filesOnly }).map((it) => ({
+      ...it,
+      icon: /编辑器/.test(it.label) ? <IconEditor /> : /预览/.test(it.label) ? <IconEye /> : <IconTerminal />,
+    }));
     openContextMenu(e.clientX, e.clientY, [
       { label: '打开', icon: <IconFolderOpen />, action: () => openEntry(entry, cwd) },
       { label: '打开方式', icon: <IconOpenWith />, items: openIn },
@@ -302,9 +311,9 @@ export default function DesktopIcons() {
       { label: '压缩…', icon: <IconArchive />, action: () => compressItems(paths, cwd) },
       ...(isArchive(entry) ? [{ label: '解压到…', icon: <IconArchiveExtract />, action: () => extractItem(path, cwd) }] : []),
       { label: '发送到', icon: <IconSendTo />, items: [
-        { label: '下载', disabled: entry.type === 'dir', action: () => downloadItem(path) },
-        { label: '打包下载', disabled: paths.length < 2, action: () => downloadItems(paths) },
-        { label: '复制路径', action: () => copyPathText(path) },
+        { label: '下载', icon: <IconDownload />, disabled: entry.type === 'dir', action: () => downloadItem(path) },
+        { label: '打包下载', icon: <IconPackage />, disabled: paths.length < 2, action: () => downloadItems(paths) },
+        { label: '复制路径', icon: <IconCopyPath />, action: () => copyPathText(path) },
       ] },
       '-',
       { label: shareBlockReason(entry) ? `分享…（${shareBlockReason(entry)}）` : '分享…', icon: <IconShare />, disabled: !!shareBlockReason(entry), action: () => shareItem(path, entry.name, entry) },
@@ -321,22 +330,23 @@ export default function DesktopIcons() {
       { label: '查看', icon: <IconEye />, items: [
         ...ICON_TIER_ORDER.map((k) => ({
           label: ICON_TIERS[k].label,
+          icon: k === 'large' ? <IconGridLg /> : k === 'medium' ? <IconGridMd /> : <IconGridSm />,
           checked: tierKey === k,
           action: () => setDesktopIconSize(k),
         })),
         '-',
-        { label: '显示隐藏文件', checked: s.desktopShowHidden, action: () => setDesktopShowHidden(!s.desktopShowHidden) },
+        { label: '显示隐藏文件', icon: <IconEyeOff />, checked: s.desktopShowHidden, action: () => setDesktopShowHidden(!s.desktopShowHidden) },
       ] },
       { label: '排序方式', icon: <IconSort />, items: [
-        { label: '名称', checked: sort.key === 'name', action: () => setDesktopSort({ ...sort, key: 'name' }) },
-        { label: '大小', checked: sort.key === 'size', action: () => setDesktopSort({ ...sort, key: 'size' }) },
-        { label: '修改时间', checked: sort.key === 'mtime', action: () => setDesktopSort({ ...sort, key: 'mtime' }) },
-        { label: '类型', checked: sort.key === 'type', action: () => setDesktopSort({ ...sort, key: 'type' }) },
+        { label: '名称', icon: <IconSortAZ />, checked: sort.key === 'name', action: () => setDesktopSort({ ...sort, key: 'name' }) },
+        { label: '大小', icon: <IconSortSize />, checked: sort.key === 'size', action: () => setDesktopSort({ ...sort, key: 'size' }) },
+        { label: '修改时间', icon: <IconSortTime />, checked: sort.key === 'mtime', action: () => setDesktopSort({ ...sort, key: 'mtime' }) },
+        { label: '类型', icon: <IconTag />, checked: sort.key === 'type', action: () => setDesktopSort({ ...sort, key: 'type' }) },
         '-',
-        { label: '升序', checked: sort.asc, action: () => setDesktopSort({ ...sort, asc: true }) },
-        { label: '降序', checked: !sort.asc, action: () => setDesktopSort({ ...sort, asc: false }) },
+        { label: '升序', icon: <IconSortAsc />, checked: sort.asc, action: () => setDesktopSort({ ...sort, asc: true }) },
+        { label: '降序', icon: <IconArrowDown />, checked: !sort.asc, action: () => setDesktopSort({ ...sort, asc: false }) },
         '-',
-        { label: '文件夹优先', checked: sort.dirsFirst, action: () => setDesktopSort({ ...sort, dirsFirst: !sort.dirsFirst }) },
+        { label: '文件夹优先', icon: <IconFolderOutline />, checked: sort.dirsFirst, action: () => setDesktopSort({ ...sort, dirsFirst: !sort.dirsFirst }) },
       ] },
       { label: '刷新', icon: <IconRefresh />, action: () => load() },
       // 只有真的藏过插件图标时才出现（常态不干扰）；列表为空时整项不渲染
@@ -349,8 +359,10 @@ export default function DesktopIcons() {
         action: () => pasteInto(cwd),
       },
       { label: '新建', icon: <IconNewFolder />, items: [
-        { label: '文件夹', action: () => doCreate('dir') },
-        { label: '文本文档', action: () => doCreate('file') },
+        { label: '文件夹', icon: <IconNewFolder />, action: () => doCreate('dir') },
+        { label: '文本文档', icon: <IconNewFile />, action: () => doCreate('file') },
+        { label: 'Markdown 文档', icon: <IconNewMd />, action: () => doCreate('md') },
+        { label: 'JSON 文档', icon: <IconNewJson />, action: () => doCreate('json') },
       ] },
       { label: '上传文件…', icon: <IconUpload />, action: () => uploadTo(cwd, false) },
       { label: '上传文件夹…', icon: <IconUpload />, action: () => uploadTo(cwd, true) },
@@ -358,10 +370,11 @@ export default function DesktopIcons() {
       { label: '剪贴板', icon: <IconPaste />, items: [
         {
           label: cb ? `剪贴板：${cb.mode === 'cut' ? '剪切' : '复制'} ${cb.paths?.length ?? 0} 项` : '剪贴板：空',
+          icon: <IconPaste />,
           disabled: true,
         },
         '-',
-        { label: '清空剪贴板', disabled: !cb, action: () => setClipboard(null) },
+        { label: '清空剪贴板', icon: <IconClipboardClear />, disabled: !cb, action: () => setClipboard(null) },
       ] },
       { label: '在终端中打开', icon: <IconTerminal />, action: () => openWindow('terminal', { cwd }) },
     ]);

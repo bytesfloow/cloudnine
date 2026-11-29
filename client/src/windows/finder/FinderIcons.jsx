@@ -165,6 +165,76 @@ export const IconEraser = ({ size = 16 }) => (
 export const IconPalette = ({ size = 16 }) => (
   <L size={size}><G><path d="M8 2.4a5.6 5.6 0 1 0 0 11.2c.9 0 1.3-.7 1-1.5-.3-.9.2-1.7 1.2-1.7h1c1.1 0 1.9-.8 1.9-2C14.7 5.2 11.7 2.4 8 2.4z" /><circle cx="5.6" cy="6.6" r=".7" fill="currentColor" stroke="none" /><circle cx="8.2" cy="5.3" r=".7" fill="currentColor" stroke="none" /><circle cx="10.6" cy="6.8" r=".7" fill="currentColor" stroke="none" /></G></L>
 );
+
+/* ---------------- 16×16 线型 · 第三批（R2a 桌面 / 任务栏 P2） ---------------- */
+
+export const IconSortAZ = ({ size = 16 }) => (
+  <L size={size}><G><path d="M2.4 10.8 4.4 4l2 6.8M3.1 8.6h2.6" /><path d="M9.2 4.2h3.8L9.2 10.6h3.8" /></G></L>
+);
+export const IconSortSize = ({ size = 16 }) => (
+  <L size={size}><G><path d="M2.2 13.4h11.6" /><path d="M3.8 12V8.6M7 12V5.8M10.2 12V8.6M13 12V4.6" /></G></L>
+);
+export const IconSortTime = ({ size = 16 }) => (
+  <L size={size}><G><circle cx="8" cy="8" r="5.4" /><path d="M8 5.2V8l2 1.5" /></G></L>
+);
+export const IconSortAsc = ({ size = 16 }) => (
+  <L size={size}><G><path d="M8 13V4M5 7l3-3 3 3" /></G></L>
+);
+export const IconArrowDown = ({ size = 16 }) => (
+  <L size={size}><G><path d="M8 3v10M5 10l3 3 3-3" /></G></L>
+);
+export const IconNewFile = ({ size = 16 }) => (
+  <L size={size}><G><path d="M9.4 2.6H4.6A1.6 1.6 0 0 0 3 4.2v7.6a1.6 1.6 0 0 0 1.6 1.6h6.8a1.6 1.6 0 0 0 1.6-1.6V6z" /><path d="M9.4 2.8v2.4a1 1 0 0 0 1 1h2.4" /><path d="M8 7.6v4M6 9.6h4" /></G></L>
+);
+export const IconNewMd = ({ size = 16 }) => (
+  <L size={size}><G><path d="M9.4 2.6H4.6A1.6 1.6 0 0 0 3 4.2v7.6a1.6 1.6 0 0 0 1.6 1.6h6.8a1.6 1.6 0 0 0 1.6-1.6V6z" /><path d="M9.4 2.8v2.4a1 1 0 0 0 1 1h2.4" /><path d="M5.4 11.6V8l1.6 2 1.6-2v3.6" /></G></L>
+);
+export const IconNewJson = ({ size = 16 }) => (
+  <L size={size}><G><path d="M9.4 2.6H4.6A1.6 1.6 0 0 0 3 4.2v7.6a1.6 1.6 0 0 0 1.6 1.6h6.8a1.6 1.6 0 0 0 1.6-1.6V6z" /><path d="M9.4 2.8v2.4a1 1 0 0 0 1 1h2.4" /><path d="M6.5 8.2c-.8 0-1 .5-1 1.1v.5c0 .5-.3.7-.8.8.5.1.8.3.8.8v.5c0 .6.2 1.1 1 1.1M9.5 8.2c.8 0 1 .5 1 1.1v.5c0 .5.3.7.8.8-.5.1-.8.3-.8.8v.5c0 .6-.2 1.1-1 1.1" /></G></L>
+);
+export const IconPackage = ({ size = 16 }) => (
+  <L size={size}><G><path d="M8 2.6 13.4 5v6L8 13.4 2.6 11V5z" /><path d="M2.8 5.2 8 7.6l5.2-2.4M8 7.6v5.6" /></G></L>
+);
+export const IconGridLg = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2" /></G></L>
+);
+export const IconGridMd = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.4" y="2.4" width="4.8" height="4.8" rx="1.2" /><rect x="8.8" y="2.4" width="4.8" height="4.8" rx="1.2" /><rect x="2.4" y="8.8" width="4.8" height="4.8" rx="1.2" /><rect x="8.8" y="8.8" width="4.8" height="4.8" rx="1.2" /></G></L>
+);
+export const IconGridSm = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.4" y="2.4" width="3" height="3" rx=".8" /><rect x="6.5" y="2.4" width="3" height="3" rx=".8" /><rect x="10.6" y="2.4" width="3" height="3" rx=".8" /><rect x="2.4" y="6.5" width="3" height="3" rx=".8" /><rect x="6.5" y="6.5" width="3" height="3" rx=".8" /><rect x="10.6" y="6.5" width="3" height="3" rx=".8" /><rect x="2.4" y="10.6" width="3" height="3" rx=".8" /><rect x="6.5" y="10.6" width="3" height="3" rx=".8" /><rect x="10.6" y="10.6" width="3" height="3" rx=".8" /></G></L>
+);
+export const IconAppMinus = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.4" /><path d="M5.4 8h5.2" /></G></L>
+);
+export const IconShowDesktop = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.4" y="2.6" width="11.2" height="7.6" rx="1.4" /><path d="M3.4 13h9.2" /></G></L>
+);
+export const IconKey = ({ size = 16 }) => (
+  <L size={size}><G><circle cx="5.4" cy="8" r="2.4" /><path d="M7.6 8h6M11.4 8v2.2M9.4 8v2.2" /></G></L>
+);
+export const IconGear16 = ({ size = 16 }) => (
+  <L size={size}><G><circle cx="8" cy="8" r="3.2" /><circle cx="8" cy="8" r="1.1" /><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1" /></G></L>
+);
+export const IconLogout = ({ size = 16 }) => (
+  <L size={size}><G><path d="M6.2 2.6H4.4A1.8 1.8 0 0 0 2.6 4.4v7.2a1.8 1.8 0 0 0 1.8 1.8h1.8" /><path d="M9.6 5.2 12.4 8l-2.8 2.8M6 8h6.2" /></G></L>
+);
+export const IconBellOff = ({ size = 16 }) => (
+  <L size={size}><G><path d="M4.6 6.6a3.4 3.4 0 0 1 6.4-1.4" /><path d="M4.4 10.6h7.2l-.9-1.4V7.6" /><path d="M3.2 3.2 12.8 12.8" /><path d="M6.6 12.6a1.6 1.6 0 0 0 2.8 0" /></G></L>
+);
+export const IconAlert = ({ size = 16 }) => (
+  <L size={size}><G><path d="M8 2.8 14 13H2z" /><path d="M8 6.6v3.2" /><circle cx="8" cy="11.4" r=".7" fill="currentColor" stroke="none" /></G></L>
+);
+export const IconCheckCircle = ({ size = 16 }) => (
+  <L size={size}><G><circle cx="8" cy="8" r="5.6" /><path d="M5.4 8.3 7.2 10.1 10.7 6.2" /></G></L>
+);
+export const IconTag = ({ size = 16 }) => (
+  <L size={size}><G><path d="M2.6 7.4V3.4a.8.8 0 0 1 .8-.8h4l6 6a1.2 1.2 0 0 1 0 1.7l-3.1 3.1a1.2 1.2 0 0 1-1.7 0z" /><circle cx="5.4" cy="5.4" r=".9" /></G></L>
+);
+export const IconCopyPath = ({ size = 16 }) => (
+  <L size={size}><G><path d="M9.4 2.6H4.6A1.6 1.6 0 0 0 3 4.2v7.6a1.6 1.6 0 0 0 1.6 1.6h3.2" /><path d="M9.4 2.8v2.4a1 1 0 0 0 1 1h2.4" /><path d="M8.4 10.4h5.2M11.4 8.6l2 1.8-2 1.8" /></G></L>
+);
+
 /* ---------------- 48×48 彩色文件图标 ---------------- */
 
 const FOLDER_BACK_TOP = '#D4A85A', FOLDER_BACK_BOTTOM = '#A87830';
