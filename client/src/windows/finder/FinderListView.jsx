@@ -54,6 +54,7 @@ export default function FinderListView({
             key={entry.name + (entry.path || '')}
             data-name={entry.name}
             role="option"
+            aria-label={entry.name}
             aria-selected={selSet.has(entry.name)}
             className={`finder-item item${cls ? ` ${cls}` : ''}`}
             onClick={(e) => clickItem(e, entry, idx)}
@@ -73,7 +74,7 @@ export default function FinderListView({
             </div>
             <div className="c c-date">{fmDate(entry.mtimeMs)}</div>
             <div className="c c-type">{fmTypeName(entry.name, entry.type)}</div>
-            <div className="c c-size">{entry.type === 'dir' ? '—' : fmSize(entry.size)}</div>
+            <div className="c c-size">{entry.type === 'dir' ? '' : fmSize(entry.size)}</div>
           </div>
         ))}
       </div>

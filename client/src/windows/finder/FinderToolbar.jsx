@@ -255,6 +255,15 @@ export default function FinderToolbar({
           </ol>
         </div>
       )}
+      {!pathEditing && (
+        <button
+          type="button"
+          className="crumb-edit"
+          title="编辑路径（Ctrl+L）"
+          aria-label="编辑路径"
+          onClick={(e) => { e.stopPropagation(); onStartPathEdit(); }}
+        ><IconRename size={12} /></button>
+      )}
       {pathError && <div className="finder-path-err" role="alert">{pathError}</div>}
     </div>
   );
@@ -329,7 +338,9 @@ export default function FinderToolbar({
           style={upStats.activeCount > 0 ? { '--up': `${upStats.totalProgress}%` } : undefined}
           disabled={isTrash} onClick={() => act('uploadFile')} />
       ) : null}
-      <span className="tb-sep" aria-hidden="true" />
+      {/* 分组分隔线按「两侧都还有可见控件」渲染：窄窗把 分享/下载 整组收走时，
+          不能留下两条并排的分隔线（560 宽实测会并成 2px 双线）。 */}
+      {(!dropped.has('分享') || !dropped.has('下载')) ? <span className="tb-sep" aria-hidden="true" /> : null}
       {/* 设计稿的「分享」位：能力确实存在（单个文件的分享弹窗，shareItem），之前只是没接入工具栏。
           现在放真按钮，空档归零；多选 / 文件夹 / 软链接时禁用，title 里给出原因。 */}
       {!dropped.has('分享') ? (
@@ -345,7 +356,7 @@ export default function FinderToolbar({
       {!dropped.has('粘贴') ? <Btn cmd="粘贴" title="粘贴（Ctrl+V）" isIcon icon={<IconPaste />} disabled={!cb} onClick={() => act('paste')} /> : null}
       {!dropped.has('重命名') ? <Btn cmd="重命名" title="重命名（F2）" isIcon icon={<IconRename />} disabled={selCount !== 1} onClick={() => act('rename')} /> : null}
       <Btn cmd="删除" title="删除（Delete）" isIcon icon={<IconDelete />} disabled={!hasSel} onClick={() => act('trash')} />
-      <span className="tb-sep" aria-hidden="true" />
+      {!dropped.has('查看') ? <span className="tb-sep" aria-hidden="true" /> : null}
       {!dropped.has('查看') ? (
         <Btn cmd="查看" label="查看" title="查看（图标 / 列表 / 排序 / 显示隐藏文件 / 刷新）" labelCls="tb-lab-opt"
           chev

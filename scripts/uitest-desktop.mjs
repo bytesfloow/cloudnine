@@ -857,6 +857,50 @@ try {
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   await sleep(500);
 
+  // ================= R4：1024 首帧限幅写回几何 =================
+  section('窗口几何：1024 首帧限幅结果写回持久化');
+  const openFinder = async () => {
+    await page.evaluate(() => document.querySelector('.tb-app[aria-label="文件资源管理器"]')?.click());
+    await page.waitForSelector('.finder-win', { timeout: 8000 }).catch(() => {});
+    await sleep(600);
+  };
+  const closeAll = async () => {
+    await page.evaluate(() => document.querySelectorAll('[data-win-id] .tc-close').forEach((b) => b.click()));
+    await sleep(400);
+  };
+  const finderRect = () => page.evaluate(() => {
+    const f = [...document.querySelectorAll('[data-win-id]')].find((w) => w.classList.contains('finder-win'));
+    if (!f) return null;
+    const r = f.getBoundingClientRect();
+    return { x: Math.round(r.x), w: Math.round(r.width), right: Math.round(r.right), vw: innerWidth };
+  });
+  await closeAll();
+  await page.evaluate(() => {
+    const g = JSON.parse(localStorage.getItem('cloudnine-win-geom') || '{}');
+    delete g.finder;
+    localStorage.setItem('cloudnine-win-geom', JSON.stringify(g));
+  });
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await sleep(400);
+  await openFinder();                       // 1440 下开：默认 1160，不应触发限幅写回
+  await closeAll();
+  await page.setViewport({ width: 1024, height: 768, deviceScaleFactor: 1 });
+  await sleep(500);
+  await openFinder();                       // 1024 下开：首帧限幅到 984
+  const r1024 = await finderRect();
+  const savedGeom = await page.evaluate(() => (JSON.parse(localStorage.getItem('cloudnine-win-geom') || '{}').finder) || null);
+  check('1024 首帧窗口限幅到视口内（宽 ≤ 视口-40、右缘不越界）',
+    !!r1024 && r1024.w <= r1024.vw - 40 && r1024.right <= r1024.vw, JSON.stringify(r1024));
+  check('限幅结果写回几何库（finder.w = 实际宽度）',
+    !!savedGeom && Math.abs(savedGeom.w - r1024.w) <= 1, JSON.stringify({ savedGeom, r1024 }));
+  await closeAll();
+  await openFinder();                       // 重开：读回已收敛的几何，不再越界
+  const rReopen = await finderRect();
+  check('重开（1024）不越界', !!rReopen && rReopen.right <= rReopen.vw && rReopen.w <= rReopen.vw - 40, JSON.stringify(rReopen));
+  await closeAll();
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await sleep(400);
+
   const realErrors = consoleErrors.filter((t) => !/401|Unauthorized|favicon|404 \(Not Found\)|DevTools/i.test(t));
   check('无 JS 运行时错误', realErrors.length === 0, realErrors.slice(0, 3).join(' | '));
 

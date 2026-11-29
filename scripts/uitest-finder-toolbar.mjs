@@ -924,6 +924,20 @@ async function main() {
   const lm = await listMetrics();
   check('列表视图已切换（.v-list 存在）', !!lm.list, JSON.stringify(lm));
   check('列表行高 40px', lm.row?.h === 40, String(lm.row?.h));
+  // R4：行内文字按设计稿 22px 行盒（原来 line-height: normal ≈17px，文字中心偏下约 1.5px）
+  const lineBox = await page.evaluate(() => {
+    const row = document.querySelector('.v-list .item');
+    const nm = row?.querySelector('.c-name .nm');
+    if (!row || !nm) return null;
+    const rr = row.getBoundingClientRect(), nr = nm.getBoundingClientRect();
+    return {
+      lh: getComputedStyle(row.querySelector('.c-name')).lineHeight,
+      rowH: Math.round(rr.height),
+      offset: +(((nr.top + nr.height / 2) - (rr.top + rr.height / 2))).toFixed(2),
+    };
+  });
+  check('列表行文字行盒 22px，与行中心偏差 ≤0.5px', !!lineBox && lineBox.lh === '22px' && Math.abs(lineBox.offset) <= 0.5,
+    JSON.stringify(lineBox));
   check('列表行圆角 8px', lm.row?.radius === '8px', lm.row?.radius);
   check('列表 gap 1px', lm.list?.gap === '1px', lm.list?.gap);
   check('列表 padding 6px 8px 12px', lm.list?.padding === '6px 8px 12px', lm.list?.padding);
@@ -932,7 +946,8 @@ async function main() {
   check('列头每列右 1px 分栏线（第二列 border-left）', lm.dateDivider === '1px', lm.dateDivider);
   const rows = await listRows();
   const byName = (n) => rows.find((r) => r.name === n);
-  check('文件夹大小显示 —', byName('docs')?.size === '—', byName('docs')?.size);
+  // R4：设计稿里文件夹的大小列是空的（原来是「—」）
+  check('文件夹大小列为空（不再显示 —）', byName('docs')?.size === '', JSON.stringify(byName('docs')?.size));
   check('大小格式「598 字节」', byName('字节.txt')?.size === '598 字节', byName('字节.txt')?.size);
   check('大小格式「1.59 KB」', byName('千字节.bin')?.size === '1.59 KB', byName('千字节.bin')?.size);
   check('大小格式「4.11 MB」', byName('兆字节.bin')?.size === '4.11 MB', byName('兆字节.bin')?.size);
@@ -1101,9 +1116,25 @@ async function main() {
   }));
   check('560 宽：工具栏无横向溢出（收纳后 scrollWidth ≤ clientWidth）', tb560.overflow <= 1, JSON.stringify(tb560));
   check('560 宽：搜索收成图标（.search-toggle 可见）', tb560.searchToggleVisible === true, JSON.stringify(tb560));
-  check('560 宽：查看 / 重命名 / 下载 / 粘贴 已收进「更多」（不在工具栏一级）',
-    !tb560.cmds.includes('查看') && !tb560.cmds.includes('重命名') && !tb560.cmds.includes('下载') && !tb560.cmds.includes('粘贴'),
+  // R4：分隔线按可见分组条件渲染后，少了一条线、宽度更宽裕，「粘帖」因此能留在一级
+  // （原来会被挤进更多）。关键约束仍是：查看 / 重命名 / 下载 必须收进「更多」。
+  check('560 宽：查看 / 重命名 / 下载 已收进「更多」（不在工具栏一级）',
+    !tb560.cmds.includes('查看') && !tb560.cmds.includes('重命名') && !tb560.cmds.includes('下载'),
     tb560.cmds.join(','));
+  const sep560 = await page.evaluate(() => {
+    const bar = document.querySelector('.finder-toolbar');
+    const seps = [...bar.querySelectorAll(':scope > .tb-sep')];
+    const vis = (el) => el && !el.classList.contains('tb-sep') && getComputedStyle(el).display !== 'none' && !el.hidden;
+    const prevVis = (el) => { let p = el.previousElementSibling; while (p && (getComputedStyle(p).display === 'none')) p = p.previousElementSibling; return p; };
+    const nextVis = (el) => { let p = el.nextElementSibling; while (p && (getComputedStyle(p).display === 'none')) p = p.nextElementSibling; return p; };
+    return {
+      count: seps.length,
+      doubled: seps.filter((s) => s.previousElementSibling?.classList?.contains('tb-sep') || s.nextElementSibling?.classList?.contains('tb-sep')).length,
+      dangling: seps.filter((s) => !vis(prevVis(s)) || !vis(nextVis(s))).length,
+    };
+  });
+  check('560 宽：没有并排的双分隔线、也没有悬空分隔线',
+    sep560.doubled === 0 && sep560.dangling === 0, JSON.stringify(sep560));
   await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
   await sleep(400);
   const moreAt560 = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.dataset.label));

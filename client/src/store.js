@@ -335,6 +335,11 @@ export function openWindow(type, props = {}, opts = {}) {
       y = minY + ((Math.max(0, Math.round(y - minY)) + 28 * i) % spanY);
     }
   }
+  // R4：首帧按当前视口限幅（或用 saved 收敛）后写回几何库 ——
+  // 否则在 1024 下自动缩小的结果不落盘，下次重开仍按 1440 的尺寸越界。
+  const clampedW = w < (saved ? saved.w : def.w);
+  const clampedH = h < (saved ? saved.h : def.h);
+  if (clampedW || clampedH) saveGeom(geomKey, { x, y, w, h });
   const win = {
     id: nextId(),
     type,
