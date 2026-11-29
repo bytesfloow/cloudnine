@@ -541,8 +541,61 @@ try {
   const blankLabels = await page.$$eval('.context-menu .dropdown-item', (els) => els.map((e) => e.dataset.label || e.innerText));
   check('桌面空白处右键菜单保持现有能力（查看/排序方式/刷新/新建/上传）',
     ['查看', '排序方式', '刷新', '新建', '上传文件…'].every((k) => blankLabels.includes(k)), blankLabels.join(','));
+
+  // ==================== 全局右键菜单：图标槽（不改变行高/缩进） ====================
+  // 用户裁定：只补图标槽，不改桌面/编辑器/终端的菜单高度与宽度。
+  // 断言：行高 27、面板 r8/210/纯色无模糊（原规格）；空白右键 9 项、文件右键 12 项全是 16×16 svg。
+  section('全局右键菜单：16px 图标槽（行高 27 / 缩进 28 / 面板 r8 不变）');
+  const readMenu = async () => page.evaluate(() => {
+    const menu = document.querySelector('.context-menu');
+    if (!menu) return null;
+    const item = menu.querySelector('.dropdown-item');
+    const slot = item.querySelector('.di-check');
+    const cs = getComputedStyle(menu), is = getComputedStyle(item);
+    const ir = item.getBoundingClientRect(), sr = slot.getBoundingClientRect();
+    const labelNode = item.querySelector('.di-text') || [...item.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+    let textX = null;
+    if (item.querySelector('.di-text')) textX = item.querySelector('.di-text').getBoundingClientRect().x;
+    else if (labelNode) { const rg = document.createRange(); rg.selectNodeContents(labelNode); textX = rg.getBoundingClientRect().x; }
+    return {
+      rowH: Math.round(ir.height), minWidth: cs.minWidth, radius: cs.borderTopLeftRadius,
+      bg: cs.backgroundColor, blur: cs.backdropFilter || 'none',
+      slotW: Math.round(sr.width), slotH: Math.round(sr.height),
+      indent: textX == null ? null : Math.round(textX - ir.x),
+      labels: [...menu.querySelectorAll('.dropdown-item')].map((b) => b.dataset.label || b.innerText.trim()),
+      icons: [...menu.querySelectorAll('.dropdown-item')].map((b) => {
+        const svg = b.querySelector('.di-check svg');
+        return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+      }),
+    };
+  });
+  const blankMenuSpec = await readMenu();
+  check('全局菜单保持原规格：行高 27 / min-width 210 / r8 / 纯色无模糊',
+    !!blankMenuSpec && blankMenuSpec.rowH === 27 && blankMenuSpec.minWidth === '210px'
+    && blankMenuSpec.radius === '8px' && blankMenuSpec.blur === 'none',
+    JSON.stringify(blankMenuSpec));
+  check('桌面空白右键 9 项全部有 16×16 图标', !!blankMenuSpec && blankMenuSpec.labels.length === 9
+    && blankMenuSpec.icons.every((x) => x === '16x16'), JSON.stringify(blankMenuSpec?.icons));
   await page.keyboard.press('Escape');
-  await sleep(300);
+  await sleep(250);
+
+  // 选一个「仍然存在」的文件（longName 在回收站徽标那节已被删除）：shortName 是普通文件 → 11 项
+  await page.evaluate((n) => {
+    const pick = [...document.querySelectorAll('.desktop-icon[data-entry]')].find((x) => x.dataset.entry === n);
+    const r = pick.getBoundingClientRect();
+    pick.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 12, clientY: r.top + 12 }));
+  }, shortName);
+  await sleep(350);
+  const fileMenuSpec = await readMenu();
+  const expectCount = fileMenuSpec?.labels.includes('解压到…') ? 12 : 11;
+  check('桌面文件右键全部有 16×16 图标（压缩包 12 项 / 普通文件 11 项）',
+    !!fileMenuSpec && fileMenuSpec.labels.length === expectCount
+    && fileMenuSpec.icons.every((x) => x === '16x16'), JSON.stringify({ n: fileMenuSpec?.labels.length, expectCount, icons: fileMenuSpec?.icons }));
+  check('图标槽复用 14px 勾选列：缩进仍是 28、行高仍是 27',
+    !!fileMenuSpec && fileMenuSpec.slotW === 14 && fileMenuSpec.indent === 28 && fileMenuSpec.rowH === 27,
+    JSON.stringify(fileMenuSpec));
+  await page.keyboard.press('Escape');
+  await sleep(250);
 
   // 托盘：时钟弹层里仍能到达 开始 / 传输 / 磁盘 / 账户（改版前挤在任务栏上的入口）
   await page.evaluate(() => document.querySelector('.tray-clock').click());

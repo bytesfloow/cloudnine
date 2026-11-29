@@ -2915,6 +2915,12 @@ try {
     check('窗口按钮右键 = 跳转列表（还原/最小化/最大化/关闭）',
       ['还原', '最小化', '关闭窗口'].every((k) => jump.includes(k)) && jump.some((t) => /最大化|向下还原/.test(t)),
       jump.join(','));
+    // 新增：跳转列表 4 项都拿到 16×16 图标（复用标题栏同一套 IconMin/Max/Restore/Close）
+    const jumpIcons = await page.$$eval('.context-menu .dropdown-item', (els) => els.map((e) => {
+      const svg = e.querySelector('.di-check svg');
+      return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+    }));
+    check('跳转列表 4 项全部有 16×16 图标', jump.length === 4 && jumpIcons.every((x) => x === '16x16'), JSON.stringify(jumpIcons));
     await page.evaluate(() => {
       [...document.querySelectorAll('.context-menu .dropdown-item')].find((b) => b.innerText.trim() === '最小化')?.click();
     });
