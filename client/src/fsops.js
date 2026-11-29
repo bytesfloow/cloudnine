@@ -12,13 +12,22 @@ import {
 // ---------- 新建 / 上传 ----------
 
 // 新建文件夹 / 空白文件；返回创建后的路径，取消或失败返回 null
+// dir = 文件夹；file / md / json = 空文件（默认名不同，建完由调用方决定是否开编辑器）
+const NEW_FILE_PRESET = {
+  file: { title: '新建空白文件', placeholder: '文件名称.md' },
+  md: { title: '新建 Markdown 文档', placeholder: '未命名.md', value: '未命名.md' },
+  json: { title: '新建 JSON 文档', placeholder: '未命名.json', value: '未命名.json' },
+};
+
 export async function createItem(cwd, kind) {
   const isDir = kind === 'dir';
+  const preset = NEW_FILE_PRESET[kind] || NEW_FILE_PRESET.file;
   const v = await promptDialog({
-    title: isDir ? '新建文件夹' : '新建空白文件',
+    title: isDir ? '新建文件夹' : preset.title,
     fields: [{
       key: 'name', label: '名称', required: true, autofocus: true,
-      placeholder: isDir ? '文件夹名称' : '文件名称.md',
+      placeholder: isDir ? '文件夹名称' : preset.placeholder,
+      ...(preset.value ? { value: preset.value } : null),
     }],
   });
   if (!v?.name) return null;

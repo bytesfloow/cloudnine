@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   IconBack, IconFwd, IconPlus, IconUpload, IconDownload, IconCut, IconCopy, IconPaste,
   IconRename, IconDelete, IconViewGrid, IconViewList, IconMore, IconSearch, IconClose,
-  IconRefresh, IconChevDown, FolderIcon, TxtIcon,
+  IconRefresh, IconChevDown, FolderIcon, TxtIcon, FileTypeIcon,
 } from './FinderIcons.jsx';
 
 // 文件资源管理器 · 工具栏（阶段 A 单行设计；阶段 B 补齐三段降级 + 面包屑折叠）
@@ -135,9 +135,13 @@ export default function FinderToolbar({
     mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
   ];
 
+  // 设计稿 04：文件夹 / 文本文档 / Markdown 文档（+ JSON：项目 touch 任意扩展名都能建，
+  // 编辑器也认 .json，故一并给出；图标取文件类型映射，与列表/图标视图同一套）
   const newItems = () => [
     mi('文件夹', () => act('newFolder'), { icon: <FolderIcon size={16} /> }),
     mi('文本文档', () => act('newFile'), { icon: <TxtIcon size={16} /> }),
+    mi('Markdown 文档', () => act('newMd'), { icon: <FileTypeIcon name="新建文档.md" type="file" size={16} /> }),
+    mi('JSON 文档', () => act('newJson'), { icon: <FileTypeIcon name="新建文档.json" type="file" size={16} /> }),
   ];
 
   // 「更多」永远列全量动作：窄窗收纳只是把一级入口搬进来，能力一个不少
@@ -314,7 +318,7 @@ export default function FinderToolbar({
       <Btn cmd="前进" title="前进（Alt+→）" isIcon icon={<IconFwd />} disabled={hIdx >= history.length - 1} onClick={fwd} />
       {breadcrumb}
       <span className="tb-sep" aria-hidden="true" />
-      <Btn cmd="新建" label="新建" title="新建（文件夹 / 文本文档）" primary icon={<IconPlus />} chev
+      <Btn cmd="新建" label="新建" title="新建（文件夹 / 文本文档 / Markdown 文档 / JSON 文档）" primary icon={<IconPlus />} chev
         disabled={isTrash}
         onClick={(e) => openMenu(newItems(), { anchor: e.currentTarget })} />
       {!dropped.has('上传') ? (

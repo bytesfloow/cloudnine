@@ -164,6 +164,8 @@ export default function Finder({ win }) {
     switch (action) {
       case 'newFolder': return newItem('dir');
       case 'newFile': return newItem('file');
+      case 'newMd': return newItem('md');
+      case 'newJson': return newItem('json');
       case 'uploadFile': return pickUpload(false);
       case 'uploadFolder': return pickUpload(true);
       case 'openTerminal': return openWindow('terminal', { cwd: isTrash ? '' : cwd });
@@ -345,7 +347,8 @@ export default function Finder({ win }) {
     if (isTrash) return;
     const p = await createItem(cwd, kind);
     if (!p) return;
-    if (kind === 'file') openWindow('editor', { path: p, name: basename(p) });
+    // 纯文本类新文件建完直接进编辑器（文件夹不弹窗）
+    if (kind !== 'dir') openWindow('editor', { path: p, name: basename(p) });
   }
 
   function pickUpload(folder) {

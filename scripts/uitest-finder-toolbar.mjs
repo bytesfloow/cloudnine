@@ -1179,8 +1179,19 @@ async function main() {
   check('菜单项高 36px', menuGeo?.itemH === 36, String(menuGeo?.itemH));
   check('菜单项圆角 8px', menuGeo?.itemRadius === '8px', menuGeo?.itemRadius);
   check('菜单项 16px 图标', menuGeo?.icW === 16, String(menuGeo?.icW));
-  const newMenuLabels = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
+  const newMenuLabels = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => (b.dataset.label || b.textContent.trim())));
   check('新建▾ 菜单含 文件夹 / 文本文档', ['文件夹', '文本文档'].every((k) => newMenuLabels.some((l) => l.includes(k))), newMenuLabels.join(','));
+  check('新建▾ 菜单项 = 设计 3 项 + JSON（项目支持新建 .json）',
+    JSON.stringify(newMenuLabels) === JSON.stringify(['文件夹', '文本文档', 'Markdown 文档', 'JSON 文档']), newMenuLabels.join(','));
+  const newMenuBox = await page.evaluate(() => {
+    const p = document.querySelector('.fm-menu');
+    const r = p.getBoundingClientRect();
+    const icons = [...p.querySelectorAll('.fm-mi .fm-mi-ic')].map((i) => Math.round(i.getBoundingClientRect().width));
+    return { w: Math.round(r.width), h: Math.round(r.height), icons };
+  });
+  check('新建▾ 菜单 200×158（4 项 × 36 + padding 12 + 边框 2）',
+    newMenuBox.w === 200 && Math.abs(newMenuBox.h - 158) <= 4, JSON.stringify(newMenuBox));
+  check('新建▾ 四项都带 16px 类型图标', newMenuBox.icons.length === 4 && newMenuBox.icons.every((v) => v === 16), JSON.stringify(newMenuBox.icons));
   await shot('light-new-menu');
   // 键盘：↓ 移动高亮
   await page.keyboard.press('ArrowDown');
@@ -1220,6 +1231,18 @@ async function main() {
   await sleep(500);
   const newDlg = await page.evaluate(() => !!document.querySelector('.dialog .form-fields'));
   check('菜单项点击执行动作（新建文件夹弹窗出现）', newDlg);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // 新建 Markdown（设计稿 04 的第三项）：弹窗要预填未命名.md，否则等于没做
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="新建"]')?.click());
+  await sleep(350);
+  await page.evaluate(() => { [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === 'Markdown 文档')?.click(); });
+  await sleep(500);
+  const mdField = await page.evaluate(() => {
+    const inp = document.querySelector('.dialog .form-fields input');
+    return { title: document.querySelector('.dialog h3')?.innerText.trim() || '', value: inp ? inp.value : '', placeholder: inp ? inp.placeholder : '' };
+  });
+  check('「Markdown 文档」打开新建弹窗且预填 未命名.md', mdField.value === '未命名.md', JSON.stringify(mdField));
   await page.keyboard.press('Escape');
   await sleep(300);
   // 查看菜单
