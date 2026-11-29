@@ -3,6 +3,7 @@ import { useStore, bus, getState, fmtSpeed, notify } from '../store.js';
 import { pauseUpload, resumeUpload, cancelUpload, clearFinishedUploads, fmtProgress, fmtUploaded, addUpload } from '../transfers.js';
 import { api } from '../api.js';
 import { FileIcon, IconUpload } from '../icons.jsx';
+import { IconUploadFolder, IconBroom, IconPause, IconPlay, IconRefresh, IconClose } from './finder/FinderIcons.jsx';
 
 // 系统文件选择器（同文件窗口工具栏的上传入口），落点与桌面拖放一致：主目录
 function pickUpload(folder, destDir) {
@@ -91,8 +92,8 @@ export default function TransfersWindow() {
             <button className="btn btn-small btn-primary" onClick={() => pickUpload(false, homeRel)} title="选择系统文件上传到主目录">
               <IconUpload size={13} />选择文件
             </button>
-            <button className="btn btn-small" onClick={() => pickUpload(true, homeRel)} title="选择系统文件夹上传到主目录（保留目录结构）">选择文件夹</button>
-            {s.transfers.length > 0 && <button className="btn btn-small" onClick={clearFinishedUploads}>清除已完成</button>}
+            <button className="btn btn-small" onClick={() => pickUpload(true, homeRel)} title="选择系统文件夹上传到主目录（保留目录结构）"><IconUploadFolder size={13} />选择文件夹</button>
+            {s.transfers.length > 0 && <button className="btn btn-small" onClick={clearFinishedUploads}><IconBroom size={13} />清除已完成</button>}
           </div>
         </div>
         {s.transfers.length === 0 ? (
@@ -120,11 +121,11 @@ export default function TransfersWindow() {
                   <div className="tr-bar"><i style={{ width: `${fmtProgress(it)}%` }} /></div>
                 </div>
                 <div className="tr-actions">
-                  {it.status === 'uploading' && <button className="btn btn-small" onClick={() => pauseUpload(it.id)}>暂停</button>}
-                  {it.status === 'paused' && <button className="btn btn-small" onClick={() => resumeUpload(it.id)}>继续</button>}
-                  {it.status === 'error' && <button className="btn btn-small" onClick={() => resumeUpload(it.id)}>重试</button>}
+                  {it.status === 'uploading' && <button className="btn btn-small" onClick={() => pauseUpload(it.id)}><IconPause size={12} />暂停</button>}
+                  {it.status === 'paused' && <button className="btn btn-small" onClick={() => resumeUpload(it.id)}><IconPlay size={12} />继续</button>}
+                  {it.status === 'error' && <button className="btn btn-small" onClick={() => resumeUpload(it.id)}><IconRefresh size={12} />重试</button>}
                   {['pending', 'uploading', 'paused', 'error'].includes(it.status) && (
-                    <button className="btn btn-small" onClick={() => cancelUpload(it.id)}>取消</button>
+                    <button className="btn btn-small" onClick={() => cancelUpload(it.id)}><IconClose size={12} />取消</button>
                   )}
                 </div>
               </div>

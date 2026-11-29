@@ -6,7 +6,7 @@ import { useStore, bus, getState, nextId, openContextMenu } from '../store.js';
 import { IconChevron } from '../icons.jsx';
 import WindowMenu from './WindowMenu.jsx';
 import {
-  IconPlus, IconClose, IconEraser, IconRefresh,
+  IconPlus, IconClose, IconEraser, IconRefresh, IconCopy, IconPaste,
 } from './finder/FinderIcons.jsx';
 import { copyTermSelection, pasteFromClipboard, pasteTextToTerm } from './termClipboard.js';
 
@@ -137,8 +137,8 @@ export function TerminalView({ cwd, actionFilter, className = '', terminalRef, c
       ev.stopPropagation();
       const hasSel = term.hasSelection();
       openContextMenu(ev.clientX, ev.clientY, [
-        { label: '复制', hint: 'Ctrl+Shift+C', disabled: !hasSel, action: () => copyTermSelection(term) },
-        { label: '粘贴', hint: 'Ctrl+Shift+V', action: () => pasteFromClipboard(term) },
+        { label: '复制', icon: <IconCopy />, hint: 'Ctrl+Shift+C', disabled: !hasSel, action: () => copyTermSelection(term) },
+        { label: '粘贴', icon: <IconPaste />, hint: 'Ctrl+Shift+V', action: () => pasteFromClipboard(term) },
       ]);
     };
     hostEl.addEventListener('contextmenu', onCtx);
@@ -283,7 +283,7 @@ export default function TerminalWindow({ win }) {
                 const rest = tabs.filter((x) => x.id !== t.id);
                 setTabs(rest);
                 if (active === t.id) setActive(rest[0].id);
-              }}>×</button>
+              }} aria-label="关闭标签"><IconClose size={12} /></button>
             )}
           </div>
         ))}
@@ -291,7 +291,7 @@ export default function TerminalWindow({ win }) {
           const t = { id: nextId(), label: `shell ${tabs.length + 1}` };
           setTabs((ts) => [...ts, t]);
           setActive(t.id);
-        }}>＋</button>
+        }} aria-label="新建标签页"><IconPlus size={13} /></button>
         <WindowMenu
           className="term-tab-menu"
           icon={<IconChevron dir="down" size={9} />}

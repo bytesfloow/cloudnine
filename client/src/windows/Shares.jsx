@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useStore, notify, confirmDialog, promptDialog, fmtTime, fmtSize } from '../store.js';
 import { api } from '../api.js';
+import {
+  IconBroom, IconShare, IconCopy, IconFolderOpen, IconClose, IconDelete, IconEditor,
+} from './finder/FinderIcons.jsx';
 
 export default function SharesWindow() {
   const s = useStore();
@@ -64,8 +67,8 @@ export default function SharesWindow() {
       <div className="section-head">
         <h4>分享管理</h4>
         <div className="section-actions">
-          <button className="btn btn-small" onClick={cleanup}>清理失效</button>
-          <button className="btn btn-small btn-primary" onClick={create}>新建分享…</button>
+          <button className="btn btn-small" onClick={cleanup}><IconBroom size={13} />清理失效</button>
+          <button className="btn btn-small btn-primary" onClick={create}><IconShare size={13} />新建分享…</button>
         </div>
       </div>
       {!shares ? <div className="boot-spinner" /> : shares.length === 0 ? (
@@ -77,7 +80,7 @@ export default function SharesWindow() {
             <tbody>
               {shares.map((sh) => (
                 <tr key={sh.id}>
-                  <td className="ellipsis" title={`/${sh.path}`}>📄 {sh.name}</td>
+                  <td className="ellipsis" title={`/${sh.path}`}><IconEditor size={14} /> {sh.name}</td>
                   <td><span className={`share-status st-${status(sh) === '有效' ? 'ok' : 'bad'}`}>{status(sh)}</span></td>
                   <td>{sh.downloads}{sh.maxDownloads ? ` / ${sh.maxDownloads}` : ''} 次</td>
                   <td>{sh.expiresAt ? fmtTime(sh.expiresAt) : '永久'}</td>
@@ -85,10 +88,10 @@ export default function SharesWindow() {
                     <button className="btn btn-small" onClick={() => {
                       const url = `${location.origin}/s/${sh.token}`;
                       navigator.clipboard?.writeText(url).then(() => notify({ title: '链接已复制', body: url })).catch(() => notify({ title: url, body: '请手动复制' }));
-                    }}>复制链接</button>
-                    <button className="btn btn-small" onClick={() => window.open(`/s/${sh.token}`, '_blank')}>打开</button>
-                    <button className="btn btn-small" onClick={() => cancelShare(sh)}>取消</button>
-                    <button className="btn btn-small" onClick={() => removeShare(sh)}>删除</button>
+                    }}><IconCopy size={13} />复制链接</button>
+                    <button className="btn btn-small" onClick={() => window.open(`/s/${sh.token}`, '_blank')}><IconFolderOpen size={13} />打开</button>
+                    <button className="btn btn-small" onClick={() => cancelShare(sh)}><IconClose size={13} />取消</button>
+                    <button className="btn btn-small" onClick={() => removeShare(sh)}><IconDelete size={13} />删除</button>
                   </td>
                 </tr>
               ))}

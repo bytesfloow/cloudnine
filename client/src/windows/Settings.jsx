@@ -6,7 +6,10 @@ import {
 import { api } from '../api.js';
 import { pluginAppById } from '../apps/registry.jsx';
 import { IconPlugin, IconRefresh, IconUpload, IconInfo, IconDoc } from '../icons.jsx';
-import { IconPalette } from './finder/FinderIcons.jsx';
+import {
+  IconPalette, IconSun, IconMoon, IconShowDesktop, IconGridLg, IconGridMd, IconGridSm,
+  IconCheck, IconOpenWith, IconPluginRemove,
+} from './finder/FinderIcons.jsx';
 
 /* ============================================================================
    设置窗口（系统设置）
@@ -266,7 +269,7 @@ function PluginsPanel() {
         {shownError && (
           <div className="plug-status bad" role="alert">
             <span>{shownError}</span>
-            {listError && !error && <button type="button" className="btn btn-small plug-retry" onClick={refresh}>重试</button>}
+            {listError && !error && <button type="button" className="btn btn-small plug-retry" onClick={refresh}><IconRefresh size={13} />重试</button>}
           </div>
         )}
       </div>
@@ -330,8 +333,8 @@ function PluginsPanel() {
                 </div>
               </div>
               <div className="plug-actions">
-                <button type="button" className="btn btn-small plug-open" disabled={!!busy} onClick={() => openPlugin(p)}>打开</button>
-                <button type="button" className="btn btn-small btn-danger plug-remove" disabled={!!busy} onClick={() => handleRemove(p)}>卸载</button>
+                <button type="button" className="btn btn-small plug-open" disabled={!!busy} onClick={() => openPlugin(p)}><IconOpenWith size={13} />打开</button>
+                <button type="button" className="btn btn-small btn-danger plug-remove" disabled={!!busy} onClick={() => handleRemove(p)}><IconPluginRemove size={13} />卸载</button>
               </div>
             </div>
           ))}
@@ -367,7 +370,11 @@ function AppearancePanel() {
               className={`set-choice${s.theme === t.key ? ' active' : ''}`}
               onClick={() => setTheme(t.key)}
             >
-              <span className="di-check">{s.theme === t.key ? '✓' : ''}</span>{t.label}
+              <span className="di-check">
+                {s.theme === t.key
+                  ? <IconCheck size={16} />
+                  : (t.key === 'light' ? <IconSun /> : t.key === 'dark' ? <IconMoon /> : <IconShowDesktop />)}
+              </span>{t.label}
             </button>
           ))}
         </div>
@@ -384,7 +391,11 @@ function AppearancePanel() {
               className={`set-choice${s.desktopIconSize === k ? ' active' : ''}`}
               onClick={() => setDesktopIconSize(k)}
             >
-              <span className="di-check">{s.desktopIconSize === k ? '✓' : ''}</span>{ICON_SIZE_LABELS[k] || k}
+              <span className="di-check">
+                {s.desktopIconSize === k
+                  ? <IconCheck size={16} />
+                  : (k === 'large' ? <IconGridLg /> : k === 'medium' ? <IconGridMd /> : <IconGridSm />)}
+              </span>{ICON_SIZE_LABELS[k] || k}
             </button>
           ))}
         </div>

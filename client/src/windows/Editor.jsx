@@ -6,7 +6,7 @@ import { useStore, bus, getState, setWindowTitle, updateWindowProps, markDirty, 
 import { api } from '../api.js';
 import WindowMenu from './WindowMenu.jsx';
 import EditorSkeleton from './EditorSkeleton.jsx';
-import { IconSave, IconSaveAs, IconClose } from './finder/FinderIcons.jsx';
+import { IconSave, IconSaveAs, IconClose, IconSearch, IconFormat } from './finder/FinderIcons.jsx';
 
 // 文件写盘成功后通知同页其它视图刷新；格式切换/另存为可能同时影响旧、新两个目录
 function notifyFileChanged(...paths) {
@@ -293,9 +293,9 @@ export default function EditorWindow({ win }) {
   // 格式化只对 json / html 出现（与状态栏按钮同一条件）；截断的只读预览没有意义
   const editMenu = [
     ...(fmt === 'json' || fmt === 'html'
-      ? [{ label: '格式化', disabled: !!meta.truncated, action: () => act('format') }, '-']
+      ? [{ label: '格式化', icon: <IconFormat />, disabled: !!meta.truncated, action: () => act('format') }, '-']
       : []),
-    { label: '查找…', hint: 'Ctrl+F', action: () => act('find') },
+    { label: '查找…', icon: <IconSearch />, hint: 'Ctrl+F', action: () => act('find') },
   ];
 
   return (

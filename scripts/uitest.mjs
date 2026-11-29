@@ -616,6 +616,15 @@ try {
     await page.waitForSelector('.settings-window [data-section="appearance"]', { timeout: 8000 }).catch(() => {});
     await page.evaluate(() => document.querySelector('.settings-window [data-section="appearance"]')?.click());
     await page.waitForSelector('[data-theme-choice="auto"]', { timeout: 8000 }).catch(() => {});
+    // R2b：外观 6 项（主题 3 + 图标大小 3）都要有图标，选中态是 IconCheck svg；分区导航仍是图标
+    const setIcons = await page.evaluate(() => ({
+      choices: [...document.querySelectorAll('.set-choice')].map((b) => !!b.querySelector('.di-check svg')),
+      activeSvg: !!document.querySelector('.set-choice.active .di-check svg'),
+      nav: document.querySelectorAll('.set-nav-item svg').length,
+    }));
+    check('设置「外观」6 项都有图标、选中态是 svg 勾、分区导航 3 项都有图标',
+      setIcons.choices.length === 6 && setIcons.choices.every(Boolean)
+      && setIcons.activeSvg === true && setIcons.nav === 3, JSON.stringify(setIcons));
     await page.evaluate(() => document.querySelector('[data-theme-choice="auto"]')?.click());
     await sleep(400);
     await page.evaluate(() => {
@@ -3169,6 +3178,10 @@ try {
     await clickTraySysBtn('传输');
     await page.waitForSelector('.transfers-window', { timeout: 8000 }).catch(() => {});
     check('系统条「传输」打开「传输」窗口', !!(await page.$('.transfers-window')), '未打开 .transfers-window');
+    // R2b：传输工具栏按钮都要有图标（选择文件/选择文件夹/清除已完成）
+    const trIcons = await page.evaluate(() => [...document.querySelectorAll('.transfers-window .section-actions .btn')]
+      .map((b) => ({ t: b.textContent.trim(), svg: !!b.querySelector('svg') })));
+    check('传输工具栏按钮都有 16px 内的图标', trIcons.length >= 2 && trIcons.every((x) => x.svg), JSON.stringify(trIcons));
     await page.evaluate(() => {
       const w = [...document.querySelectorAll('.window')].find((x) => x.querySelector('.transfers-window'));
       w?.querySelector('.tc-close')?.click();
@@ -3874,7 +3887,46 @@ try {
     check('终端下拉五项齐备（新建/关闭标签/清屏/重置/关闭窗口）',
       JSON.stringify(termMenu) === JSON.stringify(['新建标签页', '关闭当前标签', '清屏', '重置终端', '关闭窗口']),
       termMenu.join(','));
+    // R2b：五项都要有 16×16 图标；标签栏的 ＋ / × 也不能再用全角字符
+    const termMenuIcons = await page.$$eval('.context-menu .dropdown-item', (els) => els.map((e) => {
+      const svg = e.querySelector('.di-check svg');
+      return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+    }));
+    check('终端标签菜单 5 项全部有 16×16 图标', termMenuIcons.length === 5 && termMenuIcons.every((x) => x === '16x16'),
+      JSON.stringify(termMenuIcons));
+    // 多开一个标签，确保关闭按钮存在
+    await page.evaluate(() => document.querySelector('.term-new-tab')?.click());
+    await sleep(500);
+    const tabBar = await page.evaluate(() => {
+      const add = document.querySelector('.term-new-tab');
+      const close = document.querySelector('.term-tab-close');
+      return {
+        addSvg: !!add?.querySelector('svg'),
+        addText: add ? add.textContent.trim() : null,
+        closeSvg: !!close?.querySelector('svg'),
+        closeText: close ? close.textContent.trim() : null,
+      };
+    });
+    check('终端标签栏用 svg 图标（＋ / × 不再是全角字符）',
+      tabBar.addSvg === true && tabBar.closeSvg === true && tabBar.addText === '' && tabBar.closeText === '',
+      JSON.stringify(tabBar));
     await shot('终端标签页菜单');
+    // 终端右键：复制 / 粘贴，两项都要图标
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    await page.evaluate(() => {
+      const host = document.querySelector('.xterm') || document.querySelector('.terminal-window');
+      host?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 520, clientY: 360 }));
+    });
+    await sleep(350);
+    const termCtxIcons = await page.$$eval('.context-menu .dropdown-item', (els) => els.map((e) => {
+      const svg = e.querySelector('.di-check svg');
+      return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+    }));
+    check('终端右键 2 项全部有 16×16 图标', termCtxIcons.length === 2 && termCtxIcons.every((x) => x === '16x16'),
+      JSON.stringify(termCtxIcons));
+    await page.keyboard.press('Escape');
+    await sleep(200);
 
     const tabCount = () => page.$$eval('.terminal-window .term-tab', (els) => els.length);
     const visibleTermText = () => page.evaluate(() => {
@@ -3975,6 +4027,13 @@ try {
       return b?.querySelector('.di-hint')?.innerText.trim() || '';
     });
     check('记事本「保存」提示固定为 Ctrl+S（无 ⌘）', saveHint === 'Ctrl+S', saveHint);
+    // R2b：文件菜单三项都要有 16×16 图标
+    const fileMenuIcons = await page.$$eval('.context-menu .dropdown-item', (els) => els.map((e) => {
+      const svg = e.querySelector('.di-check svg');
+      return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+    }));
+    check('记事本「文件」菜单 3 项全部有 16×16 图标', fileMenuIcons.length === 3 && fileMenuIcons.every((x) => x === '16x16'),
+      JSON.stringify(fileMenuIcons));
     await shot('记事本窗口菜单-文件');
     await page.keyboard.press('Escape');
     await sleep(250);
@@ -3988,6 +4047,12 @@ try {
     await openWinMenu('.editor-window .editor-winmenu [data-menu="编辑"]');
     const mdEditMenu = await winMenuLabels();
     check('Markdown 文档的「编辑」菜单不含格式化', JSON.stringify(mdEditMenu) === JSON.stringify(['查找…']), mdEditMenu.join(','));
+    const mdEditIcons = await page.$$eval('.context-menu .dropdown-item', (els) => els.map((e) => {
+      const svg = e.querySelector('.di-check svg');
+      return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+    }));
+    check('记事本「编辑」菜单（md）每项都有 16×16 图标',
+      mdEditIcons.length === 1 && mdEditIcons.every((x) => x === '16x16'), JSON.stringify(mdEditIcons));
     const findClicked = await ctxClick(0, '查找…');
     await sleep(500);
     const findTitle = await page.evaluate(() => {
@@ -4012,6 +4077,12 @@ try {
     const jsonEditMenu = await winMenuLabels();
     check('JSON 文档的「编辑」菜单出现「格式化」',
       jsonChosen && JSON.stringify(jsonEditMenu) === JSON.stringify(['格式化', '查找…']), jsonEditMenu.join(','));
+    const jsonEditIcons = await page.$$eval('.context-menu .dropdown-item', (els) => els.map((e) => {
+      const svg = e.querySelector('.di-check svg');
+      return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+    }));
+    check('记事本「编辑」菜单（json）两项都有 16×16 图标',
+      jsonEditIcons.length === 2 && jsonEditIcons.every((x) => x === '16x16'), JSON.stringify(jsonEditIcons));
     await page.keyboard.press('Escape');
     await sleep(250);
 
