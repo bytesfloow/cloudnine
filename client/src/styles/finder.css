@@ -388,10 +388,6 @@
   border: 0; border-radius: 8px; background: none; text-align: left; white-space: nowrap;
   font-size: var(--fm-fs-13); color: var(--fm-text);
 }
-/* 属性契约：prefers-reduced-motion 下菜单进入动画归零（不动效障碍） */
-@media (prefers-reduced-motion: reduce) {
-  .fm-menu { animation-duration: 1ms !important; }
-}
 .fm-mi:hover:not(:disabled), .fm-mi:focus-visible, .fm-mi.active { background: var(--fm-hover); }
 .fm-mi:active:not(:disabled) { background: var(--fm-press); }
 .fm-mi:disabled, .fm-mi[aria-disabled="true"] { opacity: .42; color: var(--fm-text); background: none; cursor: default; }

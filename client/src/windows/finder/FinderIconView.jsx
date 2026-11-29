@@ -34,6 +34,7 @@ export default function FinderIconView({
           key={entry.name + (entry.path || '')}
           data-name={entry.name}
           role="option"
+          aria-label={entry.name}
           aria-selected={sel.has(entry.name)}
           className={`finder-item item${sel.has(entry.name) ? ' selected' : ''}`}
           onClick={(e) => clickItem(e, entry, idx)}

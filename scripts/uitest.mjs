@@ -3178,6 +3178,54 @@ try {
       && winctl.finder.stroke === '1.4px' && winctl.generic.stroke === '1.4px',
       JSON.stringify({ finder: { box: winctl.finder?.box, vb: winctl.finder?.vb, stroke: winctl.finder?.stroke }, generic: { box: winctl.generic?.box, vb: winctl.generic?.vb, stroke: winctl.generic?.stroke } }));
 
+    // R4：无障碍名（wbr 不能制造多余空格）+ 最大化 aria-label + reduced-motion 全局归零
+    const a11yBits = await page.evaluate(() => {
+      const it = document.querySelector('.finder-item');
+      const maxBtn = document.querySelector('.finder-winctl .tc-max');
+      return {
+        label: it?.getAttribute('aria-label') || '',
+        dataName: it?.dataset.name || '',
+        maxLabel: maxBtn?.getAttribute('aria-label') || '',
+        crumbsRole: document.querySelector('.crumbs-wrap')?.getAttribute('role') || '',
+      };
+    });
+    check('图标视图无障碍名 = 文件名（不再被 <wbr> 断成多个词）',
+      !!a11yBits.dataName && a11yBits.label === a11yBits.dataName, JSON.stringify(a11yBits));
+    check('面包屑容器 aria-label 带 role=group', a11yBits.crumbsRole === 'group', a11yBits.crumbsRole);
+
+    // 最大化后「最大化」按钮的 aria-label 要变「还原」
+    await page.evaluate(() => {
+      const f = [...document.querySelectorAll('[data-win-id]')].find((w) => w.classList.contains('finder-win'));
+      f?.querySelector('.finder-winctl .tc-max')?.click();
+    });
+    await sleep(500);
+    const maxAfter = await page.evaluate(() => document.querySelector('.finder-winctl .tc-max')?.getAttribute('aria-label'));
+    check('最大化后按钮 aria-label 变「还原」', maxAfter === '还原', String(maxAfter));
+    await page.evaluate(() => {
+      const f = [...document.querySelectorAll('[data-win-id]')].find((w) => w.classList.contains('finder-win'));
+      f?.querySelector('.finder-winctl .tc-max')?.click();
+    });
+    await sleep(400);
+
+    // reduced-motion：开媒体后三个典型元素的过渡/动画时长归零（≤1ms）
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await sleep(200);
+    const rm = await page.evaluate(() => {
+      const read = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        return { t: cs.transitionDuration, a: cs.animationDuration };
+      };
+      return { btn: read('.finder-toolbar .tb-btn'), app: read('.tb-app'), win: read('.finder-winctl .tc') };
+    });
+    const isZero = (v) => !v || v.split(',').every((x) => parseFloat(x) <= 0.001);
+    check('prefers-reduced-motion: reduce 下过渡/动画 ≤1ms（工具栏 / 任务栏 / 窗口控制）',
+      !!rm.btn && !!rm.app && !!rm.win && isZero(rm.btn.t) && isZero(rm.app.t) && isZero(rm.win.t)
+      && isZero(rm.btn.a) && isZero(rm.app.a) && isZero(rm.win.a), JSON.stringify(rm));
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    await sleep(150);
+
     // 回到普通目录并把焦点还给原来的非 finder 窗口：
     // 后续窗口几何用例依赖「.window.focused .window-titlebar」存在（finder 用的是 .finder-titlebar）
     await page.evaluate(() => {

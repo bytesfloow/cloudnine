@@ -1,3 +1,16 @@
+/* ============ 动效无障碍（全局） ============
+   prefers-reduced-motion: reduce 下所有动画/过渡/平滑滚动一律归零（≤1ms），
+   不再只逐个组件写：菜单、toast、窗口、任务栏、弹层都吃这一条。 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* ============ 主题变量 ============ */
 /* Fluent 设计令牌（阶段 3 · T13 亮色 / T14 暗色）：
    - 圆角：窗口 / 菜单 / 弹层统一 8px（--radius-win / --radius-menu）；
