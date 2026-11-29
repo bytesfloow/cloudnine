@@ -21,7 +21,9 @@ import {
   IconDownload, IconCut, IconCopy, IconPaste, IconRename, IconDelete, IconInfo, IconShare,
   IconUpload, IconRefresh, IconSearchEmpty, IconClock, IconBin, IconFolderOutline,
   IconFolderOpen, IconTerminal, IconTrashX, IconRestoreItem, IconEye, IconEyeOff, IconSort,
-  IconOpenWith, IconArchive, IconArchiveExtract, IconNewFolder, FolderIcon, TxtIcon,
+  IconOpenWith, IconArchive, IconArchiveExtract, IconNewFolder, IconEditor,
+  IconSortAZ, IconSortSize, IconSortTime, IconSortAsc, IconArrowDown,
+  IconViewGrid, IconViewList, FolderIcon, TxtIcon,
 } from './finder/FinderIcons.jsx';
 
 export default function Finder({ win }) {
@@ -60,7 +62,12 @@ export default function Finder({ win }) {
     // 锚定在按钮上的菜单本来就在工具栏下方，这个下限对它们无副作用。
     const bar = containerRef.current?.querySelector('.finder-toolbar');
     const minY = bar ? Math.round(bar.getBoundingClientRect().bottom) + 4 : 0;
-    setMenu({ id: ++menuIdRef.current, items, x: opts.x, y: opts.y, anchor: opts.anchor || null, minY });
+    // 下边界也夹在窗口内：FinderMenu 渲染在 .finder-clip（overflow:hidden）里，
+    // 菜单一旦超出窗口底部就会被裁掉；行高 36 后更高的子菜单更容易踩到，用 maxY 锁高度 + 面板内滚动。
+    const maxY = containerRef.current
+      ? Math.round(containerRef.current.getBoundingClientRect().bottom) - 8
+      : window.innerHeight - 8;
+    setMenu({ id: ++menuIdRef.current, items, x: opts.x, y: opts.y, anchor: opts.anchor || null, minY, maxY });
   };
   const closeMenu = () => setMenu(null);
   // 「是否处于回收站视图」：仅跟随当前目录。回收站窗口初始 cwd 即 __trash__，
@@ -481,7 +488,20 @@ export default function Finder({ win }) {
     return [
       ...(one && one.type !== 'dir' ? [{ label: '预览', icon: <IconEye />, action: () => openPreview([onePath]) }] : []),
       // 文件 = 用编辑器打开 / 用预览打开，目录 = 在终端中打开（§1.5，与桌面右键同一份）
-      { label: '打开方式', icon: <IconOpenWith />, disabled: !one, items: one ? openWithItems(onePath, one) : [] },
+      // 子项图标在这里补（openWithItems 是纯数据模块）；禁用时用 submenu 标记保住右向 chevron，
+      // 否则「有子菜单」的视觉线索会随选择状态消失。
+      {
+        label: '打开方式',
+        icon: <IconOpenWith />,
+        disabled: !one,
+        submenu: !one,
+        items: one
+          ? openWithItems(onePath, one).map((it) => ({
+            ...it,
+            icon: /编辑器/.test(it.label) ? <IconEditor /> : /预览/.test(it.label) ? <IconEye /> : <IconTerminal />,
+          }))
+          : [],
+      },
       { label: '压缩…', icon: <IconArchive />, disabled: none, action: () => compressDialog(paths) },
       ...(one && isArchive(one) ? [{ label: '解压到…', icon: <IconArchiveExtract />, action: () => extractDialog(one) }] : []),
       { label: '复制路径', icon: <IconCopy />, disabled: none, action: () => copyPathText(paths) },
@@ -524,11 +544,11 @@ export default function Finder({ win }) {
   // 排序项：右键「排序方式 ▸」与命令栏「排序 ▾」共用同一份（不另写一套）
   function sortItems() {
     return [
-      { label: '按名称', checked: sort.key === 'name', action: () => setSort((s2) => ({ ...s2, key: 'name' })) },
-      { label: '按大小', checked: sort.key === 'size', action: () => setSort((s2) => ({ ...s2, key: 'size' })) },
-      { label: '按修改时间', checked: sort.key === 'mtime', action: () => setSort((s2) => ({ ...s2, key: 'mtime' })) },
+      { label: '按名称', icon: <IconSortAZ />, checked: sort.key === 'name', action: () => setSort((s2) => ({ ...s2, key: 'name' })) },
+      { label: '按大小', icon: <IconSortSize />, checked: sort.key === 'size', action: () => setSort((s2) => ({ ...s2, key: 'size' })) },
+      { label: '按修改时间', icon: <IconSortTime />, checked: sort.key === 'mtime', action: () => setSort((s2) => ({ ...s2, key: 'mtime' })) },
       '-',
-      { label: sort.asc ? '改为降序' : '改为升序', action: () => setSort((s2) => ({ ...s2, asc: !s2.asc })) },
+      { label: sort.asc ? '改为降序' : '改为升序', icon: sort.asc ? <IconArrowDown /> : <IconSortAsc />, action: () => setSort((s2) => ({ ...s2, asc: !s2.asc })) },
     ];
   }
 
@@ -692,8 +712,8 @@ export default function Finder({ win }) {
               '这个文件夹是空的',
               '把文件上传到这里，或新建一个文件夹开始整理。',
               writable ? <>
-                <button type="button" className="btn btn-primary" onClick={() => newItem('dir')}>新建文件夹</button>
-                <button type="button" className="btn" onClick={() => pickUpload(false)}>上传</button>
+                <button type="button" className="btn btn-primary" onClick={() => newItem('dir')}><IconNewFolder size={14} />新建文件夹</button>
+                <button type="button" className="btn" onClick={() => pickUpload(false)}><IconUpload size={14} />上传</button>
               </> : null,
             )
           ) : view === 'icon' ? (

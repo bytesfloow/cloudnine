@@ -575,7 +575,11 @@ async function main() {
     JSON.stringify({ w: tbPos.view?.w, chev: tbPos.chevView }));
   check('「查看」起点对位参考图（窗口内 827）', tbPos.view && Math.abs(tbPos.view.left - 827) <= 4, JSON.stringify(tbPos.view));
   check('「更多」起点对位参考图（窗口内 913）', tbPos.more && Math.abs(tbPos.more.left - 913) <= 4, JSON.stringify(tbPos.more));
-  check('工具栏没有「分享」按钮，空位用 32px 间距吸掉', tbPos.share === null && tbPos.gapW === 32, JSON.stringify({ share: tbPos.share, gapW: tbPos.gapW }));
+  // 旧断言：「没有分享按钮，用 32px 间距吸掉空位」。
+  // 新断言（R1 用户裁定）：分享按钮回到上传与下载之间，占位空档（.tb-gap）彻底删除 => gapW 0
+  check('「分享」按钮已归位（32px 宽，占位空档 0）',
+    !!tbPos.share && Math.abs(tbPos.share.w - 32) <= 1 && tbPos.gapW === 0,
+    JSON.stringify({ share: tbPos.share, gapW: tbPos.gapW }));
   // 设计稿首屏：1160 窗、默认图标视图 = 7 列
   const iconCols = await page.evaluate(() => {
     const g = document.querySelector('.v-icons');
@@ -601,12 +605,16 @@ async function main() {
   await shot('light-1440-titlebar');
 
   // ---------- ② 工具栏结构 ----------
-  section('② 工具栏：单行 / 顺序与分组 / 无分享 / 无排序 / 粘贴单按钮 / 控件 32');
+  section('② 工具栏：单行 / 顺序与分组 / 分享归位 / 无排序 / 粘贴单按钮 / 控件 32');
   const wide = await barInfo();
   const cmds = wide.map((c) => c.cmd);
-  const expectOrder = ['后退', '前进', '新建', '上传', '下载', '剪切', '复制', '粘贴', '重命名', '删除', '查看', '更多'];
-  check('工具栏按钮顺序与设计稿一致（12 枚，无「分享」「排序」）',
-    expectOrder.every((k) => cmds.includes(k)) && !cmds.includes('分享') && !cmds.includes('排序'),
+  // 旧断言：12 枚、明确「无分享」。R1 按用户裁定把「分享」放回上传与下载之间（能力复用 shareItem），
+  // 断言随之更新为 13 枚并校验分享的位置；其它顺序不变。
+  const expectOrder = ['后退', '前进', '新建', '上传', '分享', '下载', '剪切', '复制', '粘贴', '重命名', '删除', '查看', '更多'];
+  check('工具栏按钮顺序与设计稿一致（13 枚，含分享、无排序）',
+    JSON.stringify(cmds) === JSON.stringify(expectOrder), cmds.join(','));
+  check('「分享」位于上传与下载之间（R1 归位）',
+    cmds.indexOf('分享') === cmds.indexOf('上传') + 1 && cmds.indexOf('下载') === cmds.indexOf('分享') + 1,
     cmds.join(','));
   check('每个工具栏按钮都有内联 SVG 图标', wide.length >= 12 && wide.every((c) => c.hasSvg),
     `${wide.filter((c) => !c.hasSvg).map((c) => c.cmd).join(',') || '全部有图标'} / 共 ${wide.length}`);
@@ -1216,6 +1224,66 @@ async function main() {
   check('新建▾ 菜单含 文件夹 / 文本文档', ['文件夹', '文本文档'].every((k) => newMenuLabels.some((l) => l.includes(k))), newMenuLabels.join(','));
   check('新建▾ 菜单 = 设计 3 项 + JSON（项目支持新建 .json）',
     JSON.stringify(newMenuLabels) === JSON.stringify(['文件夹', '文本文档', 'Markdown 文档', 'JSON 文档']), newMenuLabels.join(','));
+  // R2b：更多▾ 及其三类子菜单逐项图标
+  await page.keyboard.press('Escape');
+  await sleep(250);
+  const menuIconsOf = () => page.evaluate(() => {
+    const items = [...document.querySelectorAll('.fm-menu[data-fm-level="0"] .fm-mi')];
+    return {
+      labels: items.map((b) => b.dataset.label),
+      missing: items.filter((b) => !b.querySelector('.fm-mi-ic svg')).map((b) => b.dataset.label),
+    };
+  });
+  const subIconsOf = (level = 1) => page.evaluate((lv) => {
+    const items = [...document.querySelectorAll(`.fm-menu[data-fm-level="${lv}"] .fm-mi`)];
+    return {
+      labels: items.map((b) => b.dataset.label),
+      missing: items.filter((b) => !b.querySelector('.fm-mi-ic svg')).map((b) => b.dataset.label),
+    };
+  }, level);
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
+  await sleep(350);
+  const moreIcons = await menuIconsOf();
+  check('更多▾ 每个条目都有图标', moreIcons.missing.length === 0 && moreIcons.labels.length > 10, JSON.stringify(moreIcons));
+  const openWithItem = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.fm-menu[data-fm-level="0"] .fm-mi')]
+      .find((x) => x.dataset.label === '打开方式');
+    return b ? { disabled: b.disabled, chevron: !!b.querySelector('.fm-mi-sub') } : null;
+  });
+  check('打开方式父项（未选中时禁用）仍显示有子菜单的 chevron', !!openWithItem && openWithItem.disabled && openWithItem.chevron,
+    JSON.stringify(openWithItem));
+  await page.evaluate(() => {
+    [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === '排序方式')?.click();
+  });
+  await sleep(300);
+  const sortIcons = await subIconsOf(1);
+  check('排序方式▸ 4 项都有图标', sortIcons.labels.length === 4 && sortIcons.missing.length === 0, JSON.stringify(sortIcons));
+  await page.keyboard.press('Escape');
+  await sleep(250);
+  // 视图▸（从「更多」进）
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
+  await sleep(300);
+  await page.evaluate(() => {
+    [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === '视图')?.click();
+  });
+  await sleep(300);
+  const viewIcons = await subIconsOf(1);
+  check('视图▸（更多内）3 项都有图标', viewIcons.labels.length === 3 && viewIcons.missing.length === 0, JSON.stringify(viewIcons));
+  await page.keyboard.press('Escape');
+  await sleep(250);
+  // 查看▾ 与 视图▸ 同一份实现：子项标签完全一致
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="查看"]')?.click());
+  await sleep(300);
+  const viewInToolbar = await menuIconsOf();
+  check('查看▾ 与 视图▸ 共用同一份子菜单（图标 / 列表 / 显示隐藏文件 三项目标一致）',
+    ['图标', '列表', '显示隐藏文件'].every((l) => viewInToolbar.labels.includes(l))
+    && JSON.stringify(viewIcons.labels) === JSON.stringify(['图标', '列表', '显示隐藏文件']),
+    JSON.stringify({ view: viewIcons.labels, toolbar: viewInToolbar.labels }));
+  await page.keyboard.press('Escape');
+  await sleep(250);
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="新建"]')?.click());
+  await sleep(300);
+
   const newMenuBox = await page.evaluate(() => {
     const p = document.querySelector('.fm-menu');
     const r = p.getBoundingClientRect();

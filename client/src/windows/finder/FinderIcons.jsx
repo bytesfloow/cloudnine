@@ -235,6 +235,28 @@ export const IconCopyPath = ({ size = 16 }) => (
   <L size={size}><G><path d="M9.4 2.6H4.6A1.6 1.6 0 0 0 3 4.2v7.6a1.6 1.6 0 0 0 1.6 1.6h3.2" /><path d="M9.4 2.8v2.4a1 1 0 0 0 1 1h2.4" /><path d="M8.4 10.4h5.2M11.4 8.6l2 1.8-2 1.8" /></G></L>
 );
 
+
+/* ---------------- 16×16 线型 · 第四批（R2b 其它窗口） ---------------- */
+
+export const IconUploadFolder = ({ size = 16 }) => (
+  <L size={size}><G><path d="M2 5.4A1.4 1.4 0 0 1 3.4 4h3l1.4 1.4h4.8A1.4 1.4 0 0 1 14 6.8v5.8a1.4 1.4 0 0 1-1.4 1.4H3.4A1.4 1.4 0 0 1 2 12.6z" /><path d="M8 12.4V8.2M6.1 10.1 8 8.2l1.9 1.9" /></G></L>
+);
+export const IconBroom = ({ size = 16 }) => (
+  <L size={size}><G><path d="M9.4 2.8 13 6.4 7.6 11.8 4 8.2z" /><path d="M6.4 8.6 3 13.2l4.6-1.6" /></G></L>
+);
+export const IconPause = ({ size = 16 }) => (
+  <L size={size}><G><rect x="4.2" y="3" width="2.6" height="10" rx="1" /><rect x="9.2" y="3" width="2.6" height="10" rx="1" /></G></L>
+);
+export const IconPlay = ({ size = 16 }) => (
+  <L size={size}><G><path d="M5 3.2 12.2 8 5 12.8z" /></G></L>
+);
+export const IconPluginRemove = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.6" y="5.6" width="7.2" height="7.2" rx="1.4" /><path d="M4.6 5.6V4.4A1.4 1.4 0 0 1 6 3h1.2a1.4 1.4 0 0 1 1.4 1.4v1.2" /><path d="M5.4 9.2h1.6" /><path d="M11.4 9.2h2.8" /></G></L>
+);
+export const IconFormat = ({ size = 16 }) => (
+  <L size={size}><G><path d="M6.2 3.2c-1.1 0-1.7.6-1.7 1.8v1.2c0 .8-.5 1.3-1.3 1.5.8.2 1.3.7 1.3 1.5v1.2c0 1.2.6 1.8 1.7 1.8" /><path d="M9.8 3.2c1.1 0 1.7.6 1.7 1.8v1.2c0 .8.5 1.3 1.3 1.5-.8.2-1.3.7-1.3 1.5v1.2c0 1.2-.6 1.8-1.7 1.8" /></G></L>
+);
+
 /* ---------------- 48×48 彩色文件图标 ---------------- */
 
 const FOLDER_BACK_TOP = '#D4A85A', FOLDER_BACK_BOTTOM = '#A87830';

@@ -127,13 +127,19 @@ export default function FinderToolbar({
   const hiddenCrumbs = folded ? crumbs.slice(Math.max(1, foldFrom), n - 2) : [];
   const shownCrumbs = folded ? [crumbs[0]] : crumbs;
 
-  const viewMenuItems = () => [
+  // 视图三件套：查看▾ 与两处「视图 ▸」共用同一份，避免同名项两套实现
+  const viewChildren = () => [
     mi('图标', () => act('viewIcon'), { checked: view === 'icon', icon: <IconViewGrid /> }),
     mi('列表', () => act('viewList'), { checked: view === 'list', icon: <IconViewList /> }),
     '-',
+    mi('显示隐藏文件', () => act('toggleHidden'), { icon: <IconEyeOff />, checked: !!showHidden }),
+  ];
+
+  const viewMenuItems = () => [
+    ...viewChildren(),
+    '-',
     mi('排序方式', () => {}, { icon: <IconSort />, items: sortItems() }),
     '-',
-    mi('显示隐藏文件', () => act('toggleHidden'), { icon: <IconEyeOff />, checked: !!showHidden }),
     mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
   ];
 
@@ -162,12 +168,7 @@ export default function FinderToolbar({
     ...itemActions,
     ...(itemActions.length ? ['-'] : []),
     mi('排序方式', () => {}, { icon: <IconSort />, items: sortItems() }),
-    mi('视图', () => {}, { icon: <IconEye />, items: [
-      mi('图标', () => act('viewIcon'), { checked: view === 'icon' }),
-      mi('列表', () => act('viewList'), { checked: view === 'list' }),
-      '-',
-      mi('显示隐藏文件', () => act('toggleHidden'), { checked: !!showHidden }),
-    ] }),
+    mi('视图', () => {}, { icon: <IconEye />, items: viewChildren() }),
     mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
     '-',
     mi('全选', () => act('selectAll'), { icon: <IconSelectAll />, hint: 'Ctrl+A' }),
@@ -183,12 +184,7 @@ export default function FinderToolbar({
     mi('彻底删除', onDeleteForever, { disabled: !hasSel, icon: <IconDelete /> }),
     mi('清空回收站', () => act('emptyTrash'), { icon: <IconTrashX /> }),
     '-',
-    mi('视图', () => {}, { icon: <IconEye />, items: [
-      mi('图标', () => act('viewIcon'), { checked: view === 'icon' }),
-      mi('列表', () => act('viewList'), { checked: view === 'list' }),
-      '-',
-      mi('显示隐藏文件', () => act('toggleHidden'), { checked: !!showHidden }),
-    ] }),
+    mi('视图', () => {}, { icon: <IconEye />, items: viewChildren() }),
     mi('排序方式', () => {}, { icon: <IconSort />, items: sortItems() }),
     mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
     '-',

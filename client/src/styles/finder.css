@@ -150,7 +150,11 @@
 
 /* 分组竖线 */
 .finder-toolbar .tb-sep { width: 1px; height: 20px; background: var(--fm-stroke-2); margin: 0 8px; flex: none; }
-/* 「分享」位现在是真按钮（.tb-btn），不再需要 32px 占位：空档归零。 */
+/* 「分享」位现在是真按钮（.tb-btn），不再需要 32px 占位：空档归零。
+   窄窗（≤980）沿用旧设计稿的行为：这个位置整块收起，把宽度让给上传/查看。 */
+@container finder (max-width: 980px) {
+  .finder-toolbar [data-cmd="分享"] { display: none; }
+}
 
 /* ---------- 面包屑 ---------- */
 .crumbs-wrap {

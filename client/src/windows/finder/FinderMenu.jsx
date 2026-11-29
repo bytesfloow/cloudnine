@@ -22,7 +22,11 @@ function normalize(items) {
 }
 
 function isItem(it) { return it && it.type === 'item'; }
-function hasSub(it) { return isItem(it) && Array.isArray(it.items) && it.items.length > 0; }
+// 真正有内容、可以展开
+function hasItems(it) { return isItem(it) && Array.isArray(it.items) && it.items.length > 0; }
+// 视觉上的「有子菜单」：内容为空但标了 submenu（例如禁用的「打开方式」）也要画右向 chevron，
+// 否则父项一禁用，用户就再也看不出它其实有二级菜单。
+function hasSub(it) { return hasItems(it) || (isItem(it) && it.submenu === true); }
 
 function seek(items, from, dir) {
   const n = items?.length || 0;
@@ -43,7 +47,7 @@ function lastEnabled(items) {
 }
 
 export default function FinderMenu({ menu, onClose }) {
-  const { items: raw, x, y, anchor, minY = 0 } = menu || {};
+  const { items: raw, x, y, anchor, minY = 0, maxY = 0 } = menu || {};
   const items = useMemo(() => normalize(raw), [raw]);
 
   const rootRef = useRef(null);
@@ -77,7 +81,9 @@ export default function FinderMenu({ menu, onClose }) {
     if (panels.length !== levels.length || panels.some((el) => !el)) return;
     const vw = window.innerWidth, vh = window.innerHeight;
     const topLimit = Math.max(EDGE, Math.round(minY || 0));
-    const availH = Math.max(120, vh - EDGE - topLimit);
+    // 菜单挂在窗口内部（.finder-clip 溢出裁切），下边界取「视口底」与「窗口底」的更小值
+    const bottomLimit = Math.max(topLimit + 120, Math.min(vh - EDGE, maxY ? Math.round(maxY) : vh - EDGE));
+    const availH = Math.max(120, bottomLimit - topLimit);
     const next = [];
     for (let l = 0; l < levels.length; l++) {
       const el = panels[l];
@@ -92,14 +98,14 @@ export default function FinderMenu({ menu, onClose }) {
         if (anchor) {
           const r = anchor.getBoundingClientRect();
           left = r.left; top = r.bottom + 6;
-          if (top + h > vh - EDGE) top = r.top - h - 6;
+          if (top + h > bottomLimit) top = r.top - h - 6;
         } else {
           left = x; top = y;
-          if (top + h > vh - EDGE) top = y - h;
+          if (top + h > bottomLimit) top = y - h;
         }
         next.push({
           left: Math.max(EDGE, Math.min(left, vw - w - EDGE)),
-          top: Math.max(topLimit, Math.min(top, vh - h - EDGE)),
+          top: Math.max(topLimit, Math.min(top, bottomLimit - h)),
           maxH,
         });
         continue;
@@ -111,12 +117,12 @@ export default function FinderMenu({ menu, onClose }) {
       if (left + w > vw - EDGE) left = pr.left - w + 2;
       left = Math.max(EDGE, Math.min(left, vw - w - EDGE));
       let top = pr.top - 4;
-      if (top + h > vh - EDGE) top = vh - h - EDGE;
-      top = Math.max(topLimit, Math.min(top, vh - h - EDGE));
+      if (top + h > bottomLimit) top = bottomLimit - h;
+      top = Math.max(topLimit, Math.min(top, bottomLimit - h));
       next.push({ left, top, maxH });
     }
     setPositions(next);
-  }, [levels, path, x, y, anchor, minY]);
+  }, [levels, path, x, y, anchor, minY, maxY]);
 
   const setCursorAt = useCallback((level, idx) => {
     setCursor((prev) => {
@@ -129,7 +135,7 @@ export default function FinderMenu({ menu, onClose }) {
 
   const openSub = useCallback((level, idx, focusFirst = false) => {
     const sub = levels[level]?.items?.[idx]?.items;
-    if (!Array.isArray(sub) || sub.length === 0) return;
+    if (!Array.isArray(sub) || sub.length === 0) return; // 仅 submenu 标记（禁用态）：不算展开
     const nextPath = [...path.slice(0, level), idx];
     setPath(nextPath);
     setCursor((prev) => {
