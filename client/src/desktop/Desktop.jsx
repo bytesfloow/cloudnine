@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import {
-  useStore, bus, openWindow, closeWindow, closeContextMenu, closePopover, getState, showDialog, loadPlugins,
+  useStore, bus, openWindow, closeWindow, closeContextMenu, closePopover, openPopover, getState, showDialog, loadPlugins,
   minimizeWindow, minimizeAllWindows, toggleShowDesktop, toggleMaxWindow, restoreWindow,
   openAltTab, cycleAltTab, commitAltTab, closeAltTab,
 } from '../store.js';
@@ -51,6 +51,16 @@ export default function Desktop() {
       if (st.altTab) {
         if (key === 'Escape') { e.preventDefault(); return closeAltTab(); }
         if (key === 'Alt') { e.preventDefault(); return; }
+      }
+
+      // ---------- Ctrl+Esc = 开始菜单（Windows 同款键盘入口）----------
+      // 阶段 C 把开始按钮从任务栏收进了时钟弹层，指针入口变远，键盘入口必须独立保留（R14：只认 Ctrl）。
+      // 再按一次 = 收起；对话框 / 右键菜单 / Alt+Tab 打开时让它们自己处理 Esc。
+      if (ctrl && !alt && !e.shiftKey && key === 'Escape') {
+        e.preventDefault();
+        if (st.popover?.kind === 'start') return closePopover();
+        if (st.dialog || st.contextMenu || st.altTab) return;
+        return openPopover('start');
       }
 
       if (key === 'Escape') {
@@ -210,10 +220,12 @@ export default function Desktop() {
   }, []);
 
   // R1：磁盘占比原先只在顶栏挂载时拉一次，顶栏一拆就再没人调。
-  // 这里放在登录后常驻的桌面壳里，并真的每 20s 轮询（托盘百分比才会动）。
+  // 这里放在登录后常驻的桌面壳里，并真的每 20s 轮询（托盘弹层里的磁盘百分比才会动）。
+  // UI 审查 R2：登出后停发 —— 与传输窗的 /api/jobs 同一类竞态（会话已注销、组件还没卸载）。
   useEffect(() => {
-    refreshDisk();
-    const t = setInterval(refreshDisk, 20 * 1000);
+    const tick = () => { if (getState().user) refreshDisk(); };
+    tick();
+    const t = setInterval(tick, 20 * 1000);
     return () => clearInterval(t);
   }, []);
 
@@ -264,6 +276,7 @@ export default function Desktop() {
     <div className="desktop"
       onContextMenu={(e) => e.preventDefault()}
     >
+      <div className="wallpaper" aria-hidden="true" />
       <DesktopIcons />
       {s.windows.map((w) => (
         <WindowFrame key={w.id} win={w} focused={s.focusId === w.id}>

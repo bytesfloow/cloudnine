@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useStore, resolveDialog, activateNotification, fmtSize } from '../store.js';
+import { useStore, getState, resolveDialog, activateNotification, fmtSize } from '../store.js';
 import { api } from '../api.js';
 import { writeClipboard } from '../clipboard.js';
 
@@ -151,7 +151,12 @@ function AboutBody() {
   useEffect(() => {
     if (!s.user) return undefined;
     let alive = true;
-    const pull = () => api.system().then((v) => { if (alive) setSys(v); }).catch(() => {});
+    const pull = () => {
+      // 登出后不再发请求：弹层卸载前定时器可能再醒一次（401 会被浏览器记成控制台错误）。
+      // 与 Transfers.jsx / Desktop.jsx 的轮询同一道护栏。
+      if (!alive || !getState().user) return;
+      api.system().then((v) => { if (alive) setSys(v); }).catch(() => {});
+    };
     pull();
     const timer = setInterval(pull, 4000);
     api.about().then((m) => { if (alive) setMeta(m); }).catch(() => {});

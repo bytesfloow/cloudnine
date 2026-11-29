@@ -5,7 +5,9 @@ import {
   openApp, setAppDesktopVisible,
 } from '../store.js';
 import { api } from '../api.js';
-import { FileIcon, IconRootFolder, IconTrashSolid } from '../icons.jsx';
+// 桌面图标与文件窗口同源：都用 FinderIcons 里那套 48×48 彩色图标（阶段 A 起它是唯一真源），
+// 不再用 icons.jsx 里旧的 FileIcon / 实心桶 —— 同一个文件夹在桌面和文件窗口长得必须一样。
+import { FileTypeIcon, HomeFolderIcon, TrashFolderIcon } from '../windows/finder/FinderIcons.jsx';
 import { desktopApps, AppIcon } from '../apps/registry.jsx';
 import {
   createItem, uploadTo, uploadDropped, copyToClipboard, cutToClipboard, pasteInto,
@@ -131,8 +133,8 @@ export default function DesktopIcons() {
   // 排列逻辑和 Windows 桌面快捷方式一致；双击才打开，单击只选中。
   // 「主目录」的底就是普通文件夹（它打开的就是文件根这一层），只在正面右下角多一枚系统标识。
   const sysItems = [
-    { key: '__root__', label: '主目录', Icon: IconRootFolder, trash: false },
-    { key: '__trash__', label: '回收站', Icon: IconTrashSolid, trash: true },
+    { key: '__root__', label: '主目录', Icon: HomeFolderIcon, trash: false },
+    { key: '__trash__', label: '回收站', Icon: TrashFolderIcon, trash: true },
   ];
 
   function openSys(key) {
@@ -525,7 +527,7 @@ export default function DesktopIcons() {
               onDrop={it.trash ? onDropOnTrash : undefined}
             >
               <span className="di-icon-wrap">
-                <it.Icon size={tier.sys} full={it.trash ? s.trashCount > 0 : undefined} />
+                <it.Icon size={tier.sys} />
               </span>
               <span className="di-label">{it.label}</span>
               {it.trash && s.trashCount > 0 && <span className="desktop-badge">{s.trashCount}</span>}
@@ -581,7 +583,7 @@ export default function DesktopIcons() {
                 title={entry.name}
               >
                 <span className={`di-icon-wrap${entry.type === 'dir' ? ' no-shadow' : ''}`}>
-                  <FileIcon name={entry.name} type={entry.type} size={tier.icon} />
+                  <FileTypeIcon name={entry.name} type={entry.type} size={tier.icon} />
                 </span>
                 {renaming === entry.name ? (
                   <RenameInput value={entry.name} onSubmit={(v) => submitRename(entry.name, v)} onCancel={() => setRenaming(null)} />

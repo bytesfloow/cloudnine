@@ -1,34 +1,26 @@
 #!/usr/bin/env node
 /**
- * 文件资源管理器 · 顶部工具栏改版（方案 A · 紧凑命令栏）端到端验收
+ * 文件资源管理器 · 阶段 B 端到端验收（图标视图 / 列表视图 / 菜单 / 空状态 / 回收站 / 响应式）
  *
- * 覆盖 docs/design/finder-toolbar-v2.md 的 V3「材质分层」验收点：
- *   ① 每个命令按钮都有内联 SVG 图标；宽窗下中文标签全部可见（36 高 / 图标 18 / 字号 13.5·500 / 圆角 10）
- *   ①b 标签零截断：命令按钮标签无 `…`、无 text-overflow、文字真实排版宽度不超出行内盒
- *   ①c 动效三档：进入 70ms / 按下 105ms / 回归 375ms（读 computed transition-duration，不是读源码）
- *   ①d 涟漪：pointerdown 有 .cmd-ripple 节点、500ms 内移除；prefers-reduced-motion 下无涟漪无位移
- *   ①e 材质分层：静默 elev-1（细边框 + 双层投影）+ --fx-btn-bg 底，悬停 elev-2 + 8% 状态层
- *   ② Tab 走一遍工具栏：命中的控件都匹配 :focus-visible 且有 2px outline
- *   ③ 无选中时 剪切/复制/删除/下载 disabled；选中 2 项后可启用（「下载」常显，<2 项禁用）
- *   ④ 后退按钮：初始 disabled，进一级目录后可用
- *   ⑤ 长路径（>8 级）折叠成「首段 … 末两段」，点「…」弹出被折叠的段，点其中一段能跳过去
- *   ⑥ 560px 窗口：无横向溢出、主操作仍有标签、搜索展开时把动作收进「更多」且菜单里一个不少
- *   ⑦ 暗色：命令栏底色 / 文字色 / 按钮底色与描边随令牌变化（compute style 对比，不是看截图）
- *   ⑧ 上传进行中：命令行出现进度胶囊 + 上传按钮自带进度条
+ * 覆盖「可交互原型 index.html」阶段 B 验收点，并在阶段 A 的 53 条基础上逐条恢复行为断言：
+ *   ① 标题栏 48px / 控制按钮 28×28 r8 / 16·600 名称省略
+ *   ② 工具栏单行（无分享 / 无排序 / 粘贴单按钮 / 32px r6 / 16px 图标）
+ *   ③ 面包屑 `/` 分隔 / 点击跳转 / Ctrl+L 编辑 / 路径错误
+ *   ④ 禁用态（不用 opacity，禁用与可用对比度差 ≥2.0 档）
+ *   ⑤ 多选 + 状态栏（N 个项目 · 已选择 K 个 · 合计大小）
+ *   ⑥ 侧边栏（图标 / 回收站徽标 / 存储计量条）
+ *   ⑦ 图标视图（124px 列宽、标签居中、56×56 图标盒、两行截断）
+ *   ⑧ 列表视图（行高 40、四列 200/160/140/96、列头 36、中文类型、大小格式）
+ *   ⑨ 列头排序（10px 箭头、方向反转）
+ *   ⑩ 相邻多选合并成圆角块（块内无描边）
+ *   ⑪ 响应式（≤820 隐类型列、≤640 隐日期列 + 侧栏 180、1024 无横向滚动）
+ *   ⑫ 空状态三种（空文件夹 / 搜索无结果 / 回收站为空，插画 64 / 16·600 标题 / 说明 ≤36ch / 动作）
+ *   ⑬ Finder 专用菜单（面板 r12 + padding 6 + stroke 描边、项高 36 r8 16px 图标、键盘可走）
+ *   ⑭ 回收站（还原 / 彻底删除 / 清空回收站 可用且可发现，还原往返）
+ *   ⑮ 上传 / 长标题 / 长名单行 / 暗色
  *
- * 默认自己起一套干净环境（不碰仓库里正在跑的 dev / 生产实例）：
- *   DATA_DIR / FILE_ROOT 落在系统临时目录，端口 8711，跑完杀进程 + 删目录。
- *
- * 依赖（puppeteer-core 不含 Chromium，复用系统 Chrome）：
- *   PUPPETEER_CORE=/path/to/puppeteer-core 或 ../../.uitest/node_modules/puppeteer-core
- *
- * 用法：
- *   node scripts/uitest-finder-toolbar.mjs
- *   node scripts/uitest-finder-toolbar.mjs --chrome "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
- *   node scripts/uitest-finder-toolbar.mjs --url http://127.0.0.1:8499/   # 复用已起好的实例
- *   node scripts/uitest-finder-toolbar.mjs --keep                        # 保留临时目录
- *
- * @group core
+ * 默认自起干净环境（临时目录 + 端口 8711），跑完杀进程删目录。
+ * 用法同阶段 A：--url 复用实例 / --keep 保留临时目录 / --chrome 指定浏览器。
  */
 
 import { createRequire } from 'node:module';
@@ -50,10 +42,9 @@ function loadPuppeteer() {
     'puppeteer-core',
   ].filter(Boolean);
   for (const c of candidates) {
-    try { return require(c); } catch { /* 继续尝试下一个 */ }
+    try { return require(c); } catch { /* 继续 */ }
   }
-  console.error('找不到 puppeteer-core。请先安装：');
-  console.error('  cd .. && mkdir -p .uitest && cd .uitest && npm install puppeteer-core');
+  console.error('找不到 puppeteer-core。请先安装：cd .. && mkdir -p .uitest && cd .uitest && npm install puppeteer-core');
   process.exit(2);
 }
 
@@ -75,11 +66,8 @@ const CHROME = arg('chrome', process.platform === 'win32'
   ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
   : '/usr/bin/google-chrome');
 const KEEP = flag('keep');
-const OUT_DIR = resolve(ROOT, arg('out', 'shots/finder-toolbar'));
+const OUT_DIR = resolve(ROOT, arg('out', 'shots/redesign/B'));
 
-// UI 审查第一轮（docs/design/finder-ui-audit.md：UI-01 长标题 / UI-02 长文件名）的夹具名字。
-// 长度要真的超出一条内容宽度（560 窗宽下标题可用宽 ≈ 262px、列表名称列 ≈ 133px），
-// 否则「截断」与「行高恒定」根本测不到。
 const LONG_DIR = '一个名字特别长的目录用来验证标题栏会不会压住最小化最大化关闭按钮_2026_ui_audit';
 const LONG_FILE = '这是一个名字特别长的文件用来验证列表视图会不会折行把行高撑爆_abcdefghijklmnopqrstuvwxyz.txt';
 
@@ -102,17 +90,40 @@ function check(name, cond, detail = '') {
 function section(t) { console.log(`\n${BOLD}${CYAN}▸ ${t}${RESET}`); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 对比度（WCAG 相对亮度）：UI-06 的「禁用比可用弱多少」要给数字，不能靠肉眼估。
-const relLum = (rgb) => {
-  const [r, g, b] = (String(rgb).match(/[\d.]+/g) || ['0', '0', '0']).slice(0, 3).map(Number).map((v) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+// 与 store.fmtSize 同源（阶段 A 用），阶段 B 的 fmSize 在下方独立实现
+const fmtSizeLegacy = (n) => {
+  if (n == null) return '—';
+  if (n < 1024) return `${n} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let v = n / 1024, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(v >= 100 ? 0 : 1)} ${units[i]}`;
 };
+// 阶段 B 的 fmSize（严格按原型 fmt）：<1024 → "N 字节"；<10 两位、<100 一位、≥100 取整
+const fmSize = (n) => {
+  if (n == null) return '—';
+  if (n < 1024) return `${Math.round(n)} 字节`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let v = n / 1024, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  const s = v >= 100 ? Math.floor(v) : v >= 10 ? Math.floor(v * 10) / 10 : Math.floor(v * 100) / 100;
+  return `${s} ${units[i]}`;
+};
+
+// WCAG 对比度
+function relLum([r, g, b]) {
+  const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+function parseRgb(s) {
+  const m = String(s).match(/rgba?\(([^)]+)\)/);
+  if (!m) return [0, 0, 0];
+  return m[1].split(',').map((x) => Number(x.trim()));
+}
 const contrast = (a, b) => {
-  const la = relLum(a), lb = relLum(b);
-  return Math.round(((Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)) * 100) / 100;
+  const l1 = relLum(parseRgb(a)), l2 = relLum(parseRgb(b));
+  const hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
 };
 
 // ================= 1. 干净环境 =================
@@ -127,7 +138,7 @@ async function waitServer(base, ms = 40000) {
     try {
       const r = await fetch(`${base}/api/state`);
       if (r.ok) return true;
-    } catch { /* 还没起来 */ }
+    } catch { /* 未起 */ }
     await sleep(200);
   }
   return false;
@@ -154,20 +165,24 @@ async function prepareEnv() {
     console.error('client/dist 不存在，请先运行 npm run build');
     process.exit(2);
   }
-  tmpRoot = mkdtempSync(join(os.tmpdir(), 'cn-finder-toolbar-'));
+  tmpRoot = mkdtempSync(join(os.tmpdir(), 'cn-finder-b-'));
   dataDir = join(tmpRoot, 'data');
   const filesRoot = join(tmpRoot, 'files');
   mkdirSync(join(dataDir, 'plugins'), { recursive: true });
   mkdirSync(join(filesRoot, 'docs'), { recursive: true });
   mkdirSync(join(filesRoot, 'images'), { recursive: true });
-  for (const n of ['a.txt', 'b.txt', 'c.txt']) writeFileSync(join(filesRoot, n), `finder toolbar ${n}\n`);
-  // 10 级深路径：面包屑折叠要有东西可折（>8 级）
+  mkdirSync(join(filesRoot, 'empty-dir'), { recursive: true });
+  for (const n of ['a.txt', 'b.txt', 'c.txt']) writeFileSync(join(filesRoot, n), `finder redesign ${n}\n`);
+  // 阶段 B 夹具：中文类型名 + 大小格式（598 字节 / 1.59 KB / 4.11 MB）
+  writeFileSync(join(filesRoot, '字节.txt'), Buffer.alloc(598, 0x61));
+  writeFileSync(join(filesRoot, '千字节.bin'), Buffer.alloc(1630, 0x62));
+  writeFileSync(join(filesRoot, '兆字节.bin'), Buffer.alloc(4310000, 0x63));
+  writeFileSync(join(filesRoot, '图片.png'), Buffer.alloc(256, 0x64));
+  writeFileSync(join(filesRoot, '归档.zip'), Buffer.alloc(512, 0x65));
+  writeFileSync(join(filesRoot, '说明.md'), '# 说明\n');
   const deep = join(filesRoot, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j');
   mkdirSync(deep, { recursive: true });
   writeFileSync(join(deep, 'deep.txt'), 'deep\n');
-
-  // UI 审查第一轮（UI-01 长标题 / UI-02 长文件名）的夹具：
-  // 一个超长名的目录（进得去，窗口标题就是它）+ 里面一个超长名的文件 + 一个普通文件当行高基准
   mkdirSync(join(filesRoot, LONG_DIR), { recursive: true });
   writeFileSync(join(filesRoot, LONG_DIR, LONG_FILE), 'long name\n');
   writeFileSync(join(filesRoot, LONG_DIR, 'short.txt'), 'short name\n');
@@ -180,7 +195,7 @@ async function prepareEnv() {
     PLUGINS_DIR: join(dataDir, 'plugins'),
     PLUGIN_DATA_DIR: join(dataDir, 'plugin-data'),
     FILE_ROOT: filesRoot,
-    SITE_NAME: 'CloudNine 工具栏自测',
+    SITE_NAME: 'CloudNine 文件窗口阶段 B 自测',
   };
   await startServer();
   console.log(`${DIM}临时数据目录：${tmpRoot}${RESET}`);
@@ -193,7 +208,7 @@ async function cleanup() {
     try { child.kill('SIGKILL'); } catch { /* 已退出 */ }
   }
   if (tmpRoot && !KEEP) {
-    try { rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* Windows 偶发占用：留着不影响 */ }
+    try { rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* Windows 偶发占用 */ }
   } else if (tmpRoot) {
     console.log(`${DIM}已保留临时目录：${tmpRoot}${RESET}`);
   }
@@ -258,12 +273,11 @@ async function main() {
     return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
   });
 
-  // 用真实的边缘拖拽改窗口宽度（走 WindowFrame 的 resize 路径，不走 style 后门）
   const resizeFinderTo = async (targetW) => {
     const box = await winBox();
     if (!box) return null;
     if (Math.abs(box.w - targetW) <= 1) return box;
-    const sx = box.x + box.w - 2;          // .rh-e 的命中带在窗口内侧（overflow:hidden 会裁掉外侧 3px）
+    const sx = box.x + box.w - 2;
     const sy = box.y + Math.round(box.h / 2);
     await page.mouse.move(sx, sy);
     await page.mouse.down();
@@ -298,837 +312,63 @@ async function main() {
   };
 
   const finderW = () => page.evaluate(() => Math.round(document.querySelector('.finder')?.getBoundingClientRect().width || 0));
-  const cmdInfo = () => page.$$eval('.finder-cmdbar .cmd-btn', (els) => els.map((e) => {
-    const label = e.querySelector('.cmd-label');
-    const ico = e.querySelector('svg');
+  const cmdDisabled = (label) => page.evaluate((l) => {
+    const b = document.querySelector(`.finder-toolbar [data-cmd="${l}"]`);
+    return b ? b.disabled : null;
+  }, label);
+
+  const barInfo = () => page.$$eval('.finder-toolbar .tb-btn, .finder-toolbar .tb-new', (els) => els
+    .filter((e) => e.getBoundingClientRect().width > 0)
+    .map((e) => {
+    const r = e.getBoundingClientRect();
     const cs = getComputedStyle(e);
+    const label = e.querySelector('.tb-label');
+    const ico = e.querySelector('svg');
     return {
       cmd: e.dataset.cmd || '',
-      drop: e.dataset.drop || '',
       hasSvg: !!ico,
       label: label ? label.textContent.trim() : '',
       labelShown: !!label && getComputedStyle(label).display !== 'none' && label.getBoundingClientRect().width > 0,
-      w: Math.round(e.getBoundingClientRect().width),
-      h: Math.round(e.getBoundingClientRect().height),
-      bg: cs.backgroundColor,
-      border: cs.borderTopColor,
-      shadow: cs.boxShadow,
-      transform: cs.transform,
-      color: cs.color,
+      labelEllipsis: label ? getComputedStyle(label).textOverflow : '',
+      w: Math.round(r.width), h: Math.round(r.height),
       radius: cs.borderTopLeftRadius,
-      fontSize: cs.fontSize,
-      fontWeight: cs.fontWeight,
+      primary: e.classList.contains('tb-new'),
       disabled: !!e.disabled,
       iconPx: ico ? Math.round(ico.getBoundingClientRect().width) : 0,
+      color: cs.color,
+      opacity: cs.opacity,
     };
   }));
 
-  // 标签审计（对应 md §8「防自欺」的判定法）：用 Range 量文字的**真实排版宽度**，
-  // 与按钮内容盒的右边界比；不用 scrollWidth 当唯一依据 —— 设计刻意不设 overflow:hidden，
-  // 真被裁的时候 label 自己的 scrollWidth 反而不报警。
-  const labelAudit = () => page.$$eval('.finder-cmdbar .cmd-btn', (els) => els
-    .filter((b) => b.getBoundingClientRect().width > 0)
-    .map((b) => {
-      const lab = b.querySelector('.cmd-label');
-      const cs = lab ? getComputedStyle(lab) : null;
-      const bb = b.getBoundingClientRect();
-      const bcs = getComputedStyle(b);
-      let natural = 0;
-      if (lab) {
-        const r = document.createRange();
-        r.selectNodeContents(lab);
-        natural = r.getBoundingClientRect().width;
-      }
-      const lr = lab ? lab.getBoundingClientRect() : null;
-      const right = bb.right - parseFloat(bcs.paddingRight) - parseFloat(bcs.borderRightWidth);
-      return {
-        cmd: b.dataset.cmd,
-        text: lab ? lab.textContent.trim() : '',
-        shown: !!lab && cs.display !== 'none' && lr.width > 0,
-        ellipsis: cs ? cs.textOverflow : '',
-        whiteSpace: cs ? cs.whiteSpace : '',
-        dots: lab ? (lab.textContent || '').includes('\u2026') : false,
-        naturalW: Math.round(natural * 10) / 10,
-        labelW: lr ? Math.round(lr.width * 10) / 10 : 0,
-        overRight: lr ? Math.round((lr.right - right) * 10) / 10 : 0,
-        selfClip: lab ? lab.scrollWidth - lab.clientWidth : 0,
-        scrollW: b.scrollWidth,
-        clientW: b.clientWidth,
-      };
-    }));
-
-  // 读某个属性当前的 transition 时长（ms）：v3 用「状态里改 --fx-tdur」实现三档，
-  // 所以同一个按钮在 hover / active / 静默三种状态下的 computed 值必须不同。
-  const transitionOf = (cmd) => page.evaluate((c) => {
-    const b = document.querySelector(`.finder-cmdbar .cmd-btn[data-cmd="${c}"]`);
-    if (!b) return null;
-    const cs = getComputedStyle(b);
-    const props = cs.transitionProperty.split(',').map((s) => s.trim());
-    const durs = cs.transitionDuration.split(',').map((s) => s.trim());
-    const eases = cs.transitionTimingFunction.split(',').map((s) => s.trim());
-    const i = props.indexOf('background-color');
-    const ms = (v) => (v.endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000);
-    return { ms: ms(durs[i < 0 ? 0 : i]), ease: eases[i < 0 ? 0 : i], all: durs.join(' ') };
-  }, cmd);
-
-  // 四态快照（v3 的「一变变四样」：底 / 海拔 / 圆角 / 状态层不透明度都是状态的一部分）
-  const stateOf = (cmd) => page.evaluate((c) => {
-    const b = document.querySelector(`.finder-cmdbar .cmd-btn[data-cmd="${c}"]`);
-    if (!b) return null;
-    const cs = getComputedStyle(b);
-    const layer = getComputedStyle(b, '::before');
-    return {
-      shadow: cs.boxShadow, radius: cs.borderTopLeftRadius, transform: cs.transform,
-      bg: cs.backgroundColor, layer: layer.opacity, layerBg: layer.backgroundColor,
-    };
-  }, cmd);
-
-  // 探针：把令牌塞进一个临时 div 上读 computed 值（与页面上真正渲染的值同源，不硬编码字面色）
-  const probe = (decl) => page.evaluate((d) => {
-    const el = document.createElement('div');
-    el.style.cssText = d;
-    document.body.appendChild(el);
-    const cs = getComputedStyle(el);
-    const out = { color: cs.color, bg: cs.backgroundColor, border: cs.borderTopColor, shadow: cs.boxShadow, radius: cs.borderTopLeftRadius };
-    el.remove();
-    return out;
-  }, decl);
-  const cmdDisabled = (label) => page.evaluate((l) => {
-    const b = document.querySelector(`.finder-cmdbar .cmd-btn[data-cmd="${l}"]`);
-    return b ? b.disabled : null;
-  }, label);
   const barMetrics = () => page.evaluate(() => {
-    const q = (sel) => document.querySelector(sel);
     const box = (sel) => {
-      const el = q(sel);
+      const el = document.querySelector(sel);
       if (!el) return null;
       const r = el.getBoundingClientRect();
-      const cs = getComputedStyle(el);
-      return {
-        w: Math.round(r.width), h: Math.round(r.height),
-        scrollW: el.scrollWidth, clientW: el.clientWidth,
-        bg: cs.backgroundColor, color: cs.color,
-      };
+      return { w: Math.round(r.width), h: Math.round(r.height), bg: getComputedStyle(el).backgroundColor };
     };
-    return { toolbar: box('.finder-toolbar'), cmdbar: box('.finder-cmdbar'), finder: box('.finder') };
-  });
-
-  // ---------- 打开窗口 ----------
-  section('打开文件资源管理器（宽窗 = 最大化）');
-  await page.waitForSelector('.desktop', { timeout: 20000 });
-  await sleep(600);
-  const opened = await openFinder();
-  check('文件资源管理器窗口已打开', opened, '未找到 .window .finder');
-  if (!opened) throw new Error('文件窗口没有打开，后续用例无法继续');
-  await maximize();
-  const wideW = await finderW();
-  check('窗口已最大化（容器宽度 ≥1090，进入「全标签」档）', wideW >= 1090, `finder 宽 ${wideW}`);
-
-  // 等列表加载完（主目录里至少有 3 个文件）
-  await page.waitForFunction(() => document.querySelectorAll('.finder-item').length >= 3, { timeout: 15000 }).catch(() => {});
-  await sleep(300);
-
-  // ---------- ① 结构：图标 / 标签 / 尺寸 / 材质分层 ----------
-  section('① 命令按钮：内联 SVG 图标 + 中文标签 + v3 材质分层的几何与令牌');
-  const metrics = await barMetrics();
-  check('地址行高 36px / 命令行高 48px（v3 两行式头部）',
-    metrics.toolbar?.h === 36 && metrics.cmdbar?.h === 48, JSON.stringify({ addr: metrics.toolbar?.h, cmd: metrics.cmdbar?.h }));
-
-  const wide = await cmdInfo();
-  const cmds = wide.map((c) => c.cmd);
-  const labelCmds = ['新建', '上传', '剪切', '复制', '粘贴', '重命名', '删除', '排序', '查看'];
-  check('命令按钮齐备（五组：主操作/上传/剪贴板/选择/视图；上传文件+上传文件夹已合成「上传 ⌄」一枚）',
-    labelCmds.every((k) => cmds.includes(k)) && !cmds.some((k) => /^上传文件|^上传文件夹/.test(k)), cmds.join(','));
-  check('每个命令按钮都有内联 SVG 图标（不是文字按钮）',
-    wide.length >= 10 && wide.every((c) => c.hasSvg), `${wide.filter((c) => !c.hasSvg).map((c) => c.cmd).join(',') || '全部有图标'} / 共 ${wide.length}`);
-  // 「粘贴选项」是分裂按钮的下拉半格（不是一个完整动作），宽窗下「搜索」是隐藏的图标按钮（宽 0）：两者不按 36×36 计量
-  const sized = wide.filter((c) => c.cmd !== '粘贴选项' && c.w > 0);
-  check('按钮高 36px、图标 18px、字号 13.5px、字重 500、圆角 10px',
-    sized.length >= 10 && sized.every((c) => c.h === 36 && c.iconPx === 18 && c.fontSize === '13.5px'
-      && /^10px/.test(c.radius) && (c.fontWeight === '500' || c.cmd === '新建')),
-    JSON.stringify(sized.filter((c) => !(c.h === 36 && c.iconPx === 18 && c.fontSize === '13.5px' && /^10px/.test(c.radius))).slice(0, 3)));
-  check('「粘贴」是分裂按钮（右侧 20px 下拉半格）', wide.find((c) => c.cmd === '粘贴选项')?.w === 20,
-    String(wide.find((c) => c.cmd === '粘贴选项')?.w));
-  check('≥1090 宽窗下中文标签全部可见（9 枚动作按钮都带可见 label）',
-    labelCmds.every((k) => wide.find((c) => c.cmd === k)?.labelShown),
-    JSON.stringify(wide.filter((c) => !c.labelShown).map((c) => c.cmd)));
-
-  // v3 材质分层：静默就是一层「浮在条上的卡」——底色 / 描边 / 双层投影全部走 --fx-* 令牌
-  const fxBtnBg = await probe('background: var(--fx-btn-bg)');
-  const fxBtnLine = await probe('border: 1px solid var(--fx-btn-line)');
-  const fxElev1 = await probe('box-shadow: var(--fx-elev-1)');
-  const enabledOthers = wide.filter((c) => c.cmd !== '新建' && !c.disabled && c.w > 0);
-  check('v3 静默海拔：非主操作按钮底色 = --fx-btn-bg、描边 = --fx-btn-line（白卡 / #303035，不再是透明底）',
-    enabledOthers.length >= 3 && enabledOthers.every((c) => c.bg === fxBtnBg.bg && c.border === fxBtnLine.border),
-    JSON.stringify({ want: [fxBtnBg.bg, fxBtnLine.border], got: enabledOthers.slice(0, 3).map((c) => `${c.cmd}:${c.bg}/${c.border}`) }));
-  check('v3 静默海拔：按钮带 elev-1 双层投影（0 0 2px + 0 Npx Mpx），按下才归零',
-    enabledOthers.length >= 3 && enabledOthers.every((c) => c.shadow === fxElev1.shadow),
-    JSON.stringify({ want: fxElev1.shadow, got: enabledOthers.slice(0, 2).map((c) => `${c.cmd}:${c.shadow}`) }));
-
-  // 强调色只给主操作，而且仍是蓝色（V1/V2 的近黑主操作会在蓝色选中行旁边读成两个产品）
-  const primary = wide.find((c) => c.cmd === '新建');
-  const accentBg = await probe('background: var(--accent)');
-  check('唯一的主操作「新建」用强调色填充（--accent，保持蓝色、没改成近黑）',
-    primary && primary.bg === accentBg.bg && primary.fontWeight === '600',
-    JSON.stringify({ bg: primary?.bg, accentBg: accentBg.bg, fw: primary?.fontWeight }));
-  const tokens = {
-    accent: (await probe('color: var(--accent)')).color,
-    danger: (await probe('color: var(--danger-text)')).color,
-    text3: (await probe('color: var(--text-3)')).color,
-  };
-  check('无选中时危险操作「删除」按设计退成禁用灰（--text-3）',
-    wide.find((c) => c.cmd === '删除')?.color === tokens.text3,
-    JSON.stringify({ del: wide.find((c) => c.cmd === '删除')?.color, text3: tokens.text3 }));
-
-  // v3 不用分组竖线：.cmd-sep 留在 DOM 里当语义分隔，但 display:none，分组靠 14px 留白
-  const seps = await page.$$eval('.finder-cmdbar .cmd-sep', (els) => els.map((e) => getComputedStyle(e).display));
-  const groupGap = await page.evaluate(() => getComputedStyle(document.querySelector('.finder-cmdbar .cmd-groups')).columnGap);
-  check('v3 不画分组竖线（4 条 .cmd-sep 全部 display:none），分组改为 14px 留白',
-    seps.length === 4 && seps.every((d) => d === 'none') && groupGap === '14px', JSON.stringify({ seps, groupGap }));
-
-  // ---------- ①b 标签零截断 ----------
-  section('①b 标签零截断：无 `…`、无 text-overflow、文字真实宽度不超出行内盒');
-  const auditWide = await labelAudit();
-  check('所有命令按钮标签不含 `…`（句末标点会被读成「被裁掉了」）',
-    auditWide.every((a) => !a.dots), JSON.stringify(auditWide.filter((a) => a.dots).map((a) => a.cmd)));
-  check('所有命令按钮标签都没有 text-overflow:ellipsis（放不下就整枚进「更多」）',
-    auditWide.every((a) => a.ellipsis !== 'ellipsis'), JSON.stringify(auditWide.filter((a) => a.ellipsis === 'ellipsis').map((a) => a.cmd)));
-  check('所有命令按钮 scrollWidth ≤ clientWidth + 1（没有横向溢出藏字）',
-    auditWide.every((a) => a.scrollW <= a.clientW + 1), JSON.stringify(auditWide.filter((a) => a.scrollW > a.clientW + 1).map((a) => `${a.cmd}:${a.scrollW}/${a.clientW}`)));
-  const shownLabels = auditWide.filter((a) => a.shown);
-  check('可见标签的 Range 真实排版宽度没有被压窄、右边界在按钮内（0 处裁切）',
-    shownLabels.length >= 9 && shownLabels.every((a) => a.naturalW <= a.labelW + 0.6 && a.overRight <= 0.5 && a.selfClip <= 1),
-    JSON.stringify(shownLabels.filter((a) => a.naturalW > a.labelW + 0.6 || a.overRight > 0.5).map((a) => `${a.cmd}:${a.naturalW}/${a.labelW}/${a.overRight}`)));
-  check('「上传」一枚覆盖原来两枚（上传文件 / 上传文件夹），菜单里给全称',
-    cmds.includes('上传') && (await page.evaluate(() => {
-      const b = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="上传"]');
-      return !!b && b.dataset.drop === '上传';
-    })), cmds.join(','));
-
-  // ---------- ①c 动效三档 ----------
-  section('①c 动效三档：进入 70ms / 按下 105ms / 回归 375ms（读 computed transition-duration）');
-  const sortBtn = await page.$eval('.finder-cmdbar .cmd-btn[data-cmd="排序"]', (el) => {
-    const r = el.getBoundingClientRect();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  });
-  const idleDur = (await transitionOf('排序'))?.ms;
-  const idleState = await stateOf('排序');
-  await page.mouse.move(sortBtn.x, sortBtn.y);
-  await sleep(240);
-  const hoverDur = await transitionOf('排序');
-  const hoverState = await stateOf('排序');
-  await shot('light-1440-hover');
-  await page.mouse.down();
-  // 230ms > 按下档 105ms：既读到 duration（时长与已过去多久无关），又读到过渡**终点**的样式
-  await sleep(230);
-  const pressDur = await transitionOf('排序');
-  const pressState = await stateOf('排序');
-  await shot('light-1440-press');
-  // 按下后先移开再松手：既读到按下态，又不会真的把「排序」菜单点出来
-  await page.mouse.move(sortBtn.x, sortBtn.y + 220);
-  await page.mouse.up();
-  const backDur = await transitionOf('排序');
-  await sleep(460);
-  const backState = await stateOf('排序');
-  check('悬停进入 ≈70ms（Carbon fast-01）', hoverDur && hoverDur.ms >= 60 && hoverDur.ms <= 80, JSON.stringify(hoverDur));
-  check('按下 ≈105ms（M3 pressed）', pressDur && pressDur.ms >= 95 && pressDur.ms <= 115, JSON.stringify(pressDur));
-  check('回到静默 ≈375ms（M3 release）：离开比进入慢，不是 0ms 硬切',
-    backDur && backDur.ms >= 350 && backDur.ms <= 400 && idleDur >= 350 && backDur.ms > hoverDur.ms,
-    JSON.stringify({ idle: idleDur, hover: hoverDur?.ms, press: pressDur?.ms, back: backDur?.ms }));
-  check('三档曲线不是同一条（进入 / 按下 / 回归各自取 research 的值）',
-    hoverDur?.ease !== pressDur?.ease && /cubic-bezier/.test(hoverDur?.ease || ''),
-    JSON.stringify({ hover: hoverDur?.ease, press: pressDur?.ease, back: backDur?.ease }));
-
-  // ---------- ①e 状态层与海拔 ----------
-  section('①e 状态层与海拔：悬停 elev-2 + 8%，按下 elev-0 + 12% + 圆角 10→8 + 0.5px 下沉');
-  const fxElev0 = await probe('box-shadow: var(--fx-elev-0)');
-  const fxElev2 = await probe('box-shadow: var(--fx-elev-2)');
-  check('静默：elev-1 双层投影 + 圆角 10 + 状态层 0',
-    idleState.shadow === fxElev1.shadow && idleState.radius === '10px' && idleState.layer === '0',
-    JSON.stringify(idleState));
-  check('悬停：抬到 elev-2，并叠 8% M3 状态层（currentColor 覆盖）',
-    hoverState.shadow === fxElev2.shadow && Math.abs(parseFloat(hoverState.layer) - 0.08) < 0.012,
-    JSON.stringify({ shadow: hoverState.shadow, want: fxElev2.shadow, layer: hoverState.layer }));
-  check('按下：海拔降到 elev-0（不是再抬一级）+ 状态层 12%',
-    pressState.shadow === fxElev0.shadow && Math.abs(parseFloat(pressState.layer) - 0.12) < 0.015,
-    JSON.stringify({ shadow: pressState.shadow, want: fxElev0.shadow, layer: pressState.layer }));
-  check('按下：圆角 10→8 + 0.5px 下沉（M3 的 shape morph，不是只换底色）',
-    pressState.radius === '8px' && /matrix\(1, 0, 0, 1, 0, 0\.5\)/.test(pressState.transform),
-    JSON.stringify({ radius: pressState.radius, transform: pressState.transform }));
-  check('松手后回到静默海拔与圆角（elev-1 / 10px / 状态层 0）',
-    backState.shadow === fxElev1.shadow && backState.radius === '10px' && backState.layer === '0',
-    JSON.stringify(backState));
-
-  // ---------- ①d 涟漪 ----------
-  section('①d 涟漪：按下有 .cmd-ripple、500ms 内移除、reduced-motion 下不出现');
-  const rippleShot = await page.evaluate(async () => {
-    const b = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="排序"]');
-    const r = b.getBoundingClientRect();
-    const before = b.querySelectorAll('.cmd-ripple').length;
-    b.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles: true, cancelable: true, button: 0, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2,
-    }));
-    const nodes = b.querySelectorAll('.cmd-ripple');
-    const node = nodes[nodes.length - 1];
-    const info = node ? { cls: node.className, dur: getComputedStyle(node).animationDuration, added: nodes.length - before } : null;
-    await new Promise((res) => setTimeout(res, 620));
-    return { made: !!node, info, left: b.querySelectorAll('.cmd-ripple').length };
-  });
-  check('按下一枚按钮时真的插入了涟漪节点（.cmd-ripple，105ms 展开）',
-    rippleShot.made && rippleShot.info?.added === 1 && /^cmd-ripple/.test(rippleShot.info?.cls || '')
-    && Math.abs(parseFloat(rippleShot.info?.dur || '0') * 1000 - 105) <= 5, JSON.stringify(rippleShot));
-  check('涟漪播完必须从 DOM 移除（不累积节点）', rippleShot.left === 0, `残留 ${rippleShot.left} 个`);
-
-  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  await sleep(150);
-  const reduced = await page.evaluate(() => {
-    const b = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="排序"]');
-    const r = b.getBoundingClientRect();
-    const cs = getComputedStyle(b);
-    b.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles: true, cancelable: true, button: 0, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2,
-    }));
-    return { made: !!b.querySelector('.cmd-ripple'), dur: cs.transitionDuration.split(',')[0].trim() };
-  });
-  await page.mouse.move(sortBtn.x, sortBtn.y);
-  await page.mouse.down();
-  await sleep(80);
-  const reducedTf = await page.evaluate(() => getComputedStyle(document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="排序"]')).transform);
-  await page.mouse.move(sortBtn.x, sortBtn.y + 220);
-  await page.mouse.up();
-  await sleep(120);
-  check('prefers-reduced-motion: reduce 下不插涟漪节点', reduced.made === false, JSON.stringify(reduced));
-  check('prefers-reduced-motion: reduce 下按下没有 0.5px 下沉（transform 保持 none）',
-    reducedTf === 'none', reducedTf);
-  check('prefers-reduced-motion: reduce 下过渡时长归零（≤1ms）',
-    parseFloat(reduced.dur) <= 0.002, reduced.dur);
-  await page.emulateMediaFeatures([]);
-  await sleep(150);
-
-  await shot('light-1440-wide');
-
-  // ---------- ② focus-visible ----------
-  section('② Tab 遍历工具栏：每个控件都有 2px 焦点环');
-  let focusShotTaken = false;
-  const focusStops = await (async () => {
-    // 先 JS 聚焦一个可聚焦控件，再全程用键盘 Tab —— 之后命中的元素必然是 :focus-visible
-    await page.evaluate(() => {
-      const b = document.querySelector('.finder-toolbar .tb-btn:not(:disabled)');
-      b?.focus();
-    });
-    const out = [];
-    for (let i = 0; i < 16; i++) {
-      await page.keyboard.press('Tab');
-      await sleep(60);
-      const info = await page.evaluate(() => {
-        const el = document.activeElement;
-        if (!el || el === document.body) return null;
-        const inBar = !!(el.closest('.finder-toolbar') || el.closest('.finder-cmdbar'));
-        const cs = getComputedStyle(el);
-        return {
-          tag: el.tagName.toLowerCase(),
-          cmd: el.dataset?.cmd || (el.querySelector?.('.cmd-label')?.textContent.trim() || el.textContent.trim().slice(0, 8)),
-          inBar,
-          focusVisible: el.matches(':focus-visible'),
-          outlineStyle: cs.outlineStyle,
-          outlineWidth: cs.outlineWidth,
-          outlineColor: cs.outlineColor,
-          boxShadow: cs.boxShadow,
-          borderColor: cs.borderColor,
-          // 输入框的焦点环画在外面那层 .finder-search 上（与 base.css 输入框的约定一致）
-          wrapShadow: el.closest('.finder-search') ? getComputedStyle(el.closest('.finder-search')).boxShadow : '',
-          wrapBorder: el.closest('.finder-search') ? getComputedStyle(el.closest('.finder-search')).borderColor : '',
-        };
-      });
-      if (info?.inBar) out.push(info);
-      // 截在命令按钮上（比截在面包屑上更能说明「命令行有焦点环」）
-      if (info?.inBar && info.tag === 'button' && /^(新建|上传|剪切|复制|删除|排序|查看|更多)$/.test(info.cmd) && !focusShotTaken) {
-        focusShotTaken = true;
-        await shot('focus-visible');
-      }
-    }
-    return out;
-  })();
-  // 按钮类控件 → 2px outline；输入框 → 强调色描边 + 2px 环形阴影（与 base.css 的输入框约定一致）
-  const hasRing = (s) => {
-    if (!s.focusVisible) return false;
-    if (s.tag === 'input') return s.wrapShadow !== 'none' && s.wrapShadow !== '';
-    return s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) >= 2;
-  };
-  const ringIssues = focusStops.filter((s) => !hasRing(s));
-  check('Tab 到工具栏的每个控件都匹配 :focus-visible 且 outline ≥2px',
-    focusStops.length >= 8 && ringIssues.length === 0,
-    `命中 ${focusStops.length} 个：${focusStops.map((s) => s.cmd).join('/')}；异常 ${JSON.stringify(ringIssues.slice(0, 3))}`);
-  check('focus 态截图是在工具栏内抓到的（焦点环可见）', focusShotTaken);
-  await page.evaluate(() => document.activeElement?.blur?.());
-  await sleep(150);
-
-  // ---------- ③ / ④ 禁用态与后退 ----------
-  section('③ 无选中时的禁用态 · ④ 后退按钮的历史态');
-  // 重新进一次目录，确保 sel 为空
-  await page.evaluate(() => [...document.querySelectorAll('.sb-item')].find((b) => b.innerText.trim() === '主目录')?.click());
-  await sleep(900);
-  const noSel = {
-    cut: await cmdDisabled('剪切'), copy: await cmdDisabled('复制'), del: await cmdDisabled('删除'),
-    rename: await cmdDisabled('重命名'), paste: await cmdDisabled('粘贴'),
-  };
-  check('无选中：剪切 / 复制 / 删除 全部 disabled',
-    noSel.cut === true && noSel.copy === true && noSel.del === true, JSON.stringify(noSel));
-  check('无选中：重命名 disabled、剪贴板为空时粘贴 disabled',
-    noSel.rename === true && noSel.paste === true, JSON.stringify(noSel));
-  const dl0 = await page.evaluate(() => {
-    const b = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="下载"]');
-    return b ? { exists: true, disabled: !!b.disabled, w: Math.round(b.getBoundingClientRect().width) } : { exists: false };
-  });
-  check('无选中时「下载」常显但禁用（与「重命名」同一套模式：常显 + 不满足条件禁用）',
-    dl0.exists === true && dl0.disabled === true, JSON.stringify(dl0));
-  const disabledStyle = await page.evaluate(() => {
-    const b = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="剪切"]');
-    const cs = getComputedStyle(b);
-    return { color: cs.color, opacity: cs.opacity, bg: cs.backgroundColor };
-  });
-  const text3 = await page.evaluate(() => {
-    const d = document.createElement('div');
-    d.style.color = 'var(--text-3)';
-    document.body.appendChild(d);
-    const v = getComputedStyle(d).color;
-    d.remove();
-    return v;
-  });
-  check('禁用态用 --text-3 上色且不用 opacity 变淡',
-    disabledStyle.color === text3 && disabledStyle.opacity === '1', JSON.stringify({ ...disabledStyle, text3 }));
-  await shot('light-1440-nosel');
-
-  const backDisabled0 = await page.evaluate(() => document.querySelector('.finder-toolbar .tb-btn[title^="后退"]')?.disabled);
-  check('④ 后退按钮在历史第 0 条时 disabled', backDisabled0 === true, String(backDisabled0));
-  await page.evaluate(() => {
-    document.querySelector('.finder-item[data-name="docs"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-  });
-  await sleep(1000);
-  const inDocs = await page.evaluate(() => document.querySelector('.finder-address')?.innerText || '');
-  const backDisabled1 = await page.evaluate(() => document.querySelector('.finder-toolbar .tb-btn[title^="后退"]')?.disabled);
-  check('④ 进入下一级目录后 后退 变可用、地址栏跟着变',
-    backDisabled1 === false && /docs/.test(inDocs), JSON.stringify({ backDisabled1, addr: inDocs.replace(/\n/g, ' ').slice(0, 80) }));
-
-  // ---------- ⑤ 长路径折叠 ----------
-  section('⑤ 长路径（10 级）面包屑折叠 + 折叠菜单跳转');
-  await page.evaluate(() => document.querySelector('.finder-address')?.click());
-  await sleep(400);
-  const dlgTitle = await page.$eval('.dialog h3', (el) => el.innerText.trim()).catch(() => '');
-  check('地址药丸空白处点击仍是「前往文件夹」（行为未变）', dlgTitle === '前往文件夹', dlgTitle);
-  await page.evaluate(() => document.querySelector('.dialog input')?.focus());
-  await page.keyboard.type('a/b/c/d/e/f/g/h/i/j');
-  await page.evaluate(() => document.querySelector('.dialog-actions .btn-primary')?.click());
-  await sleep(1200);
-
-  const fold = await page.evaluate(() => {
-    const more = document.querySelector('.finder-address .crumb-more');
-    const addr = document.querySelector('.finder-address');
     return {
-      hasMore: !!more,
-      moreText: more ? more.textContent.trim() : '',
-      addrText: (addr?.innerText || '').replace(/\n/g, ' '),
-      crumbCount: document.querySelectorAll('.finder-address .crumb').length,
-    };
-  });
-  check('⑤ 深路径出现折叠「…」', fold.hasMore && fold.moreText === '…', JSON.stringify(fold));
-  check('⑤ 折叠后只留 首段 + 末两段（i / j 可见）',
-    /主目录/.test(fold.addrText) && /j$/.test(fold.addrText.trim()) && /i/.test(fold.addrText), fold.addrText);
-
-  await page.evaluate(() => document.querySelector('.finder-address .crumb-more')?.click());
-  await sleep(400);
-  const foldedItems = await page.$$eval('.context-menu .dropdown-item', (els) => els.map((e) => e.innerText.trim()));
-  check('⑤ 点「…」弹出被折叠的段（b–h 共 7 级）',
-    ['b', 'c', 'd', 'e', 'f', 'g', 'h'].every((k) => foldedItems.includes(k)), foldedItems.join(','));
-  await shot('long-path-folded-menu');
-  await page.evaluate(() => {
-    [...document.querySelectorAll('.context-menu .dropdown-item')].find((e) => e.innerText.trim() === 'd')?.click();
-  });
-  await sleep(1000);
-  const jumped = await page.evaluate(() => ({
-    addr: (document.querySelector('.finder-address')?.innerText || '').replace(/\n/g, ' '),
-    items: [...document.querySelectorAll('.finder-item')].map((e) => e.dataset.name),
-  }));
-  check('⑤ 点折叠菜单里的「d」真的跳过去了（末段是 d）',
-    /d\s*$/.test(jumped.addr.trim()) && jumped.items.includes('e'), JSON.stringify({ addr: jumped.addr, items: jumped.items }));
-
-  await page.evaluate(() => [...document.querySelectorAll('.sb-item')].find((b) => b.innerText.trim() === '主目录')?.click());
-  await sleep(900);
-
-  // ---------- 多选态 ----------
-  section('选中 2 项：动作启用 + 「下载」解禁');
-  await page.evaluate(() => {
-    const [a, b] = ['a.txt', 'b.txt'].map((n) => document.querySelector(`.finder-item[data-name="${n}"]`));
-    a?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    b?.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
-  });
-  await sleep(400);
-  const sbText = await page.$eval('.finder-statusbar', (el) => el.innerText.replace(/\n/g, ' '));
-  check('状态栏显示「已选择 2 项」', /已选择 2 项/.test(sbText), sbText);
-  const sel2 = {
-    cut: await cmdDisabled('剪切'), copy: await cmdDisabled('复制'), del: await cmdDisabled('删除'),
-    rename: await cmdDisabled('重命名'),
-    download: await page.evaluate(() => {
-      const b = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="下载"]');
-      return b ? !b.disabled : null;
-    }),
-  };
-  check('选中 2 项后 剪切 / 复制 / 删除 均可用',
-    sel2.cut === false && sel2.copy === false && sel2.del === false, JSON.stringify(sel2));
-  check('选中 2 项后「下载」解禁（多选操作），重命名仍限制单选',
-    sel2.download === true && sel2.rename === true, JSON.stringify(sel2));
-  const delColor = await page.$eval('.finder-cmdbar .cmd-btn[data-cmd="删除"]', (el) => getComputedStyle(el).color);
-  check('删除在有选中（可用）时用危险色 --danger-text', delColor === tokens.danger,
-    JSON.stringify({ del: delColor, danger: tokens.danger }));
-  await shot('light-1440-multiselect');
-
-  // ---------- ⑥ 窄窗三段降级 ----------
-  section('⑥ 700 / 560 宽窗：纯图标 → 收进「更多」，零横向溢出');
-  await restore();
-  await sleep(300);
-  const w700 = await resizeFinderTo(700);
-  check('窗口已缩到 700（±4px）', w700 && Math.abs(w700.w - 700) <= 4, JSON.stringify(w700));
-  const mid = await cmdInfo();
-  const midShown = mid.filter((c) => c.labelShown).map((c) => c.cmd);
-  // 从令牌读按钮高（不硬编码）：v3 = --fx-btn-h 36，降级后的图标态按钮宽 = 高
-  const btnH = await page.evaluate(() => {
-    const el = document.createElement('div');
-    el.style.cssText = 'height: var(--fx-btn-h)';
-    document.body.appendChild(el);
-    const h = Math.round(el.getBoundingClientRect().height);
-    el.remove();
-    return h;
-  });
-  check('700 宽：次要动作降级为 36×36 纯图标（标签隐藏）',
-    mid.filter((c) => labelCmds.includes(c.cmd)).every((c) => !c.labelShown || c.cmd === '新建' || c.cmd === '上传'),
-    `仍带标签：${midShown.join(',')}`);
-  check('700 宽：图标按钮宽度正好 36px（= --fx-btn-h）',
-    mid.filter((c) => !c.labelShown).every((c) => c.w === btnH), JSON.stringify(mid.filter((c) => !c.labelShown && c.w !== btnH).map((c) => `${c.cmd}:${c.w}`)));
-  const m700 = await barMetrics();
-  check('700 宽：命令行无横向溢出', m700.cmdbar.scrollW <= m700.cmdbar.clientW + 1, JSON.stringify({ scrollW: m700.cmdbar.scrollW, clientW: m700.cmdbar.clientW }));
-  await shot('light-700');
-
-  const w560 = await resizeFinderTo(560);
-  check('窗口已缩到 560（最小宽度，±4px）', w560 && Math.abs(w560.w - 560) <= 4, JSON.stringify(w560));
-  const narrow = await cmdInfo();
-  const narrowLabels = narrow.filter((c) => c.labelShown).map((c) => c.cmd);
-  check('560 宽：主操作「新建」仍有中文标签', narrowLabels.includes('新建'), narrowLabels.join(',') || '(无)');
-  check('560 宽：其余按钮全部纯图标（36×36）',
-    narrow.filter((c) => c.cmd !== '新建').every((c) => !c.labelShown && c.w === 36),
-    JSON.stringify(narrow.filter((c) => c.cmd !== '新建' && c.labelShown && c.cmd !== '粘贴选项').map((c) => `${c.cmd}:${c.w}`)));
-  const m560 = await barMetrics();
-  check('560 宽：命令行与整个窗口都没有横向溢出（scrollWidth ≤ clientWidth）',
-    m560.cmdbar.scrollW <= m560.cmdbar.clientW + 1 && m560.finder.scrollW <= m560.finder.clientW + 1,
-    JSON.stringify({ cmd: [m560.cmdbar.scrollW, m560.cmdbar.clientW], finder: [m560.finder.scrollW, m560.finder.clientW] }));
-  // 两行头部加起来 84px，且不把内容区/状态栏挤出窗口（不出现「外层 + 内容区」双滚动条）
-  const layout = await page.evaluate(() => {
-    const f = document.querySelector('.finder');
-    const c = document.querySelector('.finder-content');
-    const sb = document.querySelector('.finder-statusbar');
-    const addr = document.querySelector('.finder-toolbar').getBoundingClientRect();
-    const cmd = document.querySelector('.finder-cmdbar').getBoundingClientRect();
-    return {
-      header: Math.round(addr.height + cmd.height),
-      outerOverflowY: f.scrollHeight - f.clientHeight,
-      contentOverflowX: c.scrollWidth - c.clientWidth,
-      statusInside: Math.round(sb.getBoundingClientRect().bottom) <= Math.round(f.getBoundingClientRect().bottom) + 1,
-      cmdBottom: Math.round(cmd.bottom),
-      contentTop: Math.round(c.getBoundingClientRect().top),
-    };
-  });
-  check('两行头部共 84px（36+48），状态栏仍在窗口内、无双滚动条、内容区不被顶动',
-    layout.header === 84 && layout.outerOverflowY <= 0 && layout.contentOverflowX <= 1
-    && layout.statusInside && layout.contentTop === layout.cmdBottom,
-    JSON.stringify(layout));
-  await shot('light-560');
-
-  // 窄窗同样零截断：标签被降级成图标，但残留的 data-cmd / tooltip 文案也不许带 `…`
-  const auditNarrow = await labelAudit();
-  check('560 宽：命令按钮依旧无 `…`、无 text-overflow、无横向溢出',
-    auditNarrow.every((a) => !a.dots && a.ellipsis !== 'ellipsis' && a.scrollW <= a.clientW + 1),
-    JSON.stringify(auditNarrow.filter((a) => a.dots || a.ellipsis === 'ellipsis' || a.scrollW > a.clientW + 1).map((a) => a.cmd)));
-
-  // 「更多」在窄窗下必须能把所有动作接住
-  await page.evaluate(() => document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="更多"]')?.click());
-  await sleep(400);
-  const moreItems = await page.$$eval('.context-menu .dropdown-item', (els) =>
-    els.map((e) => e.innerText.trim().split('\n')[0].trim()));
-  check('560 宽：「更多」菜单里上传 / 剪贴板 / 重命名 / 排序 / 视图 / 刷新 一个不少',
-    ['上传文件', '上传文件夹', '剪切', '复制', '粘贴', '重命名', '排序方式', '视图', '刷新'].every((k) => moreItems.includes(k)),
-    moreItems.join(','));
-  await page.keyboard.press('Escape');
-  await sleep(250);
-
-  // 搜索展开：占用 200px 宽 → 必须靠 JS 把动作收进「更多」（第三段降级），且不产生溢出
-  const beforeExpand = (await cmdInfo()).length;
-  await page.evaluate(() => document.querySelector('.finder-cmdbar .fx-search-toggle')?.click());
-  await sleep(700);
-  const expanded = await page.evaluate(() => ({
-    searchVisible: (() => {
-      const el = document.querySelector('.finder-cmdbar .finder-search');
-      return !!el && getComputedStyle(el).display !== 'none';
-    })(),
-    searchW: Math.round(document.querySelector('.finder-cmdbar .finder-search')?.getBoundingClientRect().width || 0),
-    cmdbarH: Math.round(document.querySelector('.finder-cmdbar').getBoundingClientRect().height),
-    overflow: (() => {
-      const el = document.querySelector('.finder-cmdbar');
-      return el.scrollWidth - el.clientWidth;
-    })(),
-    count: document.querySelectorAll('.finder-cmdbar .cmd-btn').length,
-    barW: Math.round(document.querySelector('.finder-cmdbar').clientWidth),
-    scrollW: document.querySelector('.finder-cmdbar').scrollWidth,
-    groupsW: Math.round(document.querySelector('.cmd-groups')?.getBoundingClientRect().width || 0),
-    rightW: Math.round(document.querySelector('.cmd-right')?.getBoundingClientRect().width || 0),
-    searchW: Math.round(document.querySelector('.finder-cmdbar .finder-search')?.getBoundingClientRect().width || 0),
-    hasMore: !!document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="更多"]'),
-    focusInSearch: !!document.activeElement?.closest?.('.finder-search'),
-  }));
-  check('560 宽：点搜索图标展开输入框、焦点落在输入框里', expanded.searchVisible && expanded.focusInSearch, JSON.stringify(expanded));
-  check('搜索展开后仍无横向溢出，且命令行高度不变（不跳版）',
-    expanded.overflow <= 1 && expanded.cmdbarH === 48, JSON.stringify({ overflow: expanded.overflow, h: expanded.cmdbarH }));
-  check('搜索展开后命令组确实被收进「更多」（第三段降级真的在跑）',
-    expanded.count < beforeExpand && expanded.hasMore, `展开前 ${beforeExpand} 个按钮 → 展开后 ${expanded.count} 个`);
-  await shot('light-560-search-open');
-  await page.keyboard.press('Escape');
-  await sleep(500);
-
-  // ---------- ⑦ 暗色 ----------
-  section('⑦ 暗色：命令栏 / 文字 / 按钮材质随令牌变化');
-  const themeOf = () => page.evaluate(() => document.documentElement.dataset.theme);
-  const readTheme = () => page.evaluate(() => {
-    const bar = document.querySelector('.finder-cmdbar');
-    const btn = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="上传"]');
-    const pill = document.querySelector('.finder-address');
-    const cs = getComputedStyle(bar);
-    const csb = getComputedStyle(btn);
-    const csp = getComputedStyle(pill);
-    return {
-      barBg: cs.backgroundColor,
-      btnColor: csb.color,
-      btnBg: csb.backgroundColor,
-      btnBorder: csb.borderTopColor,
-      btnShadow: csb.boxShadow,
-      pillBg: csp.backgroundColor,
-      pillBorder: csp.borderTopColor,
-    };
-  });
-  await restore();
-  await sleep(300);
-  await maximize();
-  await sleep(400);
-  if ((await themeOf()) !== 'light') {
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
-    await sleep(300);
-    await page.evaluate(() => [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')]
-      .find((b) => b.innerText.includes('浅色主题'))?.click());
-    await sleep(400);
-    await page.keyboard.press('Escape');
-    await sleep(300);
-  }
-  const lightTheme = await readTheme();
-  await shot('light-1440');
-
-  await page.evaluate(() => document.querySelector('.tray-account')?.click());
-  await sleep(300);
-  await page.evaluate(() => [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')]
-    .find((b) => b.innerText.includes('深色主题'))?.click());
-  await sleep(500);
-  await page.keyboard.press('Escape');
-  await sleep(400);
-  const darkTheme = await readTheme();
-  const darkElev1 = await probe('box-shadow: var(--fx-elev-1)');
-  check('⑦ 暗色下命令栏底色随令牌变化（不硬编码颜色）',
-    darkTheme.barBg !== lightTheme.barBg, JSON.stringify({ light: lightTheme.barBg, dark: darkTheme.barBg }));
-  check('⑦ 暗色下按钮文字色随令牌变化', darkTheme.btnColor !== lightTheme.btnColor,
-    JSON.stringify({ light: lightTheme.btnColor, dark: darkTheme.btnColor }));
-  // v3 材质分层：暗色下阴影几乎不可见，靠实色阶梯（#303035 → #38383e → #2a2a2f）区分三态，
-  // 所以「按钮底色 / 描边」必须跟着令牌走，不能是亮色那套白卡硬编码
-  check('⑦ 暗色下按钮底色随令牌变化（白卡 → #303035 级灰阶）',
-    darkTheme.btnBg !== lightTheme.btnBg, JSON.stringify({ light: lightTheme.btnBg, dark: darkTheme.btnBg }));
-  check('⑦ 暗色下按钮描边随令牌变化（黑 5.5% → 白 5%）',
-    darkTheme.btnBorder !== lightTheme.btnBorder, JSON.stringify({ light: lightTheme.btnBorder, dark: darkTheme.btnBorder }));
-  check('⑦ 暗色下按钮仍是 elev-1 双层投影（按下才归零）',
-    darkTheme.btnShadow === darkElev1.shadow && darkTheme.btnShadow !== lightTheme.btnShadow
-    && darkTheme.btnShadow.split(',').length >= 2,
-    JSON.stringify({ light: lightTheme.btnShadow, dark: darkTheme.btnShadow, want: darkElev1.shadow }));
-  check('⑦ 地址药丸用 --fx-pill-bg 做凸面（暗色下与工具栏底色不同）',
-    darkTheme.pillBg !== darkTheme.barBg, JSON.stringify({ pill: darkTheme.pillBg, bar: darkTheme.barBg }));
-  await shot('dark-1440');
-
-  // 暗色窄窗
-  await restore();
-  await sleep(250);
-  await resizeFinderTo(700);
-  await sleep(300);
-  await shot('dark-700');
-  await resizeFinderTo(560);
-  await sleep(300);
-  const dark560 = await barMetrics();
-  check('⑦ 暗色 560 宽同样无横向溢出', dark560.cmdbar.scrollW <= dark560.cmdbar.clientW + 1,
-    JSON.stringify({ scrollW: dark560.cmdbar.scrollW, clientW: dark560.cmdbar.clientW }));
-  await shot('dark-560');
-
-  // ---------- ⑧ 上传中态 ----------
-  section('⑧ 上传进行中：按钮自带进度 + 进度胶囊');
-  await page.evaluate(() => document.querySelector('.tray-account')?.click());
-  await sleep(300);
-  await page.evaluate(() => [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')]
-    .find((b) => b.innerText.includes('浅色主题'))?.click());
-  await sleep(400);
-  await page.keyboard.press('Escape');
-  await sleep(300);
-  await restore();
-  await sleep(250);
-  await maximize();
-  await sleep(400);
-
-  // 慢速上传：用 CDP 的网络延迟模拟把每个分片拖慢，才能稳定观察到「上传中」这一帧。
-  // （不用 setRequestInterception：拦截会丢掉 PUT 的请求体，上传直接 400/404，测不到进度态）
-  const cdp = await page.createCDPSession();
-  await cdp.send('Network.enable');
-  await cdp.send('Network.emulateNetworkConditions', {
-    offline: false, latency: 1200, downloadThroughput: -1, uploadThroughput: -1,
-  });
-  const bigFile = join(tmpRoot || os.tmpdir(), 'uitest-big-upload.bin');
-  writeFileSync(bigFile, Buffer.alloc(16 * 1024 * 1024, 0x61)); // 16MB → 4 个 4MB 分片
-  const upBtn = await page.$('.finder-cmdbar .cmd-btn[data-cmd="上传"]');
-  let uploadErr = '';
-  try {
-    // 「上传」现在是一级短词（上传 ⌄）+ 二级菜单（上传文件 / 上传文件夹）：
-    // 选择器跟着改，但「点击→系统文件选择器」这条行为路径一字未动
-    const [chooser] = await Promise.all([
-      page.waitForFileChooser({ timeout: 10000 }),
-      (async () => {
-        await upBtn.click();
-        await sleep(280);
-        await page.evaluate(() => {
-          const item = [...document.querySelectorAll('.context-menu .dropdown-item')]
-            .find((e) => (e.dataset.label || e.innerText.trim()) === '上传文件');
-          item?.click();
-        });
+      titlebar: box('.finder-titlebar'),
+      toolbar: box('.finder-toolbar'),
+      sidebar: box('.finder-sidebar'),
+      statusbar: box('.finder-statusbar'),
+      finder: box('.finder'),
+      content: box('.finder-content'),
+      winctl: (() => {
+        const b = document.querySelector('.finder-winctl button');
+        if (!b) return null;
+        const r = b.getBoundingClientRect();
+        const cs = getComputedStyle(b);
+        return { w: Math.round(r.width), h: Math.round(r.height), radius: cs.borderTopLeftRadius };
       })(),
-    ]);
-    await chooser.accept([bigFile]);
-  } catch (e) { uploadErr = String(e?.message || e); }
-  check('⑧ 「上传 ⌄ → 上传文件」打开系统文件选择器并选到文件', !uploadErr, uploadErr);
-
-  const upState = await page.waitForFunction(() => {
-    const pill = document.querySelector('.finder-cmdbar .fx-up');
-    const btn = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="上传"]');
-    if (!pill || !btn?.classList.contains('is-uploading')) return null;
-    return {
-      pillText: pill.innerText.replace(/\n/g, ' '),
-      pct: pill.querySelector('.fx-up-n')?.textContent || '',
-      bar: btn.className,
-      hasTrack: !!pill.querySelector('.fx-up-track'),
-      cmdbarH: Math.round(document.querySelector('.finder-cmdbar').getBoundingClientRect().height),
-    };
-  }, { timeout: 20000, polling: 100 }).then((h) => h.jsonValue()).catch(() => null);
-  check('⑧ 上传中命令行出现进度胶囊（含百分比与进度轨道）',
-    !!upState && /\d+%/.test(upState.pct) && upState.hasTrack, JSON.stringify(upState));
-  check('⑧ 上传按钮自身带进度态（is-uploading，不另开弹层）',
-    !!upState && /is-uploading/.test(upState.bar), upState?.bar);
-  check('⑧ 上传中命令行高度不变（无跳动）', !!upState && upState.cmdbarH === 48, String(upState?.cmdbarH));
-  const advanced = await page.waitForFunction(() => {
-    const n = document.querySelector('.finder-cmdbar .fx-up-n');
-    return n && parseInt(n.textContent, 10) > 0;
-  }, { timeout: 25000, polling: 100 }).then(() => true).catch(() => false);
-  const pctNow = await page.$eval('.finder-cmdbar .fx-up-n', (el) => el.textContent).catch(() => '?');
-  check('⑧ 进度百分比真的在走（不是静态徽标）', advanced, pctNow);
-  await shot('light-1440-uploading');
-
-  // 等上传结束：胶囊消失（0.6s 内）
-  const upDone = await page.waitForFunction(
-    () => !document.querySelector('.finder-cmdbar .fx-up'), { timeout: 60000, polling: 200 },
-  ).then(() => true).catch(() => false);
-  check('⑧ 上传完成后进度胶囊自动消失', upDone);
-  await cdp.send('Network.emulateNetworkConditions', {
-    offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
-  }).catch(() => {});
-  await cdp.detach().catch(() => {});
-
-  // ---------- ⑨ UI 审查第一轮（docs/design/finder-ui-audit.md） ----------
-  // 只覆盖本轮修的 5 条：UI-01 长标题压按钮 / UI-02 列表长文件名折行 / UI-03 粘贴分裂按钮接缝 /
-  // UI-06 暗色禁用态与可用态同色 / UI-10 多选插入「下载」导致整排横移（改为常显 + <2 项禁用）。
-  // 每条都用计算样式或几何量断言，截图只当证据；原图编号同时写进文件名，方便与审查报告对照。
-  section('⑨ UI 审查第一轮：UI-01 长标题 / UI-02 长文件名 / UI-03 分裂按钮 / UI-06 暗色禁用态 / UI-10 按钮横移');
-  const AUDIT_DIR = resolve(ROOT, 'shots/ui-audit/fix-r1');
-  mkdirSync(AUDIT_DIR, { recursive: true });
-  const auditShot = async (name, opts = {}) => {
-    await page.screenshot({ path: join(AUDIT_DIR, name), ...opts });
-    console.log(`${DIM}    📸 fix-r1/${name}${RESET}`);
-    return name;
-  };
-
-  const note = (label, obj) => console.log(`${DIM}    · ${label}: ${JSON.stringify(obj)}${RESET}`);
-
-  const setTheme = async (which) => {
-    const cur = await page.evaluate(() => document.documentElement.dataset.theme);
-    if (cur === which) return cur;
-    await page.evaluate(() => document.querySelector('.tray-account')?.click());
-    await sleep(300);
-    await page.evaluate((w) => {
-      [...document.querySelectorAll('.tb-popover .account-popover .dropdown-item')]
-        .find((b) => b.innerText.includes(w === 'dark' ? '深色主题' : '浅色主题'))?.click();
-    }, which);
-    await sleep(500);
-    await page.keyboard.press('Escape');
-    await sleep(300);
-    return page.evaluate(() => document.documentElement.dataset.theme);
-  };
-
-  const openViewMenu = async (label) => {
-    await page.evaluate(() => document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="查看"]')?.click());
-    await sleep(350);
-    await page.evaluate((l) => {
-      [...document.querySelectorAll('.context-menu .dropdown-item')].find((e) => e.innerText.trim() === l)?.click();
-    }, label);
-    await sleep(700);
-  };
-
-  // 量「选择类分组」里每个按钮的 x：UI-10 要的就是这组数字在选中数变化时**逐像素不变**
-  const barX = () => page.evaluate(() => {
-    const g = (c) => {
-      const b = document.querySelector(`.finder-cmdbar .cmd-btn[data-cmd="${c}"]`);
-      return b ? Math.round(b.getBoundingClientRect().left * 100) / 100 : null;
-    };
-    const dl = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="下载"]');
-    return {
-      rename: g('重命名'), del: g('删除'), sort: g('排序'), view: g('查看'),
-      hasDownload: !!dl,
-      downloadDisabled: dl ? !!dl.disabled : null,
-      downloadX: dl ? Math.round(dl.getBoundingClientRect().left * 100) / 100 : null,
-      downloadW: dl ? Math.round(dl.getBoundingClientRect().width * 100) / 100 : null,
-      // 防隐身槽回潮：位置预留方案已废弃，「下载」必须是一枚真按钮而不是 .cmd-slot
-      slotCount: document.querySelectorAll('.cmd-slot').length,
-      status: (document.querySelector('.finder-statusbar')?.innerText || '').replace(/\n/g, ' '),
     };
   });
-  // 命令栏特写（0 / 1 / 2 选中三张对比图用同一裁剪框，保证能一眼对上 x 坐标）
-  const cmdbarClip = async () => {
-    const box = await page.evaluate(() => {
-      const el = document.querySelector('.finder-cmdbar');
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
-    });
-    return box ? { clip: box } : {};
-  };
-  const cmdUnder = (pt) => page.evaluate(({ x, y }) =>
-    document.elementFromPoint(x, y)?.closest?.('[data-cmd]')?.dataset.cmd || '', pt);
-  // 窗口改尺寸 / 切视图都会让 Finder 重拉一次目录（加载态里 .finder-item 是空的），
-  // 量行高前必须等到行真的回来，否则会量到一张「加载中」的空壳
-  const waitRows = async (n = 2) => {
-    await page.waitForFunction((k) => document.querySelectorAll('.finder-item').length >= k, { timeout: 15000 }, n).catch(() => {});
-    await sleep(350);
-  };
 
-  // UI-01：标题盒 / 控制按钮区 / 关闭键中心的 elementFromPoint
   const titleGeom = () => page.evaluate(() => {
     const win = document.querySelector('.finder')?.closest('.window');
     if (!win) return null;
-    const t = win.querySelector('.window-title');
-    const ctl = win.querySelector('.win-controls');
+    const t = win.querySelector('.finder-title-name');
+    const ctl = win.querySelector('.finder-winctl');
     const close = win.querySelector('.tc-close');
     if (!t || !ctl || !close) return null;
     const cs = getComputedStyle(t);
@@ -1137,311 +377,1212 @@ async function main() {
     const br = close.getBoundingClientRect();
     const cx = Math.round(br.x + br.width / 2), cy = Math.round(br.y + br.height / 2);
     const hit = document.elementFromPoint(cx, cy);
-    const hitTc = hit ? hit.closest('.tc') : null;
-    const contentRight = r.right - parseFloat(cs.paddingRight);
     return {
-      text: (t.textContent || '').slice(0, 12) + (t.textContent.length > 12 ? '…' : ''),
       fullLen: t.textContent.length,
       whiteSpace: cs.whiteSpace, textOverflow: cs.textOverflow, overflowX: cs.overflowX,
-      clientW: Math.round(t.clientWidth), scrollW: Math.round(t.scrollWidth),
-      titleW: Math.round(r.width),
-      contentRight: Math.round(contentRight * 10) / 10,
+      fontSize: cs.fontSize, fontWeight: cs.fontWeight,
+      clientW: t.clientWidth, scrollW: t.scrollWidth,
       controlsLeft: Math.round(cr.left * 10) / 10,
-      controlsW: Math.round(cr.width),
-      gap: Math.round((cr.left - contentRight) * 10) / 10,
-      hitTag: hit ? hit.tagName.toLowerCase() : '',
-      hitIsClose: !!hitTc && hitTc.classList.contains('tc-close'),
-      closeCenter: [cx, cy],
-      titlebar: Math.round(win.querySelector('.window-titlebar').getBoundingClientRect().width),
+      gap: Math.round((cr.left - r.right) * 10) / 10,
+      hitIsClose: !!hit?.closest?.('.tc-close'),
+      hasIcon: !!win.querySelector('.finder-title-icon svg'),
     };
   });
 
-  // 标题栏特写（与审查报告 79 号证据同一个角度）：只说一件事 —— 标题右边是 − □ ✕
-  const titleClip = async () => {
-    const box = await page.evaluate(() => {
-      const bar = document.querySelector('.finder')?.closest('.window')?.querySelector('.window-titlebar');
-      if (!bar) return null;
-      const r = bar.getBoundingClientRect();
-      return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) + 18 };
-    });
-    return box ? { clip: box } : {};
-  };
-
-  // UI-03：分裂按钮两半的圆角 / 边框 / 接缝
-  const splitGeom = () => page.evaluate(() => {
-    const left = document.querySelector('.cmd-split > .cmd-btn:first-child');
-    const right = document.querySelector('.cmd-split > .cmd-split-caret');
-    if (!left || !right) return null;
-    const l = left.getBoundingClientRect(), r = right.getBoundingClientRect();
-    const lc = getComputedStyle(left), rc = getComputedStyle(right);
-    const px = (v) => Math.round(parseFloat(v) * 100) / 100;
-    return {
-      leftTr: lc.borderTopRightRadius, leftBr: lc.borderBottomRightRadius, leftTl: lc.borderTopLeftRadius,
-      rightTl: rc.borderTopLeftRadius, rightBl: rc.borderBottomLeftRadius,
-      rightTr: rc.borderTopRightRadius, rightBr: rc.borderBottomRightRadius,
-      leftBwR: px(lc.borderRightWidth), rightBwL: px(rc.borderLeftWidth),
-      seamPx: px(lc.borderRightWidth) + px(rc.borderLeftWidth),
-      gapPx: px(r.left - l.right),
-      overlapPx: px(l.right - r.left),
-      leftW: px(l.width), rightW: px(r.width),
-    };
-  });
-
-  // UI-02：列表行高与名称单元格的截断方式
-  const listRows = () => page.evaluate(() => [...document.querySelectorAll('.list-item')].map((row) => {
-    const n = row.querySelector('.item-name');
+  const listRows = () => page.evaluate(() => [...document.querySelectorAll('.v-list .item')].map((row) => {
+    const n = row.querySelector('.c-name .nm');
     const cs = n ? getComputedStyle(n) : null;
     const lh = cs ? parseFloat(cs.lineHeight) || 0 : 0;
     return {
       name: row.dataset.name,
       h: Math.round(row.getBoundingClientRect().height * 100) / 100,
       whiteSpace: cs ? cs.whiteSpace : '', textOverflow: cs ? cs.textOverflow : '',
-      overflow: cs ? cs.overflow : '',
       clientW: n ? n.clientWidth : 0, scrollW: n ? n.scrollWidth : 0,
       clientH: n ? n.clientHeight : 0, scrollH: n ? n.scrollHeight : 0,
-      lines: n && lh ? Math.round(n.scrollHeight / lh) : 0,
+      type: row.querySelector('.c-type')?.textContent.trim() || '',
+      size: row.querySelector('.c-size')?.textContent.trim() || '',
     };
   }));
 
-  // 回到干净起点：亮色 / 最大化 / 主目录 / 无选中
-  await setTheme('light');
-  await restore();
+  const iconGridInfo = () => page.evaluate(() => {
+    const g = document.querySelector('.v-icons');
+    if (!g) return null;
+    const gs = getComputedStyle(g);
+    const item = document.querySelector('.v-icons .item');
+    const nm = document.querySelector('.v-icons .nm');
+    const ico = document.querySelector('.v-icons .ico-box');
+    const is = item ? getComputedStyle(item) : null;
+    const ns = nm ? getComputedStyle(nm) : null;
+    const ics = ico ? getComputedStyle(ico) : null;
+    return {
+      cols: gs.gridTemplateColumns.split(' ').filter(Boolean),
+      gap: gs.gap,
+      padding: gs.padding,
+      justify: gs.justifyContent,
+      itemMinH: is ? is.minHeight : '',
+      itemGap: is ? is.gap : '',
+      itemPadding: is ? is.padding : '',
+      itemAlign: is ? is.alignItems : '',
+      icoW: ics ? Math.round(ico.getBoundingClientRect().width) : 0,
+      icoH: ics ? Math.round(ico.getBoundingClientRect().height) : 0,
+      nmW: ns ? Math.round(nm.getBoundingClientRect().width) : 0,
+      nmMaxH: ns ? ns.maxHeight : '',
+      nmLineH: ns ? ns.lineHeight : '',
+      nmTextAlign: ns ? ns.textAlign : '',
+      nmFontSize: ns ? ns.fontSize : '',
+    };
+  });
+
+  const listMetrics = () => page.evaluate(() => {
+    const grab = (s) => {
+      const el = document.querySelector(s);
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height), cols: cs.gridTemplateColumns.split(' ').filter(Boolean), gap: cs.gap, padding: cs.padding, radius: cs.borderTopLeftRadius, display: cs.display };
+    };
+    const row = document.querySelector('.v-list .item');
+    const dateBtn = document.querySelector('.colhead .c-date');
+    const typeBtn = document.querySelector('.colhead .c-type');
+    return {
+      list: grab('.v-list'), colhead: grab('.colhead'), rowGrid: row ? grab('.v-list .item') : null,
+      row: row ? { h: Math.round(row.getBoundingClientRect().height), radius: getComputedStyle(row).borderTopLeftRadius } : null,
+      dateDivider: dateBtn ? getComputedStyle(dateBtn).borderLeftWidth : '',
+      typeBtnDisplay: typeBtn ? getComputedStyle(typeBtn).display : '',
+    };
+  });
+
+  const menuInfo = () => page.evaluate(() => {
+    const panel = document.querySelector('.fm-menu');
+    if (!panel) return null;
+    const cs = getComputedStyle(panel);
+    const r = panel.getBoundingClientRect();
+    const item = document.querySelector('.fm-menu .fm-mi');
+    const ics = item ? getComputedStyle(item) : null;
+    const ir = item ? item.getBoundingClientRect() : null;
+    const ic = item?.querySelector('.fm-mi-ic');
+    return {
+      pad: cs.padding, radius: cs.borderRadius, borderW: cs.borderTopWidth, borderColor: cs.borderTopColor,
+      shadow: cs.boxShadow !== 'none',
+      w: Math.round(r.width),
+      itemH: ir ? Math.round(ir.height) : 0,
+      itemRadius: ics ? ics.borderRadius : '',
+      itemFontSize: ics ? ics.fontSize : '',
+      icW: ic ? Math.round(ic.getBoundingClientRect().width) : 0,
+    };
+  });
+
+  const emptyInfo = () => page.evaluate(() => {
+    const el = document.querySelector('.finder-empty');
+    if (!el) return null;
+    return {
+      h2: el.querySelector('h2')?.textContent.trim() || '',
+      p: el.querySelector('p')?.textContent.trim() || '',
+      actions: [...el.querySelectorAll('.actions .btn')].map((b) => b.textContent.trim()),
+      pictW: Math.round(el.querySelector('.pict')?.getBoundingClientRect().width || 0),
+      h2FontSize: el.querySelector('h2') ? getComputedStyle(el.querySelector('h2')).fontSize : '',
+      h2FontWeight: el.querySelector('h2') ? getComputedStyle(el.querySelector('h2')).fontWeight : '',
+      pMaxWidth: el.querySelector('p') ? getComputedStyle(el.querySelector('p')).maxWidth : '',
+    };
+  });
+
+  const clickSidebar = (label) => page.evaluate((l) => {
+    [...document.querySelectorAll('.sb-item')].find((b) => b.querySelector('.nm')?.textContent.trim() === l)?.click();
+  }, label);
+
+  const openViewMenu = async () => {
+    await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="查看"]')?.click());
+    await sleep(400);
+  };
+  const switchView = async (label) => {
+    const hasViewBtn = await page.$('.finder-toolbar [data-cmd="查看"]');
+    if (hasViewBtn) {
+      await openViewMenu();
+      await page.evaluate((l) => {
+        [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.textContent.includes(l))?.click();
+      }, label);
+    } else {
+      // 窄窗「查看」被收进「更多」：从 更多 ▸ 视图 子菜单里切
+      await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
+      await sleep(400);
+      await page.evaluate(() => {
+        [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === '视图')?.click();
+      });
+      await sleep(400);
+      await page.evaluate((l) => {
+        [...document.querySelectorAll('.fm-menu[data-fm-level="1"] .fm-mi')].find((b) => b.textContent.includes(l))?.click();
+      }, label);
+    }
+    await sleep(800);
+  };
+  const setTheme = async (which) => {
+    const cur = await page.evaluate(() => document.documentElement.dataset.theme);
+    if (cur === which) return cur;
+    // 阶段 C：任务栏托盘改成「主题切换 + 时钟」，账户弹层里的主题项已移除，直接点主题按钮互切
+    await page.click('.tray-theme');
+    await sleep(500);
+    return page.evaluate(() => document.documentElement.dataset.theme);
+  };
+
+  // ---------- 打开窗口 ----------
+  section('打开文件资源管理器（宽窗 = 最大化）');
+  await page.waitForSelector('.desktop', { timeout: 20000 });
+  await sleep(600);
+  const opened = await openFinder();
+  check('文件资源管理器窗口已打开', opened, '未找到 .window .finder');
+  if (!opened) throw new Error('文件窗口没有打开，后续用例无法继续');
+  // 默认几何：设计稿 1160×720（1440×900 下不会被限幅）
+  const defGeom = await winBox();
+  check('首开默认窗口 1160×720（设计稿值）',
+    defGeom && Math.abs(defGeom.w - 1160) <= 2 && Math.abs(defGeom.h - 720) <= 2, JSON.stringify(defGeom));
+  check('首开默认窗口不超出视口（留出任务栏与边距）',
+    defGeom && defGeom.x >= 0 && defGeom.y >= 0 && defGeom.x + defGeom.w <= 1440 && defGeom.y + defGeom.h <= 900 - 40,
+    JSON.stringify(defGeom));
+  await shot('default-geometry-1440');
+  // 工具栏几何：相对窗口左边量（不受窗口落点影响），与设计稿 1160 宽下的内部坐标对比
+  const tbPos = await page.evaluate(() => {
+    const win = document.querySelector('.window.focused') || document.querySelector('.window');
+    const wr = win.getBoundingClientRect();
+    const one = (cmd) => {
+      const el = document.querySelector(`.finder-toolbar [data-cmd="${cmd}"]`);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: Math.round(r.left - wr.left), w: Math.round(r.width) };
+    };
+    const chev = (cmd) => {
+      const el = document.querySelector(`.finder-toolbar [data-cmd="${cmd}"] .tb-chev`);
+      return el ? { px: Math.round(el.getBoundingClientRect().width), opacity: getComputedStyle(el).opacity } : null;
+    };
+    const gap = document.querySelector('.finder-toolbar .tb-gap');
+    return {
+      new: one('新建'), upload: one('上传'), download: one('下载'), view: one('查看'), more: one('更多'),
+      share: one('分享'),
+      chevNew: chev('新建'), chevView: chev('查看'),
+      gapW: gap ? Math.round(gap.getBoundingClientRect().width) : 0,
+    };
+  });
+  // 参考图（1440×900、窗口 1160、窗口左 250）：新建 622 / 上传 714 / 下载 835 / 查看 1077 / 更多 1163
+  // 工具栏文字标签在 Finder 里是 13px（设计稿 .btn-new 继承 body 14px，参考图实测按钮 90）——
+  // 三个带文字的控件因此各窄 2px，右侧控件（右对齐）累计右移 6px，仍在 ±6 内。
+  check('「新建」宽 88（icon + 13px 标签 + 12px ▾）',
+    tbPos.new && Math.abs(tbPos.new.w - 88) <= 2 && tbPos.chevNew?.px === 12,
+    JSON.stringify({ w: tbPos.new?.w, chev: tbPos.chevNew }));
+  check('「新建」起点对位参考图（窗口内 372）', tbPos.new && Math.abs(tbPos.new.left - 372) <= 6, JSON.stringify(tbPos.new));
+  check('「上传」起点对位参考图（窗口内 464）', tbPos.upload && Math.abs(tbPos.upload.left - 464) <= 6, JSON.stringify(tbPos.upload));
+  check('「下载」起点对位参考图（窗口内 585）', tbPos.download && Math.abs(tbPos.download.left - 585) <= 4, JSON.stringify(tbPos.download));
+  check('「查看」带 12px ▾（设计稿 82 宽）',
+    tbPos.chevView?.px === 12 && tbPos.view && Math.abs(tbPos.view.w - 82) <= 3,
+    JSON.stringify({ w: tbPos.view?.w, chev: tbPos.chevView }));
+  check('「查看」起点对位参考图（窗口内 827）', tbPos.view && Math.abs(tbPos.view.left - 827) <= 4, JSON.stringify(tbPos.view));
+  check('「更多」起点对位参考图（窗口内 913）', tbPos.more && Math.abs(tbPos.more.left - 913) <= 4, JSON.stringify(tbPos.more));
+  check('工具栏没有「分享」按钮，空位用 32px 间距吸掉', tbPos.share === null && tbPos.gapW === 32, JSON.stringify({ share: tbPos.share, gapW: tbPos.gapW }));
+  // 设计稿首屏：1160 窗、默认图标视图 = 7 列
+  const iconCols = await page.evaluate(() => {
+    const g = document.querySelector('.v-icons');
+    return g ? getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length : 0;
+  });
+  check('默认 1160 窗口下图标视图 7 列（设计稿首屏）', iconCols === 7, `${iconCols} 列`);
   await maximize();
-  await sleep(400);
-  await page.evaluate(() => [...document.querySelectorAll('.sb-item')].find((b) => b.innerText.trim() === '主目录')?.click());
-  await sleep(1000);
+  const wideW = await finderW();
+  check('窗口已最大化（容器宽度 ≥1000）', wideW >= 1000, `finder 宽 ${wideW}`);
+  const backAtRoot = await cmdDisabled('后退');
+  check('后退按钮在历史第 0 条时 disabled（初始态）', backAtRoot === true, String(backAtRoot));
+  await page.waitForFunction(() => document.querySelectorAll('.finder-item').length >= 3, { timeout: 15000 }).catch(() => {});
+  await sleep(300);
+
+  // ---------- ① 标题栏 ----------
+  section('① 标题栏：高 48 / 图标 + 16/600 名称 / 控制按钮 28×28 r8');
+  const m0 = await barMetrics();
+  check('标题栏高 48px', m0.titlebar?.h === 48, JSON.stringify(m0.titlebar));
+  check('窗口控制按钮 28×28、圆角 8px', m0.winctl?.w === 28 && m0.winctl?.h === 28 && m0.winctl?.radius === '8px', JSON.stringify(m0.winctl));
+  const t0 = await titleGeom();
+  check('标题栏含文件夹图标 + 16px/600 名称', t0?.hasIcon === true && t0?.fontSize === '16px' && t0?.fontWeight === '600', JSON.stringify(t0));
+  check('标题名称单行省略（nowrap + ellipsis）', t0?.whiteSpace === 'nowrap' && t0?.textOverflow === 'ellipsis', JSON.stringify(t0));
+  await shot('light-1440-titlebar');
+
+  // ---------- ② 工具栏结构 ----------
+  section('② 工具栏：单行 / 顺序与分组 / 无分享 / 无排序 / 粘贴单按钮 / 控件 32');
+  const wide = await barInfo();
+  const cmds = wide.map((c) => c.cmd);
+  const expectOrder = ['后退', '前进', '新建', '上传', '下载', '剪切', '复制', '粘贴', '重命名', '删除', '查看', '更多'];
+  check('工具栏按钮顺序与设计稿一致（12 枚，无「分享」「排序」）',
+    expectOrder.every((k) => cmds.includes(k)) && !cmds.includes('分享') && !cmds.includes('排序'),
+    cmds.join(','));
+  check('每个工具栏按钮都有内联 SVG 图标', wide.length >= 12 && wide.every((c) => c.hasSvg),
+    `${wide.filter((c) => !c.hasSvg).map((c) => c.cmd).join(',') || '全部有图标'} / 共 ${wide.length}`);
+  check('工具栏控件高 32px、圆角 6px', wide.every((c) => c.h === 32 && c.radius === '6px'),
+    JSON.stringify(wide.filter((c) => c.h !== 32 || c.radius !== '6px').map((c) => `${c.cmd}:${c.h}/${c.radius}`)));
+  check('图标 16px（线型图标）', wide.filter((c) => c.cmd !== '更多').every((c) => c.iconPx === 16),
+    JSON.stringify(wide.filter((c) => c.iconPx !== 16).map((c) => `${c.cmd}:${c.iconPx}`)));
+  check('「新建」是唯一主操作（强调色填充）', wide.filter((c) => c.primary).map((c) => c.cmd).join(',') === '新建',
+    wide.filter((c) => c.primary).map((c) => c.cmd).join(','));
+  // P3-4 回归：「新建」白字在设计稿 #2F6BFF 上只有 4.49:1，这里同色系加深到 ≥4.5
+  const newBtnContrast = await page.evaluate(() => {
+    const b = document.querySelector('.finder-toolbar [data-cmd="新建"]');
+    const l = b?.querySelector('.tb-label');
+    if (!b || !l) return null;
+    return { color: getComputedStyle(l).color, bg: getComputedStyle(b).backgroundColor };
+  });
+  check('「新建」白字对比度 ≥4.5（同色系加深，有意偏离设计稿 4.49）',
+    !!newBtnContrast && contrast(newBtnContrast.color, newBtnContrast.bg) >= 4.5,
+    newBtnContrast ? `${contrast(newBtnContrast.color, newBtnContrast.bg).toFixed(2)}:1（${newBtnContrast.color} on ${newBtnContrast.bg}）` : '未找到「新建」标签');
+  const pasteBtn = await page.evaluate(() => {
+    const b = document.querySelector('.finder-toolbar [data-cmd="粘贴"]');
+    return { isSingle: !!(b && b.classList.contains('tb-btn')), splitCount: document.querySelectorAll('.cmd-split').length };
+  });
+  check('「粘贴」是单按钮（无分裂按钮 .cmd-split）', pasteBtn.isSingle === true && pasteBtn.splitCount === 0, JSON.stringify(pasteBtn));
+  check('宽窗下「上传 / 查看」标签可见、其余 icon-only', wide.find((c) => c.cmd === '上传')?.labelShown === true && wide.find((c) => c.cmd === '查看')?.labelShown === true,
+    JSON.stringify(wide.filter((c) => c.labelShown).map((c) => c.cmd)));
+  check('工具栏禁用态不用 opacity（opacity = 1）', wide.filter((c) => c.disabled).every((c) => c.opacity === '1'),
+    JSON.stringify(wide.filter((c) => c.disabled).map((c) => `${c.cmd}:${c.opacity}`)));
+  await shot('light-1440-toolbar');
+
+  // ---------- ②b 键盘焦点环 ----------
+  section('②b 键盘焦点环：Tab 到工具栏每个控件都匹配 :focus-visible 且 outline ≥2px');
+  // 先选中一项：剪切/复制/粘贴/重命名/删除/下载 解禁，Tab 才走得过去（disabled 不可聚焦）
+  await page.evaluate(() => document.querySelector('.finder-item[data-name="a.txt"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await sleep(300);
+  // 从未禁用的「新建」起走（根目录时「后退」是 disabled，focus() 不生效）
+  const focusStops = [];
+  const readStop = () => page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return null;
+    const inBar = !!el.closest('.finder-toolbar');
+    const cs = getComputedStyle(el);
+    return {
+      tag: el.tagName.toLowerCase(),
+      cmd: el.dataset?.cmd || (el.querySelector?.('.tb-label')?.textContent.trim() || el.textContent.trim().slice(0, 8)),
+      inBar,
+      focusVisible: el.matches(':focus-visible'),
+      outlineStyle: cs.outlineStyle,
+      outlineWidth: cs.outlineWidth,
+      wrapShadow: el.closest('.finder-search') ? getComputedStyle(el.closest('.finder-search')).boxShadow : '',
+    };
+  });
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="新建"]')?.focus());
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    await sleep(60);
+    const info = await readStop();
+    if (info?.inBar) focusStops.push(info);
+  }
+  // 再从「新建」倒着走 Shift+Tab：覆盖 前进 / 后退 / 面包屑段
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="新建"]')?.focus());
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('Tab');
+    await page.keyboard.up('Shift');
+    await sleep(60);
+    const info = await readStop();
+    if (info?.inBar) focusStops.push(info);
+  }
+  const hasRing = (s) => {
+    if (!s.focusVisible) return false;
+    if (s.tag === 'input') return s.wrapShadow !== 'none' && s.wrapShadow !== '';
+    return s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) >= 2;
+  };
+  const ringIssues = focusStops.filter((s) => !hasRing(s));
+  check('Tab 到工具栏的每个控件都匹配 :focus-visible 且 outline ≥2px（输入框用外层环形阴影）',
+    focusStops.length >= 8 && ringIssues.length === 0,
+    `命中 ${focusStops.length} 个：${focusStops.map((s) => s.cmd).join('/')}；异常 ${JSON.stringify(ringIssues.slice(0, 3))}`);
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await sleep(150);
   await page.evaluate(() => document.body.click());
-  await sleep(250);
-  await waitRows(3);
-  await shot('light-nosel-audit');
-  // UI-06 的亮色对照（禁用态在这里最明显：剪切 / 删除 全禁用）
-  await auditShot('06-暗色禁用态-修复后-亮色.png');
-
-  // ---- UI-10：「下载」常显 / <2 项禁用；选中数变化时其它按钮的 x 必须逐像素不变 ----
-  await page.mouse.move(10, 10);
   await sleep(200);
-  const x0 = await barX();
-  await auditShot('10b-下载-0选中.png', await cmdbarClip());
-  await page.evaluate(() => document.querySelector('.finder-item[data-name="a.txt"]')
-    ?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  await sleep(400);
-  const x1 = await barX();
-  await auditShot('10b-下载-1选中.png', await cmdbarClip());
-  // 悬停在「删除」中心，然后用**事件**改选中数（不移动指针）
-  const delPt = await page.evaluate(() => {
-    const b = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="删除"]');
-    const r = b.getBoundingClientRect();
-    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
-  });
-  await page.mouse.move(delPt.x, delPt.y);
-  await sleep(280);
-  const under1 = await cmdUnder(delPt);
-  await page.evaluate(() => document.querySelector('.finder-item[data-name="b.txt"]')
-    ?.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })));
-  await sleep(450);
-  const x2 = await barX();
-  const under2 = await cmdUnder(delPt);
-  note('UI-10 x 坐标（下载/删除/排序/查看）', { x0: [x0.downloadX, x0.del, x0.sort, x0.view], x1: [x1.downloadX, x1.del, x1.sort, x1.view], x2: [x2.downloadX, x2.del, x2.sort, x2.view], disabled: [x0.downloadDisabled, x1.downloadDisabled, x2.downloadDisabled], slotCount: [x0.slotCount, x1.slotCount, x2.slotCount] });
-  const same = (a, b) => a !== null && a === b;
-  check('UI-10 「下载」恒存在，选中 0 / 1 项禁用、2 项可用（常显模式，不是注入）',
-    x0.hasDownload && x1.hasDownload && x2.hasDownload
-    && x0.downloadDisabled === true && x1.downloadDisabled === true && x2.downloadDisabled === false,
-    JSON.stringify({ has: [x0.hasDownload, x1.hasDownload, x2.hasDownload], disabled: [x0.downloadDisabled, x1.downloadDisabled, x2.downloadDisabled] }));
-  check('UI-10 选中 0 / 1 / 2 项时「下载·重命名·删除·排序·查看」的 x 坐标完全一致（0 容差）',
-    same(x0.downloadX, x1.downloadX) && same(x0.downloadX, x2.downloadX)
-    && same(x0.del, x1.del) && same(x0.del, x2.del)
-    && same(x0.sort, x1.sort) && same(x0.sort, x2.sort)
-    && same(x0.view, x1.view) && same(x0.view, x2.view)
-    && same(x0.rename, x1.rename) && same(x0.rename, x2.rename),
-    JSON.stringify({ x0, x1, x2 }));
-  check('UI-10 隐身占位槽（.cmd-slot）已彻底移除，全页 0 个',
-    x0.slotCount === 0 && x1.slotCount === 0 && x2.slotCount === 0,
-    JSON.stringify({ slotCount: [x0.slotCount, x1.slotCount, x2.slotCount] }));
-  check('UI-10 在「删除」上悬停时把选中数从 1 改成 2，光标下的动作仍是「删除」',
-    under1 === '删除' && under2 === '删除', JSON.stringify({ under1, under2, pt: delPt }));
-  await page.mouse.move(10, 10);
-  await sleep(200);
-  await auditShot('10b-下载-2选中.png', await cmdbarClip());
-  await auditShot('10-多选插入按钮-修复后.png');
 
-  // ---- UI-03：粘贴分裂按钮接缝（先把剪贴板弄成「有内容」，两半才有底色/描边可看） ----
-  await page.evaluate(() => document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="复制"]')?.click());
-  await sleep(500);
-  const splitIdle = await splitGeom();
-  check('UI-03 分裂按钮：左半右两角 0 / 右半左两角 0，外侧角仍是 10px（读 computed border-radius）',
-    splitIdle && splitIdle.leftTr === '0px' && splitIdle.leftBr === '0px'
-    && splitIdle.rightTl === '0px' && splitIdle.rightBl === '0px'
-    && /^10px/.test(splitIdle.rightTr) && /^10px/.test(splitIdle.rightBr) && /^10px/.test(splitIdle.leftTl),
-    JSON.stringify(splitIdle));
-  check('UI-03 接缝只有 1px（左半 border-right 0 + 右半 border-left 1），且两半严丝合缝无重叠',
-    splitIdle && splitIdle.leftBwR === 0 && splitIdle.rightBwL === 1
-    && splitIdle.seamPx === 1 && Math.abs(splitIdle.gapPx) <= 0.5 && Math.abs(splitIdle.overlapPx) <= 0.5,
-    JSON.stringify(splitIdle));
-  // 悬停 / 按下时不许把内侧圆角再长回来（按下档是 10→8 的 shape morph，只作用在外侧角）
-  const caretPt = await page.evaluate(() => {
-    const b = document.querySelector('.cmd-split > .cmd-split-caret');
-    const r = b.getBoundingClientRect();
-    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+  // ---------- ③ 面包屑 ----------
+  section('③ 面包屑：`/` 分隔、点击跳转、空白 / Ctrl+L 编辑态、路径错误');
+  const crumbSep = await page.evaluate(() => ({
+    seps: [...document.querySelectorAll('.crumb-sep')].map((s) => s.textContent.trim()),
+    firstCrumb: document.querySelector('.crumb')?.textContent.trim(),
+  }));
+  check('面包屑段间用 `/` 分隔、首段是「主目录」', crumbSep.seps.every((s) => s === '/') && crumbSep.firstCrumb === '主目录', JSON.stringify(crumbSep));
+  await page.evaluate(() => {
+    document.querySelector('.finder-item[data-name="docs"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
   });
-  await page.mouse.move(caretPt.x, caretPt.y);
-  await sleep(250);
-  const splitHover = await splitGeom();
-  await page.mouse.down();
-  await sleep(220);
-  const splitPress = await splitGeom();
-  await page.mouse.move(caretPt.x, caretPt.y + 260);
-  await page.mouse.up();
+  await sleep(1000);
+  const inDocs = await page.evaluate(() => (document.querySelector('.crumbs-box')?.innerText || '').replace(/\n/g, ' '));
+  check('双击进 docs 后地址栏跟着变（含 / 分隔）', /主目录\s*\/\s*docs/.test(inDocs), inDocs);
+  const backDisabled0 = await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="后退"]')?.disabled);
+  check('进一级后「后退」变可用', backDisabled0 === false, String(backDisabled0));
+  await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
+  await sleep(1000);
+  const backHome = await page.evaluate(() => (document.querySelector('.crumbs-box')?.innerText || '').replace(/\n/g, ' '));
+  check('点击「主目录」crumb 跳回根目录', /^主目录\s*$/.test(backHome.trim()), backHome);
+  await page.evaluate(() => {
+    const box = document.querySelector('.crumbs-box');
+    const r = box.getBoundingClientRect();
+    box.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.right - 4, clientY: r.top + 2 }));
+  });
+  await sleep(300);
+  let editing = await page.evaluate(() => !!document.querySelector('.addr-input'));
+  check('点面包屑空白进入编辑态（.addr-input 出现）', editing);
   await page.keyboard.press('Escape');
   await sleep(300);
-  // 截图前把焦点吹掉：鼠标点过右半格会留下 2px 蓝色 focus-visible 环，
-  // 在「接缝是否连续」的证据图上会被误读成「右半格是独立控件」
-  await page.evaluate(() => document.activeElement?.blur?.());
-  await sleep(250);
-  note('UI-03 分裂按钮几何', { idle: splitIdle, hover: splitHover, press: splitPress });
-  check('UI-03 悬停 / 按下时内侧圆角与接缝不反弹（左半 tr/br 仍是 0，接缝仍是 1px）',
-    splitHover && /^0px/.test(splitHover.leftTr) && /^0px/.test(splitHover.leftBr) && splitHover.seamPx === 1
-    && splitPress && /^0px/.test(splitPress.leftTr) && /^0px/.test(splitPress.leftBr) && splitPress.seamPx === 1,
-    JSON.stringify({ hover: splitHover, press: splitPress }));
-  const splitClip = await page.evaluate(() => {
-    const r = document.querySelector('.cmd-split').getBoundingClientRect();
-    return { x: Math.round(r.x) - 16, y: Math.round(r.y) - 12, width: Math.round(r.width) + 32, height: Math.round(r.height) + 24 };
-  });
-  await auditShot('03-粘贴分裂按钮-修复后.png', { clip: splitClip });
-
-  // ---- UI-01 / UI-02：进长目录 → 560 宽 ----
-  await page.evaluate((n) => document.querySelector(`.finder-item[data-name="${n}"]`)
-    ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), LONG_DIR);
-  await sleep(1200);
-  const inLong = await page.evaluate(() => (document.querySelector('.finder-address')?.innerText || '').replace(/\n/g, ' '));
-  check('UI-01 已进入超长名目录（窗口标题就是它）', inLong.includes('2026_ui_audit'), inLong);
-
-  // 列表视图要在宽窗下切（560 时「查看」可能已被收进「更多」）
-  await openViewMenu('列表');
-  await waitRows();
-  const listState = await page.evaluate(() => ({
-    rows: document.querySelectorAll('.list-item').length,
-    view: !!document.querySelector('.list-view'),
-  }));
-  check('UI-02 已切到列表视图（行数 ≥ 2，含超长名与普通名各一行）', listState.view && listState.rows >= 2, JSON.stringify(listState));
-
-  await restore();
+  editing = await page.evaluate(() => !!document.querySelector('.addr-input'));
+  check('Esc 退出编辑态', editing === false);
+  await page.evaluate(() => document.querySelector('.finder-content')?.focus?.() || document.body.focus());
+  await page.keyboard.down('Control'); await page.keyboard.press('KeyL'); await page.keyboard.up('Control');
+  await sleep(400);
+  editing = await page.evaluate(() => !!document.querySelector('.addr-input'));
+  check('Ctrl+L 进入编辑态', editing);
+  await page.evaluate(() => { const i = document.querySelector('.addr-input'); i.focus(); i.select(); });
+  await page.keyboard.type('不存在的目录xyz');
+  await page.keyboard.press('Enter');
+  await sleep(600);
+  const pathErr = await page.evaluate(() => document.querySelector('.finder-path-err')?.textContent || '');
+  check('路径不存在给错误提示', /找不到/.test(pathErr), pathErr);
+  await shot('path-error');
+  await page.keyboard.press('Escape');
   await sleep(300);
-  const w560b = await resizeFinderTo(560);
-  check('UI-01 窗口已缩到 560（±4px）', w560b && Math.abs(w560b.w - 560) <= 4, JSON.stringify(w560b));
+  await page.keyboard.down('Control'); await page.keyboard.press('KeyL'); await page.keyboard.up('Control');
   await sleep(400);
-  const tg = await titleGeom();
-  // ① 标题真的被截断（scrollWidth > clientWidth + 省略号 + nowrap）
-  check('UI-01 560 宽 + 长目录名：标题单行截断（nowrap + ellipsis，scrollWidth > clientWidth）',
-    tg && tg.whiteSpace === 'nowrap' && tg.textOverflow === 'ellipsis'
-    && tg.overflowX === 'hidden' && tg.scrollW > tg.clientW + 20 && tg.fullLen >= 30,
-    JSON.stringify(tg));
-  // ② 文字排不到控制按钮底下（对称留白：标题内容盒右缘距控制区左缘 ≥ 8px）
-  check('UI-01 标题内容盒右缘与控制按钮区左缘留 ≥ 8px（文字不再铺到 − □ ✕ 上）',
-    tg && tg.gap >= 8 && tg.contentRight <= tg.controlsLeft - 8, JSON.stringify({ gap: tg?.gap, contentRight: tg?.contentRight, controlsLeft: tg?.controlsLeft, controlsW: tg?.controlsW }));
-  // ③ 关闭键中心命中的就是关闭键（elementFromPoint 自证，不是「看起来在」）
-  check('UI-01 document.elementFromPoint(关闭键中心) 命中的是关闭键本身',
-    tg && tg.hitIsClose === true, JSON.stringify({ hit: tg?.hitTag, isClose: tg?.hitIsClose, center: tg?.closeCenter }));
-  note('UI-01 560 宽标题栏', { titleClientW: tg?.clientW, titleScrollW: tg?.scrollW, contentRight: tg?.contentRight, controlsLeft: tg?.controlsLeft, gap: tg?.gap, titleTextLen: tg?.fullLen });
-  await auditShot('01-标题栏-长标题-修复后.png', await titleClip());
-
-  // ---- UI-02：560 宽 + 超长文件名 ----
-  const rows560 = await (async () => { await waitRows(); return listRows(); })();
-  const longRow = rows560.find((r) => r.name === LONG_FILE);
-  const baseRow = rows560.find((r) => r.name === 'short.txt') || rows560.find((r) => r.name !== LONG_FILE);
-  check('UI-02 560 宽：超长名行高与普通行一致（相差 ≤1px，行高恒定）',
-    longRow && baseRow && Math.abs(longRow.h - baseRow.h) <= 1, JSON.stringify({ long: longRow?.h, base: baseRow?.h }));
-  check('UI-02 名称单元格是 nowrap + ellipsis，且真的被截断（scrollWidth > clientWidth）',
-    longRow && longRow.whiteSpace === 'nowrap' && longRow.textOverflow === 'ellipsis'
-    && longRow.scrollW > longRow.clientW + 20, JSON.stringify(longRow));
-  check('UI-02 超长名单行渲染（scrollHeight ≤ clientHeight + 1，不再折行）',
-    longRow && longRow.scrollH <= longRow.clientH + 1, JSON.stringify(longRow));
-  note('UI-02 560 宽列表行高', { long: longRow?.h, base: baseRow?.h, nameClientW: longRow?.clientW, nameScrollW: longRow?.scrollW, whiteSpace: longRow?.whiteSpace, textOverflow: longRow?.textOverflow });
-  await auditShot('02-列表视图-长文件名-修复后-560.png');
-
-  // ---- 暗色：01 / 02 同一角度补拍 ----
-  await setTheme('dark');
-  await sleep(500);
-  const tgDark = await titleGeom();
-  check('UI-01 暗色 560 宽：标题同样截断且关闭键仍可命中',
-    tgDark && tgDark.scrollW > tgDark.clientW + 20 && tgDark.hitIsClose === true, JSON.stringify(tgDark));
-  await auditShot('01-标题栏-长标题-修复后-暗色.png', await titleClip());
-  const rowsDark = await (async () => { await waitRows(); return listRows(); })();
-  const longDark = rowsDark.find((r) => r.name === LONG_FILE);
-  check('UI-02 暗色 560 宽：超长名仍是单行 + 行高恒定',
-    longDark && longDark.whiteSpace === 'nowrap' && longDark.scrollH <= longDark.clientH + 1
-    && Math.abs(longDark.h - (rowsDark.find((r) => r.name !== LONG_FILE)?.h ?? -1)) <= 1,
-    JSON.stringify(longDark));
-  await auditShot('02-列表视图-长文件名-修复后-560-暗色.png');
-
-  // ---- UI-06：暗色下禁用 / 可用的前景色与对比度 ----
-  await restore();
-  await sleep(250);
-  await maximize();
-  await sleep(400);
-  await openViewMenu('图标');
-  await page.evaluate(() => [...document.querySelectorAll('.sb-item')].find((b) => b.innerText.trim() === '主目录')?.click());
+  await page.evaluate(() => { const i = document.querySelector('.addr-input'); i.focus(); i.select(); });
+  await page.keyboard.type('主目录 / a / b / c / d');
+  await page.keyboard.press('Enter');
   await sleep(1000);
+  const jumped = await page.evaluate(() => (document.querySelector('.crumbs-box')?.innerText || '').replace(/\n/g, ' '));
+  check('编辑态输入存在的路径后跳转成功', /主目录\s*\/\s*a\s*\/\s*b\s*\/\s*c\s*\/\s*d\s*$/.test(jumped.trim()), jumped);
+  await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
+  await sleep(1000);
+
+  // ---------- ④ 禁用态 ----------
+  section('④ 无选中禁用态（后退已回可用）');
+  const noSel = {
+    cut: await cmdDisabled('剪切'), copy: await cmdDisabled('复制'), del: await cmdDisabled('删除'),
+    rename: await cmdDisabled('重命名'), paste: await cmdDisabled('粘贴'), download: await cmdDisabled('下载'),
+  };
+  check('无选中：剪切 / 复制 / 删除 disabled', noSel.cut === true && noSel.copy === true && noSel.del === true, JSON.stringify(noSel));
+  check('无选中：重命名 / 粘贴 disabled（剪贴板空）', noSel.rename === true && noSel.paste === true, JSON.stringify(noSel));
+  check('无选中：「下载」常显但禁用（<2 项）', noSel.download === true, JSON.stringify(noSel));
+
+  // ---------- ⑤ 多选 + 状态栏 ----------
+  section('⑤ 选中 2 项：动作启用 + 状态栏文案格式');
+  await page.evaluate(() => {
+    const [a, b] = ['a.txt', 'b.txt'].map((n) => document.querySelector(`.finder-item[data-name="${n}"]`));
+    a?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    b?.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+  });
+  await sleep(400);
+  const sbText = await page.$eval('.finder-statusbar', (el) => el.innerText.replace(/\n/g, ' '));
+  check('状态栏显示「已选择 2 个」', /已选择 2 个/.test(sbText), sbText);
+  check('状态栏显示「N 个项目」', /\d+ 个项目/.test(sbText), sbText);
+  const sel2 = {
+    cut: await cmdDisabled('剪切'), copy: await cmdDisabled('复制'), del: await cmdDisabled('删除'),
+    rename: await cmdDisabled('重命名'), download: await cmdDisabled('下载'),
+  };
+  check('选中 2 项后 剪切 / 复制 / 删除 / 下载 均可用、重命名仍禁用（单选）',
+    sel2.cut === false && sel2.copy === false && sel2.del === false && sel2.download === false && sel2.rename === true, JSON.stringify(sel2));
+  const selSize = await page.evaluate(() => {
+    const spans = [...document.querySelectorAll('.finder-statusbar span')].map((s) => s.textContent.trim());
+    return spans.find((t) => /字节|KB|MB|GB/.test(t)) || '';
+  });
+  const aSize = await page.evaluate(async () => {
+    const r = await fetch('/api/fs/list?path=');
+    const d = await r.json();
+    const a = d.entries.find((e) => e.name === 'a.txt');
+    const b = d.entries.find((e) => e.name === 'b.txt');
+    return (a?.size || 0) + (b?.size || 0);
+  });
+  check('状态栏选中合计大小 = 两个文件大小之和（中文单位）', selSize === fmSize(aSize), `${selSize} vs ${fmSize(aSize)}`);
+  check('状态栏大小用「字节」单位（阶段 B 格式）', /字节|KB|MB/.test(selSize), selSize);
+  await shot('light-1440-multiselect');
   await page.evaluate(() => document.body.click());
   await sleep(300);
-  await waitRows(3);
-  const darkFg = await page.evaluate(() => {
-    const bar = document.querySelector('.finder-toolbar');
-    const dis = document.querySelector('.finder-toolbar .tb-btn:disabled');
-    const en = document.querySelector('.finder-toolbar .tb-btn[title^="上一级"]');
-    const cmdDis = document.querySelector('.finder-cmdbar .cmd-btn:disabled');
-    const cmdEn = document.querySelector('.finder-cmdbar .cmd-btn[data-cmd="排序"]');
-    const g = (el) => (el ? getComputedStyle(el).color : '');
-    return {
-      barBg: getComputedStyle(bar).backgroundColor,
-      navDisabled: g(dis), navEnabled: g(en),
-      cmdDisabled: g(cmdDis), cmdEnabled: g(cmdEn),
-      disabledCmd: dis ? (dis.title || '') : '',
-      theme: document.documentElement.dataset.theme,
-    };
-  });
-  const cNavDis = contrast(darkFg.navDisabled, darkFg.barBg);
-  const cNavEn = contrast(darkFg.navEnabled, darkFg.barBg);
-  const cCmdDis = contrast(darkFg.cmdDisabled, darkFg.barBg);
-  const cCmdEn = contrast(darkFg.cmdEnabled, darkFg.barBg);
-  note('UI-06 暗色对比度（对命令栏底）', { navDisabled: cNavDis, navEnabled: cNavEn, cmdDisabled: cCmdDis, cmdEnabled: cCmdEn, colors: darkFg });
-  // 阈值的来历：可用态在暗色下 6.36:1（--text-2 的既有值）；禁用态必须明显更弱，
-  // 取「对比度差 ≥ 2.0 档 且 禁用态 ≤ 3.6:1」——原来是两个值完全相同（差 0）。
-  check('UI-06 暗色下禁用与可用的前景色不同（地址行导航键）',
-    darkFg.theme === 'dark' && !!darkFg.navDisabled && darkFg.navDisabled !== darkFg.navEnabled,
-    JSON.stringify(darkFg));
-  check('UI-06 暗色下禁用态对比度 ≤3.6:1 且与可用态相差 ≥2.0 档（实测见 detail）',
-    cNavDis <= 3.6 && cNavEn - cNavDis >= 2.0 && cCmdDis <= 3.6 && cCmdEn - cCmdDis >= 2.0,
-    JSON.stringify({ nav: [cNavDis, cNavEn], cmd: [cCmdDis, cCmdEn], colors: darkFg }));
-  await auditShot('06-暗色禁用态-修复后.png');
 
-  // ---- 暗色下的 10 / 03 同角度补拍 ----
+  // ---------- ⑤b UI-10：常显按钮不横移 ----------
+  section('⑤b UI-10：选中数变化不改变按钮位置（常显 + 条件禁用）');
+  // 选中 1 项：「下载」仍是禁用（常显模式，<2 项禁用）
+  await page.evaluate(() => document.querySelector('.finder-item[data-name="a.txt"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await sleep(300);
+  check('UI-10 选中 1 项时「下载」仍禁用（常显 + <2 项禁用，与 0 项同规则）',
+    (await cmdDisabled('下载')) === true, String(await cmdDisabled('下载')));
+  // 悬停「删除」后把选中数 1→2：光标下的动作仍是「删除」（按钮不注入、不横移）
+  const delPos = await page.evaluate(() => {
+    const b = document.querySelector('.finder-toolbar [data-cmd="删除"]');
+    const r = b.getBoundingClientRect();
+    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+  });
+  await page.mouse.move(delPos.x, delPos.y);
+  await sleep(250);
   await page.evaluate(() => {
-    document.querySelector('.finder-item[data-name="a.txt"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     document.querySelector('.finder-item[data-name="b.txt"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
   });
-  await sleep(500);
-  await page.mouse.move(10, 10);
-  await sleep(200);
-  const xDark = await barX();
-  check('UI-10 暗色下多选时「删除 / 排序 / 查看」的 x 与亮色逐像素一致（主题不参与布局）',
-    xDark.hasDownload === true && same(xDark.del, x2.del) && same(xDark.sort, x2.sort) && same(xDark.view, x2.view),
-    JSON.stringify({ dark: xDark, light: x2 }));
-  await auditShot('10-多选插入按钮-修复后-暗色.png');
-  const splitDark = await splitGeom();
-  check('UI-03 暗色下接缝仍是 1px、内侧角仍是 0',
-    splitDark && splitDark.seamPx === 1 && splitDark.leftBwR === 0 && splitDark.rightBwL === 1
-    && /^0px/.test(splitDark.leftTr) && /^0px/.test(splitDark.rightTl),
-    JSON.stringify(splitDark));
-  const splitClipDark = await page.evaluate(() => {
-    const r = document.querySelector('.cmd-split').getBoundingClientRect();
-    return { x: Math.round(r.x) - 16, y: Math.round(r.y) - 12, width: Math.round(r.width) + 32, height: Math.round(r.height) + 24 };
-  });
-  await auditShot('03-粘贴分裂按钮-修复后-暗色.png', { clip: splitClipDark });
-
-  // 收尾：回亮色 / 取消选中，后面的收尾截图与最终态与既有行为一致
-  await setTheme('light');
+  await sleep(300);
+  const hoverHit = await page.evaluate((p) => {
+    const hit = document.elementFromPoint(p.x, p.y);
+    return { cmd: hit?.closest?.('[data-cmd]')?.dataset?.cmd || '', delDisabled: document.querySelector('.finder-toolbar [data-cmd="删除"]')?.disabled };
+  }, delPos);
+  check('UI-10 悬停「删除」时选中数 1→2，光标下的动作仍是「删除」（无横移）',
+    hoverHit.cmd === '删除' && hoverHit.delDisabled === false, JSON.stringify(hoverHit));
+  await page.mouse.move(2, 2);
   await page.evaluate(() => document.body.click());
+  await sleep(300);
+
+  // ---------- ⑥ 侧边栏 ----------
+  section('⑥ 侧边栏：存储计量条数值与接口一致');
+  const disk = await page.evaluate(async () => (await fetch('/api/fs/list?path=')).json());
+  const storageShown = await page.evaluate(() => !!document.querySelector('.finder-sidebar .storage'));
+  if (disk.total != null && disk.free != null) {
+    check('存储计量条已显示（total/free 可得）', storageShown);
+    const storageText = await page.$eval('.finder-sidebar .storage', (el) => el.innerText.replace(/\n/g, ' '));
+    const used = disk.total - disk.free;
+    check('存储条「已用 / 可用」与 statfs 一致',
+      storageText.includes(fmtSizeLegacy(used)) && storageText.includes(fmtSizeLegacy(disk.free)),
+      `${storageText} · want 已用 ${fmtSizeLegacy(used)} 可用 ${fmtSizeLegacy(disk.free)}`);
+  } else {
+    check('total/free 拿不到时隐藏存储计量条（不造数）', storageShown === false);
+  }
+  const side = await page.evaluate(() => [...document.querySelectorAll('.sb-item')].map((b) => ({
+    label: b.querySelector('.nm')?.textContent.trim() || '',
+    hasIcon: !!b.querySelector('.sb-ic svg'),
+    count: b.querySelector('.count')?.textContent.trim() || '',
+    active: b.classList.contains('active'),
+  })));
+  check('侧边栏「快速访问」条目带线型图标', side.length >= 3 && side.every((s) => s.hasIcon), JSON.stringify(side.map((s) => s.label)));
+  check('侧边栏含「回收站」条目', side.some((s) => s.label === '回收站'), JSON.stringify(side.map((s) => s.label)));
+  // P2-6 回归：分组名对比度（设计稿 #8A847A on #E8E4DC 只有 2.92:1）
+  const sideHead = await page.evaluate(() => {
+    const h = document.querySelector('.finder-sidebar .side-h');
+    const sb = document.querySelector('.finder-sidebar');
+    if (!h || !sb) return null;
+    return { text: h.textContent.trim(), color: getComputedStyle(h).color, bg: getComputedStyle(sb).backgroundColor, fs: getComputedStyle(h).fontSize };
+  });
+  check('侧栏分组名对比度 ≥4.5（有意偏离设计稿的 2.92:1）',
+    !!sideHead && contrast(sideHead.color, sideHead.bg) >= 4.5,
+    sideHead ? `${sideHead.text} ${contrast(sideHead.color, sideHead.bg).toFixed(2)}:1（${sideHead.color} on ${sideHead.bg}）` : '未找到 .side-h');
+  check('侧栏分组名仍为 12px 同色系（只换色阶，不换字重/大小）',
+    !!sideHead && sideHead.fs === '12px', JSON.stringify(sideHead));
+  // 存储区：说明文字对比度 + aria-label 要有 role（axe aria-prohibited-attr）
+  const storageA11y = await page.evaluate(() => {
+    const st = document.querySelector('.finder-sidebar .storage');
+    const m = document.querySelector('.storage-m');
+    const sb = document.querySelector('.finder-sidebar');
+    if (!st || !m || !sb) return null;
+    return {
+      role: st.getAttribute('role'), label: st.getAttribute('aria-label'),
+      color: getComputedStyle(m).color, bg: getComputedStyle(sb).backgroundColor,
+      fs: getComputedStyle(m).fontSize,
+    };
+  });
+  check('存储说明文字（.storage-m）对比度 ≥4.5（设计稿 2.92:1）',
+    !!storageA11y && contrast(storageA11y.color, storageA11y.bg) >= 4.5,
+    storageA11y ? `${contrast(storageA11y.color, storageA11y.bg).toFixed(2)}:1（${storageA11y.color} on ${storageA11y.bg}）` : '未找到 .storage-m');
+  check('存储区 aria-label 所在元素带 role=group（不再是裸 div）',
+    !!storageA11y && storageA11y.role === 'group' && storageA11y.label === '存储空间', JSON.stringify(storageA11y));
+  await shot('light-1440-sidebar');
+
+  // ---------- ⑦ 图标视图几何（阶段 B） ----------
+  section('⑦ 图标视图：124px 列宽 / 56×56 图标盒 / 标签居中两行');
+  await clickSidebar('主目录');
+  await sleep(900);
+  const ig = await iconGridInfo();
+  check('图标视图网格列宽 124px', ig && ig.cols.length >= 1 && ig.cols.every((c) => c === '124px'), JSON.stringify(ig?.cols));
+  check('图标视图 gap 8px 4px', ig?.gap === '8px 4px', ig?.gap);
+  check('图标视图 padding 16px 12px', ig?.padding === '16px 12px', ig?.padding);
+  check('图标视图 justify-content: start', ig?.justify === 'start', ig?.justify);
+  check('图标 item 纵向居中（align-items center）', ig?.itemAlign === 'center', ig?.itemAlign);
+  check('图标 item gap 8px', ig?.itemGap === '8px', ig?.itemGap);
+  check('图标 item padding 12px 8px 10px', ig?.itemPadding === '12px 8px 10px', ig?.itemPadding);
+  check('图标 item min-height 120px', ig?.itemMinH === '120px', ig?.itemMinH);
+  check('ico-box 56×56', ig?.icoW === 56 && ig?.icoH === 56, `${ig?.icoW}×${ig?.icoH}`);
+  check('名称宽 112px', ig?.nmW === 112, String(ig?.nmW));
+  check('名称最多两行（max-height 40 / line-height 20）', ig?.nmMaxH === '40px' && ig?.nmLineH === '20px', `${ig?.nmMaxH} / ${ig?.nmLineH}`);
+  check('名称居中（text-align center，阶段 A 遗留修复）', ig?.nmTextAlign === 'center', ig?.nmTextAlign);
+  await shot('light-1440-icons');
+
+  // ---------- ⑧ 列表视图几何（阶段 B） ----------
+  section('⑧ 列表视图：行高 40 / 四列 / 列头 36 / 中文类型 / 大小格式');
+  await switchView('列表');
+  const lm = await listMetrics();
+  check('列表视图已切换（.v-list 存在）', !!lm.list, JSON.stringify(lm));
+  check('列表行高 40px', lm.row?.h === 40, String(lm.row?.h));
+  check('列表行圆角 8px', lm.row?.radius === '8px', lm.row?.radius);
+  check('列表 gap 1px', lm.list?.gap === '1px', lm.list?.gap);
+  check('列表 padding 6px 8px 12px', lm.list?.padding === '6px 8px 12px', lm.list?.padding);
+  check('列表四列：名称列 ≥200px + 160 + 140 + 96', lm.rowGrid && lm.rowGrid.cols.length === 4 && Number.parseFloat(lm.rowGrid.cols[0]) >= 200 && lm.rowGrid.cols[1] === '160px' && lm.rowGrid.cols[2] === '140px' && lm.rowGrid.cols[3] === '96px', JSON.stringify(lm.rowGrid?.cols));
+  check('列头高 36px', lm.colhead?.h === 36, String(lm.colhead?.h));
+  check('列头每列右 1px 分栏线（第二列 border-left）', lm.dateDivider === '1px', lm.dateDivider);
+  const rows = await listRows();
+  const byName = (n) => rows.find((r) => r.name === n);
+  check('文件夹大小显示 —', byName('docs')?.size === '—', byName('docs')?.size);
+  check('大小格式「598 字节」', byName('字节.txt')?.size === '598 字节', byName('字节.txt')?.size);
+  check('大小格式「1.59 KB」', byName('千字节.bin')?.size === '1.59 KB', byName('千字节.bin')?.size);
+  check('大小格式「4.11 MB」', byName('兆字节.bin')?.size === '4.11 MB', byName('兆字节.bin')?.size);
+  check('类型列：文件夹', byName('docs')?.type === '文件夹', byName('docs')?.type);
+  check('类型列：Markdown 文档', byName('说明.md')?.type === 'Markdown 文档', byName('说明.md')?.type);
+  check('类型列：文本文档', byName('a.txt')?.type === '文本文档', byName('a.txt')?.type);
+  check('类型列：ZIP 压缩文件', byName('归档.zip')?.type === 'ZIP 压缩文件', byName('归档.zip')?.type);
+  check('类型列：图片', byName('图片.png')?.type === '图片', byName('图片.png')?.type);
+  await shot('light-1440-list');
+
+  // ---------- ⑨ 列头排序 ----------
+  section('⑨ 列头点击可排序（10px 箭头、方向反转）');
+  const nameHeader0 = await page.$eval('.colhead .c-name', (el) => el.innerText.trim());
+  check('列表视图有「名称」列头', /名称/.test(nameHeader0), nameHeader0);
+  await page.evaluate(() => document.querySelector('.colhead .c-name')?.click());
+  await sleep(500);
+  const s1 = await page.evaluate(() => ({
+    names: [...document.querySelectorAll('.v-list .item .c-name .nm')].map((n) => n.textContent.trim()),
+    header: document.querySelector('.colhead .c-name')?.getAttribute('aria-label') || '',
+    arrow: Math.round(document.querySelector('.colhead .c-name svg')?.getBoundingClientRect().width || 0),
+  }));
+  check('点击「名称」列头出现排序箭头（10px）', s1.arrow === 10, `arrow=${s1.arrow}`);
+  check('列头 aria-label 标注排序方向（升序/降序）', /升序|降序/.test(s1.header), s1.header);
+  await page.evaluate(() => document.querySelector('.colhead .c-name')?.click());
+  await sleep(500);
+  const s2 = await page.evaluate(() => ({
+    names: [...document.querySelectorAll('.v-list .item .c-name .nm')].map((n) => n.textContent.trim()),
+    header: document.querySelector('.colhead .c-name')?.getAttribute('aria-label') || '',
+  }));
+  check('再次点击列头排序方向反转（顺序变化且箭头翻转）',
+    JSON.stringify(s1.names) !== JSON.stringify(s2.names) && s1.header !== s2.header,
+    JSON.stringify({ s1: s1.names.slice(0, 6), s2: s2.names.slice(0, 6), h1: s1.header, h2: s2.header }));
+
+  // ---------- ⑩ 相邻多选合并成圆角块 ----------
+  section('⑩ 相邻多选合并成圆角块（块内无描边）');
+  await page.evaluate(() => {
+    const names = [...document.querySelectorAll('.v-list .item')].map((e) => e.dataset.name);
+    const a = document.querySelector(`.v-list .item[data-name="${names[0]}"]`);
+    const b = document.querySelector(`.v-list .item[data-name="${names[1]}"]`);
+    a?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    b?.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+  });
   await sleep(400);
+  const merged = await page.evaluate(() => {
+    const sel = [...document.querySelectorAll('.v-list .item.sel')];
+    if (sel.length < 2) return { n: sel.length };
+    const first = sel[0], second = sel[1];
+    const fcs = getComputedStyle(first), scs = getComputedStyle(second);
+    return {
+      n: sel.length,
+      firstTop: fcs.borderTopLeftRadius, firstBot: fcs.borderBottomLeftRadius,
+      secondTop: scs.borderTopLeftRadius, secondBot: scs.borderBottomLeftRadius,
+      firstBorderBottom: fcs.borderBottomColor, secondBorderTop: scs.borderTopColor,
+      secondMarginTop: scs.marginTop,
+    };
+  });
+  check('选中相邻两行都带 .sel', merged.n === 2, JSON.stringify(merged));
+  check('首行上圆角 8px（sel-top）', merged.firstTop === '8px' && merged.firstBot === '0px', JSON.stringify(merged));
+  check('末行下圆角 8px（sel-bot）', merged.secondTop === '0px' && merged.secondBot === '8px', JSON.stringify(merged));
+  check('相邻多选块内无描边（上下 border 透明）', merged.firstBorderBottom === 'rgba(0, 0, 0, 0)' && merged.secondBorderTop === 'rgba(0, 0, 0, 0)', JSON.stringify(merged));
+  check('相邻多选合并（第二行 margin-top -1px）', merged.secondMarginTop === '-1px', merged.secondMarginTop);
+  await shot('light-1440-list-multiselect');
+  await page.evaluate(() => document.body.click());
+  await sleep(300);
+
+  // ---------- ⑪ 响应式 ----------
+  section('⑪ 响应式：≤820 隐类型列 / ≤640 隐日期列 + 侧栏 180 / 1024 无横向滚动');
+  await restore();
+  await sleep(300);
+  const w820 = await resizeFinderTo(800);
+  check('窗口已缩到 800（≤820，±6px）', w820 && Math.abs(w820.w - 800) <= 6, JSON.stringify(w820));
+  await sleep(400);
+  const r820 = await page.evaluate(() => {
+    const item = document.querySelector('.v-list .item');
+    const typeCell = document.querySelector('.v-list .item .c-type');
+    const typeBtn = document.querySelector('.colhead .c-type');
+    return {
+      cols: item ? getComputedStyle(item).gridTemplateColumns.split(' ').filter(Boolean) : [],
+      typeCellDisplay: typeCell ? getComputedStyle(typeCell).display : '',
+      typeBtnDisplay: typeBtn ? getComputedStyle(typeBtn).display : '',
+    };
+  });
+  check('≤820 隐去类型列（单元格 display none）', r820.typeCellDisplay === 'none', JSON.stringify(r820));
+  check('≤820 列头类型按钮也隐藏', r820.typeBtnDisplay === 'none', r820.typeBtnDisplay);
+  check('≤820 列宽 minmax(160,1fr) 150 88', r820.cols.length === 3 && Number.parseFloat(r820.cols[0]) >= 160 && r820.cols[1] === '150px' && r820.cols[2] === '88px', JSON.stringify(r820.cols));
+  // 第二段降级（≤980）：工具栏文字标签收成纯图标
+  const labelAt800 = await page.evaluate(() => {
+    const up = document.querySelector('.finder-toolbar [data-cmd="上传"] .tb-label');
+    const view = document.querySelector('.finder-toolbar [data-cmd="查看"] .tb-label');
+    return {
+      upShown: up ? getComputedStyle(up).display !== 'none' : null,
+      viewShown: view ? getComputedStyle(view).display !== 'none' : null,
+    };
+  });
+  check('≤980 第二段降级：上传 / 查看文字标签收成纯图标', labelAt800.upShown === false && labelAt800.viewShown === false, JSON.stringify(labelAt800));
+  // a11y：aria-label 不能给无 role 的 div（axe aria-prohibited-attr）
+  const crumbsRole = await page.evaluate(() => {
+    const w = document.querySelector('.crumbs-wrap');
+    return w ? { role: w.getAttribute('role'), label: w.getAttribute('aria-label') } : null;
+  });
+  check('面包屑容器的 aria-label 带 role=group（不再是裸 div）',
+    !!crumbsRole && crumbsRole.role === 'group' && crumbsRole.label === '路径', JSON.stringify(crumbsRole));
+  await shot('light-800-list');
+  const w640 = await resizeFinderTo(620);
+  check('窗口已缩到 620（≤640，±6px）', w640 && Math.abs(w640.w - 620) <= 6, JSON.stringify(w640));
+  await sleep(400);
+  const r640 = await page.evaluate(() => {
+    const item = document.querySelector('.v-list .item');
+    const dateCell = document.querySelector('.v-list .item .c-date');
+    const dateBtn = document.querySelector('.colhead .c-date');
+    const sb = document.querySelector('.finder-sidebar');
+    return {
+      cols: item ? getComputedStyle(item).gridTemplateColumns.split(' ').filter(Boolean) : [],
+      dateCellDisplay: dateCell ? getComputedStyle(dateCell).display : '',
+      dateBtnDisplay: dateBtn ? getComputedStyle(dateBtn).display : '',
+      sidebarW: sb ? Math.round(sb.getBoundingClientRect().width) : 0,
+    };
+  });
+  check('≤640 隐去日期列（单元格 display none）', r640.dateCellDisplay === 'none', JSON.stringify(r640));
+  check('≤640 列头日期按钮也隐藏', r640.dateBtnDisplay === 'none', r640.dateBtnDisplay);
+  check('≤640 侧栏 180px', r640.sidebarW === 180, String(r640.sidebarW));
+  check('≤640 列宽 minmax(140,1fr) 88', r640.cols.length === 2 && Number.parseFloat(r640.cols[0]) >= 140 && r640.cols[1] === '88px', JSON.stringify(r640.cols));
+  await shot('light-620-list');
+  const w1024 = await resizeFinderTo(1024);
+  check('窗口已缩到 1024（±6px）', w1024 && Math.abs(w1024.w - 1024) <= 6, JSON.stringify(w1024));
+  await sleep(400);
+  const overflow1024 = await page.evaluate(() => {
+    const c = document.querySelector('.finder-content');
+    const t = document.querySelector('.finder-toolbar');
+    const v = document.querySelector('.v-list');
+    return { content: c.scrollWidth - c.clientWidth, toolbar: t.scrollWidth - t.clientWidth, list: v.scrollWidth - v.clientWidth };
+  });
+  check('1024 宽：内容区无横向滚动条', overflow1024.content <= 1, JSON.stringify(overflow1024));
+  check('1024 宽：工具栏无横向溢出', overflow1024.toolbar <= 1, JSON.stringify(overflow1024));
+  check('1024 宽：列表无横向溢出', overflow1024.list <= 1, JSON.stringify(overflow1024));
+  const narrow = await barInfo();
+  const ellipsisLabels = narrow.filter((c) => c.labelShown && c.labelEllipsis === 'ellipsis');
+  check('1024 宽：可见标签不含 `…`、无 text-overflow:ellipsis', ellipsisLabels.length === 0, JSON.stringify(ellipsisLabels.map((c) => c.cmd)));
+  await shot('light-1024');
+  await maximize();
+  await sleep(300);
+
+  // ---------- ⑪b 窄窗工具栏：第三段降级 ----------
+  section('⑪b 560 宽：按钮收进「更多」 + 搜索图标展开（第三段降级）');
+  await restore();
+  await sleep(300);
+  const w560 = await resizeFinderTo(560);
+  check('窗口已缩到 560（±6px）', w560 && Math.abs(w560.w - 560) <= 6, JSON.stringify(w560));
+  await sleep(500);
+  const tb560 = await page.evaluate(() => ({
+    overflow: document.querySelector('.finder-toolbar').scrollWidth - document.querySelector('.finder-toolbar').clientWidth,
+    cmds: [...document.querySelectorAll('.finder-toolbar [data-cmd]')].map((b) => b.dataset.cmd),
+    searchToggleVisible: (() => { const el = document.querySelector('.search-toggle'); return el ? getComputedStyle(el).display !== 'none' : false; })(),
+  }));
+  check('560 宽：工具栏无横向溢出（收纳后 scrollWidth ≤ clientWidth）', tb560.overflow <= 1, JSON.stringify(tb560));
+  check('560 宽：搜索收成图标（.search-toggle 可见）', tb560.searchToggleVisible === true, JSON.stringify(tb560));
+  check('560 宽：查看 / 重命名 / 下载 / 粘贴 已收进「更多」（不在工具栏一级）',
+    !tb560.cmds.includes('查看') && !tb560.cmds.includes('重命名') && !tb560.cmds.includes('下载') && !tb560.cmds.includes('粘贴'),
+    tb560.cmds.join(','));
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
+  await sleep(400);
+  const moreAt560 = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.dataset.label));
+  check('560 宽：「更多」菜单里上传 / 剪贴板 / 重命名 / 下载 / 排序 / 视图 / 刷新 一个不少',
+    ['上传文件', '上传文件夹', '剪切', '复制', '粘贴', '重命名', '下载', '排序方式', '视图', '刷新']
+      .every((k) => moreAt560.includes(k)), moreAt560.join(','));
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // 搜索展开：焦点落入输入框，命令组再收一批进「更多」，仍无溢出
+  const countBeforeExpand = await page.evaluate(() => document.querySelectorAll('.finder-toolbar [data-cmd]').length);
+  await page.evaluate(() => document.querySelector('.search-toggle')?.click());
+  await sleep(700);
+  const expanded = await page.evaluate(() => ({
+    searchVisible: (() => { const el = document.querySelector('.finder-search'); return el ? getComputedStyle(el).display !== 'none' : false; })(),
+    focusInSearch: !!document.activeElement?.closest?.('.finder-search'),
+    count: document.querySelectorAll('.finder-toolbar [data-cmd]').length,
+    overflow: document.querySelector('.finder-toolbar').scrollWidth - document.querySelector('.finder-toolbar').clientWidth,
+    hasMore: !!document.querySelector('.finder-toolbar [data-cmd="更多"]'),
+  }));
+  check('560 宽：点搜索图标展开输入框、焦点落在输入框里', expanded.searchVisible && expanded.focusInSearch, JSON.stringify(expanded));
+  check('搜索展开后仍无横向溢出', expanded.overflow <= 1, JSON.stringify(expanded));
+  check('搜索展开后命令组确实被收进「更多」（第三段降级真的在跑）',
+    expanded.count < countBeforeExpand && expanded.hasMore, `展开前 ${countBeforeExpand} 个按钮 → 展开后 ${expanded.count} 个`);
+  await shot('light-560-search-open');
+  await page.keyboard.press('Escape');
+  await sleep(500);
+
+  // ---------- ⑪c 深路径面包屑折叠 ----------
+  section('⑪c 深路径（10 级）面包屑折叠 + 折叠菜单跳转');
+  await page.keyboard.down('Control'); await page.keyboard.press('KeyL'); await page.keyboard.up('Control');
+  await sleep(400);
+  await page.evaluate(() => { const i = document.querySelector('.addr-input'); i.focus(); i.select(); });
+  await page.keyboard.type('主目录 / a / b / c / d / e / f / g / h / i / j');
+  await page.keyboard.press('Enter');
+  await sleep(1200);
+  const fold = await page.evaluate(() => ({
+    hasMore: !!document.querySelector('.crumb-more'),
+    moreText: document.querySelector('.crumb-more')?.textContent.trim() || '',
+    addrText: (document.querySelector('.crumbs-box')?.innerText || '').replace(/\n/g, ' '),
+  }));
+  check('深路径（560 宽）出现折叠「…」', fold.hasMore && fold.moreText === '…', JSON.stringify(fold));
+  check('折叠后只留 首段 + 末两段（i / j 可见）',
+    /主目录/.test(fold.addrText) && /j\s*$/.test(fold.addrText.trim()) && /i/.test(fold.addrText), fold.addrText);
+  await page.evaluate(() => document.querySelector('.crumb-more')?.click());
+  await sleep(400);
+  const foldedItems = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((e) => e.dataset.label));
+  check('点「…」弹出被折叠的段（b–h 共 7 级全在）',
+    ['b', 'c', 'd', 'e', 'f', 'g', 'h'].every((k) => foldedItems.includes(k)), foldedItems.join(','));
+  await shot('long-path-folded-menu');
+  await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].find((e) => e.dataset.label === 'd')?.click());
+  await sleep(1000);
+  const jumpedD = await page.evaluate(() => ({
+    addr: (document.querySelector('.crumbs-box')?.innerText || '').replace(/\n/g, ' '),
+    items: [...document.querySelectorAll('.finder-item')].map((e) => e.dataset.name),
+  }));
+  check('点折叠菜单里的「d」真的跳过去了（末段是 d，且 d 里能看到 e）',
+    /d\s*$/.test(jumpedD.addr.trim()) && jumpedD.items.includes('e'), JSON.stringify(jumpedD));
+  await clickSidebar('主目录');
+  await sleep(900);
+  await maximize();
+  await sleep(300);
+
+  // ---------- ⑫ 空状态 ----------
+  section('⑫ 空状态三种（插画 64 / 16·600 标题 / 说明 ≤36ch / 动作）');
+  await clickSidebar('主目录');
+  await sleep(800);
+  await switchView('图标');
+  await page.evaluate(() => document.querySelector('.finder-item[data-name="empty-dir"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  await sleep(900);
+  const emptyFolder = await emptyInfo();
+  check('空文件夹标题「这个文件夹是空的」', emptyFolder?.h2 === '这个文件夹是空的', JSON.stringify(emptyFolder));
+  check('空文件夹说明文案', /上传/.test(emptyFolder?.p || '') && /新建/.test(emptyFolder?.p || ''), emptyFolder?.p);
+  check('空文件夹动作：新建文件夹 + 上传', JSON.stringify(emptyFolder?.actions) === JSON.stringify(['新建文件夹', '上传']), JSON.stringify(emptyFolder?.actions));
+  check('空态插画 64px', emptyFolder?.pictW === 64, String(emptyFolder?.pictW));
+  check('空态标题 16px/600', emptyFolder?.h2FontSize === '16px' && emptyFolder?.h2FontWeight === '600', `${emptyFolder?.h2FontSize}/${emptyFolder?.h2FontWeight}`);
+  check('空态说明 ≤36ch（max-width 有上限）', emptyFolder?.pMaxWidth && emptyFolder.pMaxWidth !== 'none' && Number.parseFloat(emptyFolder.pMaxWidth) > 0 && Number.parseFloat(emptyFolder.pMaxWidth) <= 300, emptyFolder?.pMaxWidth);
+  const emptyActions = await page.evaluate(() => [...document.querySelectorAll('.finder-empty .actions .btn')].map((b) => {
+    const cs = getComputedStyle(b);
+    const r = b.getBoundingClientRect();
+    return { text: b.textContent.trim(), h: Math.round(r.height), w: Math.round(r.width), radius: cs.borderTopLeftRadius, fs: cs.fontSize, bg: cs.backgroundColor, color: cs.color };
+  }));
+  check('空文件夹「新建文件夹 / 上传」同高 32 / r6 / 14px（同一套 --fm-*）',
+    emptyActions.length === 2 && emptyActions.every((b) => b.h === 32 && b.radius === '6px' && b.fs === '14px'),
+    JSON.stringify(emptyActions));
+  const primaryBtn = emptyActions.find((b) => b.text === '新建文件夹');
+  check('主按钮「新建文件夹」白字对比度 ≥4.5（设计稿原值 4.49）',
+    !!primaryBtn && contrast(primaryBtn.color, primaryBtn.bg) >= 4.5,
+    primaryBtn ? `${contrast(primaryBtn.color, primaryBtn.bg).toFixed(2)}:1（${primaryBtn.color} on ${primaryBtn.bg}）` : '未找到主按钮');
+  await shot('light-empty-folder');
+  // 搜索无结果
+  await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
+  await sleep(900);
+  await page.evaluate(() => { const i = document.querySelector('.finder-search input'); i.focus(); });
+  await page.keyboard.type('zzzz不存在的关键词');
+  await sleep(500);
+  const emptySearch = await emptyInfo();
+  check('搜索无结果标题「没有找到匹配的项目」', emptySearch?.h2 === '没有找到匹配的项目', JSON.stringify(emptySearch));
+  check('搜索无结果动作：清除搜索', JSON.stringify(emptySearch?.actions) === JSON.stringify(['清除搜索']), JSON.stringify(emptySearch?.actions));
+  // 量底前先把鼠标移开：hover 会换成 var(--fm-content)，那不属于组件本身的令牌断言
+  await page.mouse.move(2, 2);
+  await sleep(200);
+  // P2-2 回归：Finder 内的 .btn 只吃 --fm-*，不被外壳全局 .btn（31h/76/r4/#E5E5E5/12.5px）捕获
+  const emptyBtn = await page.evaluate(() => {
+    const b = document.querySelector('.finder-empty .actions .btn');
+    if (!b) return null;
+    const cs = getComputedStyle(b);
+    const r = b.getBoundingClientRect();
+    return {
+      text: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height),
+      radius: cs.borderTopLeftRadius, bw: cs.borderTopWidth, bc: cs.borderTopColor, bg: cs.backgroundColor,
+      fs: cs.fontSize, color: cs.color, minW: cs.minWidth, pad: cs.padding,
+    };
+  });
+  check('「清除搜索」按钮走 Finder 令牌：32h / min-w 88 / r6 / 1px #C9C3B8 / #FFFCF8 / 14px',
+    !!emptyBtn && emptyBtn.h === 32 && emptyBtn.minW === '88px' && emptyBtn.w >= 88 && emptyBtn.radius === '6px'
+    && emptyBtn.bw === '1px' && emptyBtn.bc === 'rgb(201, 195, 184)' && emptyBtn.bg === 'rgb(255, 252, 248)'
+    && emptyBtn.fs === '14px' && emptyBtn.pad === '0px 12px',
+    JSON.stringify(emptyBtn));
+  check('「清除搜索」按钮不再被全局 .btn 捕获（字号/圆角/底色均来自 --fm-*）',
+    !!emptyBtn && emptyBtn.fs !== '12.5px' && emptyBtn.radius !== '4px' && emptyBtn.bg !== 'rgba(0, 0, 0, 0.04)',
+    JSON.stringify(emptyBtn));
+  await shot('light-empty-search');
+  await page.evaluate(() => { const i = document.querySelector('.finder-search input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  // 清除搜索按钮：点一下回到列表
+  await sleep(400);
+  // 回收站为空
+  await clickSidebar('回收站');
+  await sleep(900);
+  const emptyTrash = await emptyInfo();
+  check('回收站为空标题「回收站是空的」', emptyTrash?.h2 === '回收站是空的', JSON.stringify(emptyTrash));
+  check('回收站为空说明文案', /还原|彻底删除/.test(emptyTrash?.p || ''), emptyTrash?.p);
+  await shot('light-empty-trash');
+
+  // ---------- ⑬ 菜单 ----------
+  section('⑬ Finder 专用菜单：面板 r12 / padding 6 / stroke 描边 / 项高 36 / 键盘可走');
+  await clickSidebar('主目录');
+  await sleep(900);
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="新建"]')?.click());
+  await sleep(400);
+  const menuGeo = await menuInfo();
+  check('菜单面板 padding 6px', menuGeo?.pad === '6px', menuGeo?.pad);
+  check('菜单面板 border-radius 12px', menuGeo?.radius === '12px', menuGeo?.radius);
+  check('菜单面板 1px stroke 描边', menuGeo?.borderW === '1px', menuGeo?.borderW);
+  check('菜单面板带投影（--fm-shadow-fly）', menuGeo?.shadow === true, String(menuGeo?.shadow));
+  check('菜单项高 36px', menuGeo?.itemH === 36, String(menuGeo?.itemH));
+  check('菜单项圆角 8px', menuGeo?.itemRadius === '8px', menuGeo?.itemRadius);
+  check('菜单项 16px 图标', menuGeo?.icW === 16, String(menuGeo?.icW));
+  const newMenuLabels = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => (b.dataset.label || b.textContent.trim())));
+  check('新建▾ 菜单含 文件夹 / 文本文档', ['文件夹', '文本文档'].every((k) => newMenuLabels.some((l) => l.includes(k))), newMenuLabels.join(','));
+  check('新建▾ 菜单 = 设计 3 项 + JSON（项目支持新建 .json）',
+    JSON.stringify(newMenuLabels) === JSON.stringify(['文件夹', '文本文档', 'Markdown 文档', 'JSON 文档']), newMenuLabels.join(','));
+  const newMenuBox = await page.evaluate(() => {
+    const p = document.querySelector('.fm-menu');
+    const r = p.getBoundingClientRect();
+    const icons = [...p.querySelectorAll('.fm-mi .fm-mi-ic')].map((i) => Math.round(i.getBoundingClientRect().width));
+    return { w: Math.round(r.width), h: Math.round(r.height), icons };
+  });
+  check('新建▾ 菜单 200×158（4 项 × 36 + padding 12 + 边框 2）',
+    newMenuBox.w === 200 && Math.abs(newMenuBox.h - 158) <= 4, JSON.stringify(newMenuBox));
+  check('新建▾ 四项都带 16px 类型图标', newMenuBox.icons.length === 4 && newMenuBox.icons.every((v) => v === 16), JSON.stringify(newMenuBox.icons));
+  await shot('light-new-menu');
+  // 键盘：↓ 移动高亮
+  await page.keyboard.press('ArrowDown');
+  await sleep(200);
+  const kbActive = await page.evaluate(() => {
+    const items = [...document.querySelectorAll('.fm-menu .fm-mi')];
+    return items.findIndex((b) => b.classList.contains('active'));
+  });
+  check('菜单键盘 ↓ 移动高亮（active 到第二项）', kbActive === 1, String(kbActive));
+  await page.keyboard.press('ArrowDown');
+  await sleep(150);
+  await page.keyboard.press('ArrowUp');
+  await sleep(150);
+  const kbUp = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].findIndex((b) => b.classList.contains('active')));
+  check('菜单键盘 ↑ 回移高亮', kbUp === 1, String(kbUp));
+  // 属性契约：动效时长上限 + prefers-reduced-motion 真的生效
+  const menuAnim = await page.evaluate(() => {
+    const el = document.querySelector('.fm-menu');
+    return el ? getComputedStyle(el).animationDuration : '';
+  });
+  check('菜单进入动画有时长上限（≤200ms，设计稿 140ms）', menuAnim !== '' && parseFloat(menuAnim) <= 0.2, menuAnim);
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await sleep(200);
+  const reducedAnim = await page.evaluate(() => {
+    const el = document.querySelector('.fm-menu');
+    return el ? getComputedStyle(el).animationDuration : '';
+  });
+  check('prefers-reduced-motion 下菜单动画归零（≤1ms，无动效障碍）', reducedAnim !== '' && parseFloat(reducedAnim) <= 0.001, reducedAnim);
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  await sleep(200);
+  // Enter 执行「文件夹」（当前高亮第二项 = 文件夹，因顺序 文件夹/文本文档）
+  // 先回第一项再 Enter 会更稳：这里只验证 Enter 能触发动作（新建文件夹弹窗）
+  await page.evaluate(() => {
+    const items = [...document.querySelectorAll('.fm-menu .fm-mi')];
+    items.find((b) => b.textContent.includes('文件夹'))?.click();
+  });
+  await sleep(500);
+  const newDlg = await page.evaluate(() => !!document.querySelector('.dialog .form-fields'));
+  check('菜单项点击执行动作（新建文件夹弹窗出现）', newDlg);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // 新建 Markdown（设计稿 04 的第三项）：弹窗要预填未命名.md
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="新建"]')?.click());
+  await sleep(350);
+  await page.evaluate(() => { [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === 'Markdown 文档')?.click(); });
+  await sleep(500);
+  const mdField = await page.evaluate(() => {
+    const inp = document.querySelector('.dialog .form-fields input');
+    return { title: document.querySelector('.dialog h3')?.innerText.trim() || '', value: inp ? inp.value : '', placeholder: inp ? inp.placeholder : '' };
+  });
+  check('「Markdown 文档」打开新建弹窗且预填 未命名.md', mdField.value === '未命名.md', JSON.stringify(mdField));
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // 查看菜单
+  await openViewMenu();
+  const viewMenuLabels = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
+  check('查看▾ 菜单含 图标 / 列表 / 显示隐藏文件 / 刷新', ['图标', '列表', '显示隐藏文件', '刷新'].every((k) => viewMenuLabels.some((l) => l.includes(k))), viewMenuLabels.join(','));
+  // P2-8 回归：勾选态是「单选/开关」语义，不是「有 checked 字段就画勾」
+  const viewCheckState = () => page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => ({
+      label: (b.dataset.label || b.textContent || '').trim(),
+      checked: b.dataset.checked === 'true',
+      checkable: b.dataset.checked != null,
+      // 对勾图标路径（FinderIcons.IconCheck），用来确认「画出来的」就是 data-checked 说的那个
+      hasCheck: !!b.querySelector('.fm-mi-ic svg path[d^="M3.5 8.4"]'),
+    }));
+    return { rows, iconView: !!document.querySelector('.v-icons') };
+  });
+  const vc0 = await viewCheckState();
+  const checked0 = vc0.rows.filter((r) => r.checked).map((r) => r.label);
+  check('查看▾ 视图项单选：只有当前视图带 ✓', checked0.length === 1 && checked0[0] === (vc0.iconView ? '图标' : '列表'), JSON.stringify(vc0.rows));
+  check('查看▾ 画出的对勾 = data-checked（false 不再渲染 ✓）',
+    vc0.rows.every((r) => (r.checkable ? r.hasCheck === r.checked : !r.hasCheck)), JSON.stringify(vc0.rows));
+  check('查看▾ 显示隐藏文件在关闭时不打勾', vc0.rows.find((r) => r.label === '显示隐藏文件')?.checked === false, JSON.stringify(vc0.rows));
+  await shot('light-view-menu');
+  // 打开「显示隐藏文件」→ 菜单勾选要跟着真实状态走
+  await page.evaluate(() => { [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === '显示隐藏文件')?.click(); });
+  await sleep(800);
+  await openViewMenu();
+  const vc1 = await viewCheckState();
+  const hiddenRow = vc1.rows.find((r) => r.label === '显示隐藏文件');
+  check('显示隐藏文件打开后菜单带 ✓（勾选反映真实开关）', hiddenRow?.checked === true && hiddenRow?.hasCheck === true, JSON.stringify(vc1.rows));
+  check('打开隐藏文件后视图项仍只有一项带 ✓', vc1.rows.filter((r) => r.checkable && ['图标', '列表'].includes(r.label) && r.checked).length === 1, JSON.stringify(vc1.rows.map((r) => `${r.label}:${r.checked}`)));
+  await shot('light-view-menu-hidden-on');
+  // 关回隐藏文件，后续用例按默认隐藏态
+  await page.evaluate(() => { [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === '显示隐藏文件')?.click(); });
+  await sleep(800);
+  await page.keyboard.press('Escape');
+  await sleep(200);
+  // 更多菜单
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
+  await sleep(400);
+  const moreLabels = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
+  check('更多 菜单含 全选 / 取消选择 / 上传 / 刷新', ['全选', '取消选择', '上传文件', '刷新'].every((k) => moreLabels.some((l) => l.includes(k))), moreLabels.join(','));
+  await shot('light-more-menu');
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // 右键菜单：设计稿 ref03 = 7 项 + 每项键位提示；装不下时锁高 + 面板内滚动
+  const ctxOpen = async (name, clientY = null) => {
+    const ok = await page.evaluate((n, cy) => {
+      const it = document.querySelector(n ? `.finder-item[data-name="${n}"]` : '.v-list .item, .v-icons .item');
+      if (!it) return false;
+      const r = it.getBoundingClientRect();
+      it.dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true,
+        clientX: Math.round(r.left + 20), clientY: cy == null ? Math.round(r.top + 20) : cy,
+      }));
+      return true;
+    }, name, clientY);
+    await sleep(400);
+    return ok;
+  };
+  const ctxOpened = await ctxOpen('a.txt');
+  const ctxInfo = await page.evaluate(() => {
+    const p = document.querySelector('.fm-menu');
+    if (!p) return null;
+    const r = p.getBoundingClientRect();
+    return {
+      w: Math.round(r.width), h: Math.round(r.height),
+      items: [...p.querySelectorAll('.fm-mi')].map((b) => ({
+        label: b.dataset.label || b.textContent.trim(),
+        hint: b.querySelector('.fm-mi-kbd')?.textContent.trim() || '',
+        sub: !!b.querySelector('.fm-mi-sub'),
+      })),
+    };
+  });
+  check('右键菜单打开（.fm-menu 出现）', ctxOpened && !!ctxInfo && ctxInfo.items.length > 0, JSON.stringify(ctxInfo?.items?.map((i) => i.label)));
+  const ctxLabelsList = ctxInfo ? ctxInfo.items.map((i) => i.label) : [];
+  check('右键菜单 = 设计稿 7 项（打开/下载/分享/剪切/复制/重命名/删除）',
+    JSON.stringify(ctxLabelsList) === JSON.stringify(['打开', '下载', '分享…', '剪切', '复制', '重命名', '删除']),
+    ctxLabelsList.join(','));
+  check('右键菜单面板 200 × 288（设计稿 7 项：12 + 252 + 22 + 2）',
+    ctxInfo?.w === 200 && Math.abs(ctxInfo.h - 288) <= 4, JSON.stringify({ w: ctxInfo?.w, h: ctxInfo?.h }));
+  const ctxHints = Object.fromEntries((ctxInfo?.items || []).map((i) => [i.label, i.hint]));
+  check('设计稿 5 项键位提示逐项对位（Enter / Ctrl+X / Ctrl+C / F2 / Delete；下载/分享无提示）',
+    JSON.stringify(ctxHints) === JSON.stringify({ 打开: 'Enter', 下载: '', '分享…': '', 剪切: 'Ctrl+X', 复制: 'Ctrl+C', 重命名: 'F2', 删除: 'Delete' }),
+    JSON.stringify(ctxHints));
+  const renameOff = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.fm-menu .fm-mi')].find((x) => x.dataset.label === '重命名');
+    return b ? { disabled: b.disabled, ariaDisabled: b.getAttribute('aria-disabled') } : null;
+  });
+  check('右键未选中项时菜单作用于该单项（重命名可用）',
+    !!renameOff && renameOff.disabled === false, JSON.stringify(renameOff));
+  await shot('light-context-menu');
+  // 设计稿裁到 7 项后，预览/打开方式/压缩…/解压到…/复制路径/属性 归到顶栏「更多 ▾」
+  await page.keyboard.press('Escape');
+  await sleep(250);
+  await page.evaluate(() => { [...document.querySelectorAll('.finder-item')].find((e) => e.dataset.name === 'a.txt')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+  await sleep(250);
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
+  await sleep(400);
+  const moreAll = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.dataset.label));
+  check('「更多 ▾」接管 预览 / 打开方式 / 压缩… / 复制路径 / 属性（能力一条不少）',
+    ['预览', '打开方式', '压缩…', '复制路径', '属性'].every((k) => moreAll.includes(k)), moreAll.join(','));
+  await page.evaluate(() => { [...document.querySelectorAll('.fm-menu .fm-mi')].find((b) => b.dataset.label === '打开方式')?.click(); });
+  await sleep(400);
+  const moreOpenWith = await page.evaluate(() => [...document.querySelectorAll('.fm-menu[data-fm-level="1"] .fm-mi')].map((b) => b.dataset.label));
+  check('「更多 ▾ › 打开方式」子菜单 = 用编辑器打开 / 用预览打开',
+    JSON.stringify(moreOpenWith) === JSON.stringify(['用编辑器打开', '用预览打开']), moreOpenWith.join(','));
+  await shot('light-more-item-actions');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // 面板装不下时：锁 max-height + 面板内滚动，绝不进入工具栏（ref03 的上翻盖工具栏）
+  await page.setViewport({ width: 1440, height: 380, deviceScaleFactor: 1 });
+  await sleep(500);
+  await ctxOpen('a.txt', 372);
+  const clamp = await page.evaluate(() => {
+    const p = document.querySelector('.fm-menu');
+    const tb = document.querySelector('.finder-toolbar');
+    if (!p || !tb) return null;
+    const pr = p.getBoundingClientRect();
+    const cs = getComputedStyle(p);
+    return {
+      top: Math.round(pr.top), bottom: Math.round(pr.bottom),
+      toolbarBottom: Math.round(tb.getBoundingClientRect().bottom),
+      maxH: cs.maxHeight, overflowY: cs.overflowY,
+      scrollH: p.scrollHeight, clientH: p.clientHeight, vh: window.innerHeight,
+    };
+  });
+  check('光标落在底部时菜单不进入工具栏（top ≥ 工具栏底）', !!clamp && clamp.top >= clamp.toolbarBottom, JSON.stringify(clamp));
+  check('放不下面板时锁 max-height 并在面板内滚动（不靠上翻遮盖）',
+    !!clamp && clamp.maxH !== 'none' && clamp.overflowY === 'auto' && clamp.scrollH > clamp.clientH, JSON.stringify(clamp));
+  check('夹紧后的面板不超出视口底部', !!clamp && clamp.bottom <= clamp.vh - 4, JSON.stringify(clamp));
+  await shot('light-context-menu-low');
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await sleep(500);
+
+  // ---------- ⑭ 回收站 ----------
+  section('⑭ 回收站：还原 / 彻底删除 / 清空回收站 可用且可发现（还原往返）');
+  await clickSidebar('主目录');
+  await sleep(900);
+  await switchView('图标');
+  await page.evaluate(() => document.querySelector('.finder-item[data-name="c.txt"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await sleep(300);
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="删除"]')?.click());
+  await sleep(400);
+  await page.evaluate(() => document.querySelector('.dialog .btn-primary')?.click());
+  await sleep(1000);
+  await clickSidebar('回收站');
+  await sleep(900);
+  const trashBar = await page.evaluate(() => [...document.querySelectorAll('.finder-toolbar [data-cmd]')].map((b) => ({ cmd: b.dataset.cmd, disabled: b.disabled })));
+  check('回收站工具栏含「还原」', trashBar.some((b) => b.cmd === '还原'), JSON.stringify(trashBar.map((b) => b.cmd)));
+  check('回收站工具栏含「彻底删除」', trashBar.some((b) => b.cmd === '彻底删除'), JSON.stringify(trashBar.map((b) => b.cmd)));
+  check('回收站工具栏含「清空回收站」', trashBar.some((b) => b.cmd === '清空回收站'), JSON.stringify(trashBar.map((b) => b.cmd)));
+  check('回收站中可见刚删除的 c.txt', !!(await page.$('.finder-item[data-name="c.txt"]')), 'c.txt 不在回收站');
+  // 选中 + 右键菜单
+  await page.evaluate(() => document.querySelector('.finder-item[data-name="c.txt"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await sleep(300);
+  await page.evaluate(() => {
+    const it = document.querySelector('.finder-item[data-name="c.txt"]');
+    const r = it.getBoundingClientRect();
+    it.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 20, clientY: r.top + 20 }));
+  });
+  await sleep(400);
+  const trashCtx = await page.evaluate(() => [...document.querySelectorAll('.fm-menu .fm-mi')].map((b) => b.textContent.trim()));
+  check('回收站右键菜单含 放回原处 / 彻底删除 / 清空回收站', ['放回原处', '彻底删除', '清空回收站'].every((k) => trashCtx.some((l) => l.includes(k))), trashCtx.join(','));
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  await shot('light-trash');
+  // 还原往返
+  await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="还原"]')?.click());
+  await sleep(1000);
+  const trashAfter = await page.evaluate(() => !![...document.querySelectorAll('.finder-item')].find((e) => e.dataset.name === 'c.txt'));
+  check('「还原」把 c.txt 放回（回收站中消失）', trashAfter === false, 'c.txt 仍在回收站');
+  await clickSidebar('主目录');
+  await sleep(900);
+  const homeHasC = await page.evaluate(() => !![...document.querySelectorAll('.finder-item')].find((e) => e.dataset.name === 'c.txt'));
+  check('还原后 c.txt 回到主目录', homeHasC === true, 'c.txt 不在主目录');
+  await shot('light-trash-restored');
+
+  // ---------- ⑮ 暗色 + 禁用对比度 ----------
+  section('⑮ 暗色：外壳随令牌变化 + 禁用与可用对比度差 ≥2.0 档');
+  await maximize();
+  await sleep(300);
+  const lightBg = await barMetrics();
+  const lightDisabled = await page.evaluate(() => {
+    const dis = document.querySelector('.finder-toolbar .tb-btn:disabled');
+    const en = [...document.querySelectorAll('.finder-toolbar .tb-btn:not(:disabled)')].find((b) => !b.classList.contains('tb-new'));
+    const bg = getComputedStyle(document.querySelector('.finder-toolbar')).backgroundColor;
+    return { dis: dis ? getComputedStyle(dis).color : '', en: en ? getComputedStyle(en).color : '', bg };
+  });
+  await setTheme('dark');
+  await sleep(400);
+  const darkBg = await barMetrics();
+  check('暗色下标题栏底色随令牌变化', darkBg.titlebar?.bg !== lightBg.titlebar?.bg, JSON.stringify({ light: lightBg.titlebar?.bg, dark: darkBg.titlebar?.bg }));
+  check('暗色下工具栏 / 侧栏 / 状态栏底色随令牌变化',
+    darkBg.toolbar?.bg !== lightBg.toolbar?.bg && darkBg.sidebar?.bg !== lightBg.sidebar?.bg && darkBg.statusbar?.bg !== lightBg.statusbar?.bg,
+    JSON.stringify({ toolbar: [lightBg.toolbar?.bg, darkBg.toolbar?.bg], sidebar: [lightBg.sidebar?.bg, darkBg.sidebar?.bg], statusbar: [lightBg.statusbar?.bg, darkBg.statusbar?.bg] }));
+  const darkDisabled = await page.evaluate(() => {
+    const dis = document.querySelector('.finder-toolbar .tb-btn:disabled');
+    const en = [...document.querySelectorAll('.finder-toolbar .tb-btn:not(:disabled)')].find((b) => !b.classList.contains('tb-new'));
+    const bg = getComputedStyle(document.querySelector('.finder-toolbar')).backgroundColor;
+    return { dis: dis ? getComputedStyle(dis).color : '', en: en ? getComputedStyle(en).color : '', bg };
+  });
+  const lightGap = contrast(lightDisabled.en, lightDisabled.bg) - contrast(lightDisabled.dis, lightDisabled.bg);
+  const darkGap = contrast(darkDisabled.en, darkDisabled.bg) - contrast(darkDisabled.dis, darkDisabled.bg);
+  check('亮色下禁用与可用对比度差 ≥2.0 档', lightGap >= 2.0, `light gap=${lightGap.toFixed(2)} (${lightDisabled.dis} vs ${lightDisabled.en})`);
+  check('暗色下禁用与可用对比度差 ≥2.0 档', darkGap >= 2.0, `dark gap=${darkGap.toFixed(2)} (${darkDisabled.dis} vs ${darkDisabled.en})`);
+  await shot('dark-1440');
+  await setTheme('light');
+  await sleep(300);
+
+  // ---------- ⑯ 上传 ----------
+  section('⑯ 上传：单按钮打开文件选择器 + 按钮自带进度');
+  const bigFile = join(tmpRoot || os.tmpdir(), 'uitest-big-upload.bin');
+  writeFileSync(bigFile, Buffer.alloc(16 * 1024 * 1024, 0x61));
+  const cdp = await page.createCDPSession();
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 1200, downloadThroughput: -1, uploadThroughput: -1 });
+  const upBtn = await page.$('.finder-toolbar [data-cmd="上传"]');
+  let uploadErr = '';
+  try {
+    const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 10000 }), upBtn.click()]);
+    await chooser.accept([bigFile]);
+  } catch (e) { uploadErr = String(e?.message || e); }
+  check('「上传」单按钮直接打开系统文件选择器并选到文件', !uploadErr, uploadErr);
+  const upState = await page.waitForFunction(() => {
+    const btn = document.querySelector('.finder-toolbar [data-cmd="上传"]');
+    if (!btn || !btn.classList.contains('is-uploading')) return null;
+    return { has: true, up: getComputedStyle(btn).getPropertyValue('--up').trim() };
+  }, { timeout: 20000, polling: 100 }).then((h) => h.jsonValue()).catch(() => null);
+  check('上传进行中「上传」按钮自带进度态（is-uploading）', !!upState?.has, JSON.stringify(upState));
+  check('上传进度轨道在按钮上呈现（--up 有值）', !!upState?.up && /%/.test(upState.up), JSON.stringify(upState));
+  // 进度值真的在走：另取一次 --up，必须比第一次采样大（不是静态徽标）
+  const upFirst = parseFloat(upState?.up) || 0;
+  const advanced = await page.waitForFunction((v) => {
+    const btn = document.querySelector('.finder-toolbar [data-cmd="上传"]');
+    if (!btn || !btn.classList.contains('is-uploading')) return false;
+    const u = parseFloat(getComputedStyle(btn).getPropertyValue('--up'));
+    return Number.isFinite(u) && u > v;
+  }, { timeout: 30000, polling: 150 }, upFirst).then(() => true).catch(() => false);
+  const upNow = await page.evaluate(() => getComputedStyle(document.querySelector('.finder-toolbar [data-cmd="上传"]')).getPropertyValue('--up'));
+  check('进度百分比真的在走（--up 递增，不是静态）', advanced, `${upFirst}% → ${upNow}`);
+  const upDone = await page.waitForFunction(
+    () => !document.querySelector('.finder-toolbar [data-cmd="上传"]')?.classList.contains('is-uploading'),
+    { timeout: 60000, polling: 200 },
+  ).then(() => true).catch(() => false);
+  check('上传完成后进度态消失', upDone);
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }).catch(() => {});
+  await cdp.detach().catch(() => {});
+
+  // ---------- ⑰ 长标题 / 长文件名 ----------
+  section('⑰ UI-01 长标题省略不压按钮 / UI-02 长名单行');
+  await clickSidebar('主目录');
+  await sleep(900);
+  await page.evaluate((n) => document.querySelector(`.finder-item[data-name="${n}"]`)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), LONG_DIR);
+  await sleep(1200);
+  const inLong = await page.evaluate(() => (document.querySelector('.crumbs-box')?.innerText || '').replace(/\n/g, ' '));
+  check('已进入超长名目录', inLong.includes('2026_ui_audit'), inLong);
+  // 先在宽窗切到列表视图（窄窗「查看」会被收进「更多」），再缩到 560
+  await switchView('列表');
+  await page.waitForFunction(() => document.querySelectorAll('.v-list .item').length >= 2, { timeout: 15000 }).catch(() => {});
+  await sleep(300);
+  await restore();
+  await sleep(300);
+  await resizeFinderTo(560);
+  await sleep(400);
+  const tg = await titleGeom();
+  check('UI-01 560 宽 + 长目录名：标题单行省略（scrollWidth > clientWidth）',
+    tg && tg.whiteSpace === 'nowrap' && tg.textOverflow === 'ellipsis' && tg.overflowX === 'hidden' && tg.scrollW > tg.clientW + 20,
+    JSON.stringify(tg));
+  check('UI-01 标题不压控制按钮（关闭键中心命中的是关闭键）', tg && tg.hitIsClose === true, JSON.stringify(tg));
+  await shot('ui01-long-title-560');
+  await page.waitForFunction(() => document.querySelectorAll('.v-list .item').length >= 2, { timeout: 15000 }).catch(() => {});
+  await sleep(300);
+  const rows560 = await listRows();
+  const longRow = rows560.find((r) => r.name === LONG_FILE);
+  const baseRow = rows560.find((r) => r.name === 'short.txt') || rows560.find((r) => r.name !== LONG_FILE);
+  check('UI-02 560 宽：超长名行高与普通行一致（≤1px）', longRow && baseRow && Math.abs(longRow.h - baseRow.h) <= 1, JSON.stringify({ long: longRow?.h, base: baseRow?.h }));
+  check('UI-02 名称单元格 nowrap + ellipsis、真的被截断', longRow && longRow.whiteSpace === 'nowrap' && longRow.textOverflow === 'ellipsis' && longRow.scrollW > longRow.clientW + 20, JSON.stringify(longRow));
+  check('UI-02 超长名单行渲染（scrollHeight ≤ clientHeight + 1）', longRow && longRow.scrollH <= longRow.clientH + 1, JSON.stringify(longRow));
+  check('560 宽列表无横向溢出（≤640 隐日期列生效）', await page.evaluate(() => document.querySelector('.v-list').scrollWidth - document.querySelector('.v-list').clientWidth) <= 1, String(await page.evaluate(() => document.querySelector('.v-list').scrollWidth - document.querySelector('.v-list').clientWidth)));
+  await shot('ui02-long-name-560');
+
+  // ---------- ⑱ 默认窗口几何的限幅（1024×768） ----------
+  section('⑱ 默认窗口几何：1160×720，屏幕不够时自动限幅不超出可用区域');
+  // 清掉持久化几何 + 关窗口重开 → 走「首开默认值」分支
+  await page.evaluate(() => localStorage.removeItem('cloudnine-win-geom'));
+  await page.setViewport({ width: 1024, height: 768, deviceScaleFactor: 1 });
+  await sleep(500);
+  await page.evaluate(() => [...document.querySelectorAll('.window .tc-close')].forEach((b) => b.click()));
+  await sleep(900);
+  const smallOpened = await openFinder();
+  await sleep(600);
+  const smallGeom = await winBox();
+  check('1024×768 下文件窗口不超出视口（宽 ≤ 视口-40、高 ≤ 视口-任务栏-14）',
+    smallOpened && smallGeom && smallGeom.w <= 1024 - 40 && smallGeom.h <= 768 - 48 - 14 && smallGeom.x >= 0 && smallGeom.y >= 0
+    && smallGeom.x + smallGeom.w <= 1024 && smallGeom.y + smallGeom.h <= 768,
+    JSON.stringify(smallGeom));
+  check('1024×768 下限幅后的宽度取自设计尺寸（min(1160, 视口-40)）',
+    smallGeom && Math.abs(smallGeom.w - (1024 - 40)) <= 4, JSON.stringify(smallGeom));
+  await shot('default-geometry-1024');
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await sleep(400);
+  await page.evaluate(() => localStorage.removeItem('cloudnine-win-geom'));
 
   // ---------- 控制台 ----------
   section('控制台');

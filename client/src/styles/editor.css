@@ -33,6 +33,11 @@
   .ed-skeleton > * { animation: none; opacity: .8; }
 }
 .editor-banner { flex: none; background: var(--warn-soft); color: var(--warn); padding: 6px 12px; font-size: 12px; border-bottom: 1px solid var(--line); }
+/* 巨型单行 / 超大文本的降级面板：不挂 CodeMirror，只给一片只读文本 */
+.editor-fallback { height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; overflow: auto; background: var(--panel-bg); }
+.editor-fallback-h { font-size: 13px; font-weight: 600; color: var(--text); }
+.editor-fallback p { margin: 0; font-size: 12.5px; line-height: 20px; color: var(--text-2); max-width: 60ch; }
+.editor-fallback-body { flex: 1; min-height: 0; margin: 0; padding: 12px; overflow: auto; white-space: pre; background: var(--content); border: 1px solid var(--stroke); border-radius: 8px; font: 12px/18px ui-monospace, Menlo, Consolas, monospace; color: var(--text-2); }
 /* 标题栏下方的窗口内菜单（规格 §1.6 / §2.1.4）：文件 / 编辑 */
 .editor-winmenu {
   flex: none; display: flex; align-items: center; gap: 2px; padding: 3px 8px;

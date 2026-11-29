@@ -49,7 +49,7 @@ const SAME_AS_FINDER = null; // 回收站 = 文件资源管理器窗口的 {tras
 export const BUILTIN_APPS = [
   {
     id: 'finder', name: '文件资源管理器', icon: IconFiles, windowType: 'finder',
-    defaults: { title: '文件资源管理器', width: 860, height: 560, minWidth: 560, minHeight: 380, multi: true },
+    defaults: { title: '文件资源管理器', width: 1160, height: 720, minWidth: 560, minHeight: 380, multi: true },
     startMenu: true, taskbar: true, order: 10,
     props: (st) => ({ cwd: st.homeRel || '' }),
     match: (w) => !w.props?.trash,

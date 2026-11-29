@@ -7,23 +7,25 @@ import {
 import { addUpload, uploadStats } from '../transfers.js';
 import { changePasswordFlow, logoutFlow } from './account.js';
 import StartMenu from './StartMenu.jsx';
-import { TASKBAR_APPS, AppIcon } from '../apps/registry.jsx';
+import { appForWindow, AppIcon, TASKBAR_APPS } from '../apps/registry.jsx';
 import { IconBell, IconWindows, IconDisk, IconTransfer } from '../icons.jsx';
+import { IconSun, IconMoon, FolderIcon, TrashFolderIcon } from '../windows/finder/FinderIcons.jsx';
 
-// 固定应用区：图标常驻，单击 = 无窗口则新建 / 有窗口切到最上层 / 已聚焦则最小化
-// （docs §1.2；不是旧 Dock 的「每次点击都新建」）。
-// 4 个固定项与它们的顺序来自 client/src/apps/registry.jsx（taskbar: true）。
-const PINNED = TASKBAR_APPS;
-
-// 托盘弹层与开始菜单共用 store.popover 这个全局槽位（一次只开一层），
-// 但各自的 kind 互不重叠，关闭逻辑才能各扫门前雪。
-const TRAY_KINDS = ['disk', 'notifications', 'clock', 'account', 'wins'];
-
-// 窗口按钮的尺寸常量（与 taskbar.css 里的 .tb-win / .tb-more 保持一致）：
-// 溢出策略靠它算「能放下几个」，不靠 CSS 裁切 —— 被裁掉等于点不到。
+// 任务栏（阶段 C 改版，对齐可交互原型 index.html 第 286-294 / 516-524 行）：
+//   左：每个窗口一个按钮（20px 应用图标 + 名称），单个窗口时就是原型的那一颗；
+//   右：托盘 = 主题切换（亮/暗互切）+ 时钟。
+// 改版前这里是「开始按钮 + 4 个固定应用 + 窗口按钮组 + 5 个托盘图标」，
+// 与原型的两段式结构差别太大。原来挤在托盘里的入口没有丢：
+// 开始 / 传输 / 磁盘 / 账户 都收进时钟弹层的底部系统条（点一下就到，不再占任务栏）。
 const WIN_GAP = 4;
 const WIN_MIN_W = 44;
 const MORE_W = 64;
+
+// 固定应用入口（4 项，顺序来自 apps/registry.jsx 的 taskbar: true）：
+// 桌面回到铺满整屏的图标网格后，应用入口不能再挂在 rail 上，回到任务栏左侧 ——
+// 也是 main 上的旧行为（改版前这里就是 .tb-app 固定项）。
+// ⚠️ 类名 / title 钩子保持 .tb-app[title=…]：既有用例与插件都按它找入口。
+const PINNED = TASKBAR_APPS;
 
 export default function Taskbar() {
   const s = useStore();
@@ -32,12 +34,18 @@ export default function Taskbar() {
   const winsRef = useRef(null);
   const [fitCount, setFitCount] = useState(99);
 
+  // 主题按钮的图标跟「当前生效的主题」走：theme 可能是 auto（跟随系统），
+  // 那时的真相在 <html data-theme> 上，所以 auto 分支再读一次 matchMedia。
+  const dark = s.theme === 'dark'
+    || (s.theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const themeLabel = dark ? '切换到浅色模式' : '切换到深色模式';
+
   // 窗口按钮溢出：算得出能放下几个就渲染几个，多出来的折叠进「更多」。
   // 不选横向滚动 —— overflow 会连带裁掉悬停标题浮层；不选裁切 —— 那样会有点不到的按钮。
   // .tb-windows 是 flex:1/min-width:0，宽度由布局分配、不受内容影响，所以测量不会抖动。
   useEffect(() => {
     const el = winsRef.current;
-    if (!el) return;
+    if (!el) return undefined;
     const measure = () => {
       const avail = el.clientWidth - 4; // 左右各 2px padding
       const total = getState().windows.length;
@@ -62,28 +70,11 @@ export default function Taskbar() {
   useEffect(() => {
     const close = (e) => {
       const kind = getState().popover?.kind;
-      if (kind && TRAY_KINDS.includes(kind) && !e.target?.closest?.('.taskbar')) closePopover();
+      if (kind && !e.target?.closest?.('.taskbar')) closePopover();
     };
     document.addEventListener('click', close);
     return () => document.removeEventListener('click', close);
   }, []);
-
-  // 焦点切换后旧的托盘弹层不再有意义（与任务栏托盘的既有行为一致）
-  useEffect(() => {
-    if (TRAY_KINDS.includes(getState().popover?.kind)) closePopover();
-  }, [s.focusId]);
-
-  function launch(app) {
-    const st = getState();
-    // 有可见窗口 → Win11 语义：切到最上层；已聚焦则最小化
-    // （任务栏固定项按类型归并，回收站窗口也算「文件资源管理器」在跑，与改造前一致）
-    const visible = st.windows
-      .filter((w) => w.type === app.windowType && !w.minimized)
-      .sort((a, b) => b.z - a.z)[0];
-    if (visible) return toggleWindow(visible.id);
-    // 只有最小化窗口 → 还原最上层那个；一个都没有 → 新建
-    activateOrOpen(app.windowType, appLaunchProps(app, st));
-  }
 
   // 窗口按钮右键 = 跳转列表（Win11 任务栏同款四项）
   function jumpList(w, e) {
@@ -96,7 +87,7 @@ export default function Taskbar() {
     ]);
   }
 
-  // 从系统拖文件到「传输」= 上传到主目录（承接 Dock.jsx:29-39 的旧行为）
+  // 从系统拖文件到任务栏 = 上传到主目录（改版前挂在「传输」按钮上，行为保留）
   function dropUpload(e) {
     e.preventDefault();
     const files = [...e.dataTransfer.files];
@@ -105,7 +96,7 @@ export default function Taskbar() {
     files.forEach((f) => addUpload(f, homeRel || ''));
   }
 
-  // 任务栏空白处右键：显示桌面（双向切换，与 Win+D / 右端细条同一个动作）
+  // 任务栏空白处右键：显示桌面（双向切换，与 Win+D 同一个动作）
   function blankMenu(e) {
     if (e.target.closest?.('button, .tb-popover')) return;
     e.preventDefault();
@@ -119,29 +110,27 @@ export default function Taskbar() {
     ]);
   }
 
+  // 统一时刻格式（与原型一致）：11月29日 13:44
+  const p2 = (n) => String(n).padStart(2, '0');
+  const clockText = `${now.getMonth() + 1}月${now.getDate()}日  ${p2(now.getHours())}:${p2(now.getMinutes())}`;
+
+  // 固定项：单击 = 无窗口则新建 / 有可见窗口切到最上层 / 已聚焦则最小化（docs §1.2）
+  function launch(app) {
+    const st = getState();
+    const visible = st.windows
+      .filter((w) => w.type === app.windowType && !w.minimized)
+      .sort((a, b) => b.z - a.z)[0];
+    if (visible) return toggleWindow(visible.id);
+    activateOrOpen(app.windowType, appLaunchProps(app, st));
+  }
+
   // 溢出到「更多」里的窗口
   const shownWins = s.windows.length > fitCount ? s.windows.slice(0, Math.max(1, fitCount)) : s.windows;
   const overflowWins = s.windows.slice(shownWins.length);
 
   return (
-    <div className="taskbar" onContextMenu={blankMenu}>
-      {/* 开始按钮：单击开/合开始菜单；菜单与按钮共用 store.popover 的 'start' 槽位 */}
-      <button
-        type="button"
-        className={`tb-start${s.popover?.kind === 'start' ? ' open' : ''}`}
-        title="开始"
-        aria-label="开始"
-        aria-haspopup="dialog"
-        aria-expanded={s.popover?.kind === 'start'}
-        onClick={(e) => {
-          e.stopPropagation();
-          openPopover(s.popover?.kind === 'start' ? null : 'start');
-        }}
-      >
-        <IconWindows size={17} />
-      </button>
-      <StartMenu />
-
+    <div className="taskbar" onContextMenu={blankMenu} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={dropUpload}>
+      {/* 固定应用区：图标常驻。桌面没有 rail 了，这四个入口的归宿（main 上的旧位置）。 */}
       <div className="tb-pinned">
         {PINNED.map((app) => {
           const type = app.windowType;
@@ -167,22 +156,28 @@ export default function Taskbar() {
         })}
       </div>
 
-      {/* 每个窗口一个按钮：同类型多开时绝不能按 type 去重（docs §5.3 ④） */}
+      {/* 左：每个窗口一个按钮（同类型多开时绝不能按 type 去重，docs §5.3 ④） */}
       <div className="tb-windows" ref={winsRef}>
-        {shownWins.map((w) => (
-          <div className="tb-win-wrap" key={w.id}>
-            <button
-              type="button"
-              className={`tb-win${w.minimized ? ' minimized' : ''}${s.focusId === w.id && !w.minimized ? ' active' : ''}`}
-              aria-label={w.title}
-              onClick={() => toggleWindow(w.id)}
-              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); jumpList(w, e); }}
-            >
-              <span className="tb-win-label">{w.title}</span>
-            </button>
-            <span className="tb-win-tip" aria-hidden="true">{w.title}</span>
-          </div>
-        ))}
+        {shownWins.map((w) => {
+          const app = appForWindow(w, s.plugins) || {};
+          const active = s.focusId === w.id && !w.minimized;
+          return (
+            <div className="tb-win-wrap" key={w.id}>
+              <button
+                type="button"
+                className={`tb-win${w.minimized ? ' minimized' : ''}${active ? ' active' : ''}`}
+                aria-label={w.title}
+                aria-pressed={active}
+                onClick={() => toggleWindow(w.id)}
+                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); jumpList(w, e); }}
+              >
+                <span className="tb-win-ico" aria-hidden="true"><WindowIcon win={w} app={app} /></span>
+                <span className="tb-win-label">{w.title}</span>
+              </button>
+              <span className="tb-win-tip" aria-hidden="true">{w.title}</span>
+            </div>
+          );
+        })}
         {overflowWins.length > 0 && (
           <div className="tb-more-wrap">
             <button
@@ -217,75 +212,106 @@ export default function Taskbar() {
         )}
       </div>
 
+      {/* 右：托盘 —— 通知 / 传输是实时状态，必须留在任务栏可见；主题 + 时钟常驻；
+          磁盘 / 账户 低频，收在时钟弹层的系统条里（见 SystemBar） */}
       <div className="tb-tray">
-        <DiskTray />
+        {s.notifications.length > 0 && (
+          <TrayPopover
+            kind="notifications"
+            className="tray-bell"
+            title={`通知（${s.notifications.length}）`}
+            button={<span className="bell"><IconBell size={17} /><i className="dot" /></span>}
+          >
+            {(close) => <NotificationsPanel close={close} />}
+          </TrayPopover>
+        )}
+
+        {/* 传输：有任务时可见，图标下一条迷你进度，右上角是任务数 */}
+        {stats.activeCount > 0 && (
+          <button
+            type="button"
+            className="tray-btn tray-transfers"
+            title={`${stats.activeCount} 个传输进行中（${stats.totalProgress}%）`}
+            aria-label="传输"
+            onClick={() => openWindow('transfers')}
+            onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
+            onDrop={dropUpload}
+          >
+            <IconTransfer size={17} />
+            <span className="tray-progress" aria-hidden="true"><i style={{ width: `${stats.totalProgress}%` }} /></span>
+            <span className="transfer-badge">{stats.activeCount}</span>
+          </button>
+        )}
+
         <button
           type="button"
-          className="tray-btn tray-transfers"
-          title={stats.activeCount ? `${stats.activeCount} 个传输进行中` : '传输'}
-          aria-label="传输"
-          onClick={() => openWindow('transfers')}
-          onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
-          onDrop={dropUpload}
+          className="tray-btn tray-theme"
+          title={themeLabel}
+          aria-label={themeLabel}
+          onClick={() => setTheme(dark ? 'light' : 'dark')}
         >
-          <IconTransfer size={17} />
-          {stats.activeCount > 0 && <span className="transfer-badge">{stats.activeCount}</span>}
+          {dark ? <IconSun size={16} /> : <IconMoon size={16} />}
         </button>
 
-        <TrayPopover
-          kind="notifications"
-          className="tray-bell"
-          title="通知"
-          button={<span className="bell"><IconBell />{s.notifications.length > 0 && <i className="dot" />}</span>}
-        >
-          {(close) => <NotificationsPanel close={close} />}
-        </TrayPopover>
-
-        <TrayPopover
-          kind="clock"
-          className="tray-clock"
-          title="通知中心"
-          button={now.toLocaleString('zh-CN', {
-            month: 'numeric', day: 'numeric', weekday: 'short',
-            hour: '2-digit', minute: '2-digit', hour12: false,
-          })}
-        >
-          {(close) => <NotificationsPanel close={close} />}
-        </TrayPopover>
-
-        <TrayPopover
-          kind="account"
-          className="tray-account"
-          wide
-          title={s.user || '账户'}
-          button={<span className="avatar-btn">{(s.user || '?').slice(0, 1).toUpperCase()}</span>}
-        >
-          {() => (
-            <div className="account-popover">
-              <div className="popover-header">{s.user}</div>
-              <button className="dropdown-item" onClick={async () => { closePopover(); await changePasswordFlow(); }}>修改密码…</button>
-              <button className="dropdown-item" onClick={() => { closePopover(); openWindow('settings'); }}>设置…</button>
-              <div className="dropdown-sep" />
-              <button className="dropdown-item" onClick={() => setTheme('light')}><span className="di-check">{s.theme === 'light' ? '✓' : ''}</span>浅色主题</button>
-              <button className="dropdown-item" onClick={() => setTheme('dark')}><span className="di-check">{s.theme === 'dark' ? '✓' : ''}</span>深色主题</button>
-              <button className="dropdown-item" onClick={() => setTheme('auto')}><span className="di-check">{s.theme === 'auto' ? '✓' : ''}</span>跟随系统</button>
-              <div className="dropdown-sep" />
-              <button className="dropdown-item danger" onClick={async () => { closePopover(); await logoutFlow(); }}>退出登录…</button>
-            </div>
+        <TrayPopover kind="clock" className="tray-clock" title="通知中心" button={clockText}>
+          {(close) => (
+            <>
+              <NotificationsPanel close={close} />
+              <SystemBar stats={stats} s={s} />
+            </>
           )}
         </TrayPopover>
       </div>
 
-      {/* 任务栏右端「显示桌面」细条：单击切换全部最小化 / 还原（Win11 同款，docs §5.3 ⑤） */}
-      <button
-        type="button"
-        className="tb-showdesk"
-        title="显示桌面（Win+D）"
-        aria-label="显示桌面"
-        onClick={toggleShowDesktop}
-      />
+      {/* 开始菜单面板仍由任务栏承载（position:absolute 锚在任务栏左下角） */}
+      <StartMenu />
     </div>
   );
+}
+
+// 时钟弹层底部的系统条：改版前占着任务栏右侧的四个入口都收在这里，一个都没少。
+function SystemBar({ stats, s }) {
+  const worst = (s.disk || []).reduce((a, b) => (b.usePct > a.usePct ? b : a), { usePct: 0, mount: '', free: 0 });
+  const diskTitle = s.disk?.length ? `磁盘监控（${worst.mount} ${worst.usePct}%，${fmtSize(worst.free)} 可用）` : '磁盘监控';
+  return (
+    <div className="tray-sysbar">
+      <button className="tray-sysbtn" title="开始菜单" aria-label="开始菜单" onClick={() => openPopover('start')}>
+        <IconWindows size={15} />
+      </button>
+      <button className="tray-sysbtn" title={stats.activeCount ? `${stats.activeCount} 个传输进行中` : '传输'} aria-label="传输" onClick={() => { closePopover(); openWindow('transfers'); }}>
+        <IconTransfer size={15} />
+        {stats.activeCount > 0 && <span className="transfer-badge">{stats.activeCount}</span>}
+      </button>
+      <button className="tray-sysbtn" title={diskTitle} aria-label="磁盘监控" onClick={() => { closePopover(); openWindow('disk'); }}>
+        <IconDisk size={15} />
+      </button>
+      <button
+        className="tray-sysbtn tray-account"
+        title={`账户：${s.user || '?'}`}
+        aria-label="账户"
+        onClick={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          openContextMenu(rect.left, rect.top - 6, [
+            { label: '修改密码…', action: () => { closePopover(); changePasswordFlow(); } },
+            { label: '设置…', action: () => { closePopover(); openWindow('settings'); } },
+            '-',
+            { label: '退出登录…', danger: true, action: () => { closePopover(); logoutFlow(); } },
+          ]);
+        }}
+      >
+        <span className="avatar-btn">{(s.user || '?').slice(0, 1).toUpperCase()}</span>
+      </button>
+    </div>
+  );
+}
+
+// 窗口按钮的图标：文件窗口用与侧栏 / 桌面同一枚彩色文件夹（原型任务栏就是这一枚），
+// 其它窗口用注册表里的应用图标。两者都是 48 视框，20px 下笔画粗细一致。
+function WindowIcon({ win, app }) {
+  if (win.type === 'finder') {
+    return win.props?.trash ? <TrashFolderIcon size={20} /> : <FolderIcon size={20} />;
+  }
+  return <AppIcon app={app} size={20} />;
 }
 
 // 托盘弹层：统一从任务栏向上弹（样式复用内容类，位置单独写）
@@ -310,37 +336,6 @@ function TrayPopover({ kind, className = '', title, wide = false, button, childr
         </div>
       )}
     </div>
-  );
-}
-
-function DiskTray() {
-  const s = useStore();
-  const mounts = s.disk || [];
-  if (!mounts.length) return null;
-  const worst = mounts.reduce((a, b) => (b.usePct > a.usePct ? b : a));
-  const level = worst.usePct > 95 ? 'danger' : worst.usePct > 85 ? 'warn' : worst.usePct > 70 ? 'notice' : 'ok';
-  return (
-    <TrayPopover
-      kind="disk"
-      className="tray-disk"
-      wide
-      title={`磁盘占用 ${worst.usePct}%（${worst.mount}）`}
-      button={<span className={`disk-indicator di-${level}`}><IconDisk size={14} /> {worst.usePct}%</span>}
-    >
-      {(close) => (
-        <div className="disk-popover">
-          {mounts.map((m) => (
-            <button key={m.mount} className="disk-row" onClick={() => { close(); openWindow('disk'); }}>
-              <span className="disk-path">{m.mount}</span>
-              <span className="disk-bar">
-                <i style={{ width: `${m.usePct}%` }} className={m.usePct > 85 ? 'danger' : m.usePct > 70 ? 'warn' : ''} />
-              </span>
-              <span className="disk-free">{fmtSize(m.free)} 可用</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </TrayPopover>
   );
 }
 

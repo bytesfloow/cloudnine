@@ -1,23 +1,115 @@
-/* ============ 桌面 ============ */
-.desktop { height: 100%; background: var(--wallpaper); position: relative; overflow: hidden; }
+/* ============================================================================
+   桌面层 · 壁纸 / 图标网格 / 任务栏留白
+   ----------------------------------------------------------------------------
+   设计来源：`云桌面文件管理器设计稿/可交互原型/index.html`
+     第 100-135 行  壁纸 / desk-item / badge
+     第 286-294 行  任务栏 / 托盘 / 时钟（样式在 taskbar.css，此文件只管留白）
 
-/* 桌面 = 主目录直视图：图标按排序规则自动网格排布，位置不再手工摆放 */
-.desktop-icons {
-  /* 顶部菜单栏已删除：图标区本身从屏幕最顶开始（窗口仍可贴到 y = 0）；底部仍为通栏任务栏让位（docs §1.1 / R13） */
-  position: absolute; top: 0; left: 10px; right: 10px; bottom: calc(var(--taskbar-h) + 6px);
-  /* 但首行图标不能贴着屏幕顶：选中框 / 悬停底 / 首行的拖拽虚框都要留出与左右 10px 对称的呼吸位。
-     这是容器内边距，不是改 top —— 盒子（拖放命中区）仍从 y = 0 起，只把内容推下去；
-     框选坐标以 getBoundingClientRect() 的 padding-box 原点为基准，不受它影响。 */
-  padding-top: 10px;
-  z-index: 1; border-radius: var(--radius-win);
-  /* 改为左起横排后，横向不再需要滚动（列数由宽度自动重算）；
-     竖向仍可能放不下，宁可出现滚动条也不把图标裁掉。 */
-  overflow-x: hidden; overflow-y: auto;
+   图标布局 = 铺满整屏的网格（main 上的旧行为）：左上起横排、满行换行，
+   列数由容器宽度自动重算；阶段 C 的 220px rail 已按用户裁定撤掉。
+
+   令牌全部是 --desk-*，**只挂在桌面根节点上**：不覆盖全局的 --text-2 /
+   --hover / --accent / --radius-* 等语义令牌，窗口与其它页面一像素不变。
+   壁纸是纯 CSS 渐变 + 光晕层：无外部图片、无字体、无 filter 之外的运算。
+   ============================================================================ */
+
+.desktop {
+  height: 100%;
+  background: #081426;                 /* 壁纸层的兜底色，避免加载瞬间白闪 */
+  position: relative;
+  overflow: hidden;
+
+  /* ---------- 桌面层令牌（亮色 / 暗色只在 task 与 scrim 上有差别） ---------- */
+  /* 任务栏底色：原型 --task 是 rgba(10,18,34,.72) + 背景模糊。
+     仓库有一条从阶段 3 起的不变式（docs §0 决策 6 / core 有断言）：
+     全域不使用背景模糊、任务栏 / 窗口都是不透明 rgb() 表面。
+     这里取「--task 叠在壁纸下沿」的合成值（实测原型渲染像素 #0C213C），
+     观感一致、又不破不变式。 */
+  --desk-task: #0C213C;
+  --desk-task-line: rgba(255, 255, 255, .08);
+  --desk-task-fg: #F4F1EC;
+  --desk-task-hover: rgba(255, 255, 255, .1);
+  --desk-task-btn: rgba(255, 255, 255, .08);
+  --desk-task-btn-hover: rgba(255, 255, 255, .14);
+  --desk-task-btn-on: rgba(47, 107, 255, .28);
+  --desk-task-btn-on-line: rgba(160, 190, 255, .35);
+  --desk-task-btn-line: rgba(255, 255, 255, .1);
+  --desk-label: #F4F1EC;
+  --desk-muted: rgba(244, 241, 236, .62);
+  --desk-item-hover: rgba(255, 255, 255, .08);
+  --desk-item-press: rgba(255, 255, 255, .05);
+  --desk-pill: rgba(47, 107, 255, .4);
+  /* 桌面层自己的强调色：徽标与选中描边与原型一致（#2F6BFF）；
+     不改全局 --accent（#0a7cff，窗口与其它页面在用） */
+  --desk-accent: #2F6BFF;
+  --desk-badge-ring: #0B1A33;
+  --desk-wall-scrim: transparent;
+  /* 任务栏高度：桌面图标区与窗口几何都以它为准（base.css 里是 40，桌面层抬到 48） */
+  --taskbar-h: 48px;
 }
+
+/* 暗色：任务栏再沉一档（同样是合成值）、壁纸压一层极淡冷色（同一张画，不是另一张） */
+:root[data-theme='dark'] .desktop {
+  --desk-task: #09101D;
+  --desk-wall-scrim: rgba(2, 8, 18, .2);
+}
+
+/* 窗口最大化 / 半屏吸附的高度由 store.js 的 SHELL_BOTTOM_H 决定（已跟随任务栏 48px），
+   这里不再需要额外覆盖 —— 窗口下沿本来就停在任务栏上沿。 */
+
+/* ============ 壁纸 ============ */
+/* 深蓝渐变底 + 底部 42% 光晕层（::after，blur 8px 化成云雾） + 高处星点。
+   纯 CSS：没有 url()、没有 @font-face、没有网络请求。 */
+.wallpaper {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(1.2px 1.2px at 12% 18%, rgba(255, 255, 255, .35), transparent),
+    radial-gradient(1px 1px at 28% 8%, rgba(255, 255, 255, .25), transparent),
+    radial-gradient(1.2px 1.2px at 47% 14%, rgba(255, 255, 255, .3), transparent),
+    radial-gradient(1px 1px at 63% 6%, rgba(255, 255, 255, .22), transparent),
+    radial-gradient(1.4px 1.4px at 81% 16%, rgba(255, 255, 255, .32), transparent),
+    radial-gradient(1px 1px at 91% 9%, rgba(255, 255, 255, .2), transparent),
+    radial-gradient(1px 1px at 18% 36%, rgba(255, 255, 255, .18), transparent),
+    radial-gradient(1.2px 1.2px at 72% 28%, rgba(255, 255, 255, .22), transparent),
+    radial-gradient(ellipse 90% 50% at 18% 112%, #1B4A78 0%, transparent 62%),
+    radial-gradient(ellipse 70% 42% at 78% 118%, #163E6A 0%, transparent 58%),
+    radial-gradient(ellipse 50% 28% at 48% 100%, #1E527E 0%, transparent 55%),
+    linear-gradient(180deg, #081426 0%, #0B1A33 38%, #102848 72%, #14325A 100%);
+}
+/* 暗色压光：极淡的一层，只改明度不改构图 */
+.wallpaper::before {
+  content: ''; position: absolute; inset: 0;
+  background: var(--desk-wall-scrim);
+}
+/* 底部云雾：三道椭圆光晕 + 模糊，落在屏幕下沿 42% 的高度里 */
+.wallpaper::after {
+  content: ''; position: absolute; left: -10%; right: -10%; bottom: -8%; height: 42%;
+  background:
+    radial-gradient(ellipse 42% 80% at 18% 80%, rgba(28, 72, 120, .55), transparent 70%),
+    radial-gradient(ellipse 38% 70% at 52% 100%, rgba(22, 62, 108, .5), transparent 70%),
+    radial-gradient(ellipse 44% 80% at 86% 86%, rgba(18, 54, 96, .55), transparent 70%);
+  filter: blur(8px);
+}
+
+/* ============ 桌面图标层：铺满整屏的图标网格 ============ */
+/* 整层铺满桌面（底部让开通栏任务栏）：空白处右键菜单、框选、拖放上传都挂在这层上。
+   图标从左上起横排、满行换行，列数由容器宽度自动重算。
+   不允许出现可见竖向滚动条（rail 时代的原生滚动条就是用户截图里那条「进度条」）：
+   溢出不裁切、仍可用滚轮滚动，但滚动条本身隐藏。 */
+.desktop-icons {
+  position: absolute; inset: 0 0 var(--taskbar-h) 0;
+  padding: 10px 10px 0;
+  z-index: 1; border-radius: var(--radius-win);
+  overflow-x: hidden; overflow-y: auto;
+  scrollbar-width: none;          /* Firefox / 新版 Chromium */
+  -ms-overflow-style: none;
+}
+.desktop-icons::-webkit-scrollbar { width: 0; height: 0; display: none; }
 .desktop-icons.drag-over { outline: 2px dashed var(--accent); outline-offset: -4px; background: var(--accent-soft); }
+
 /* 左上开始、从左往右填满一行再换行向下（Windows 桌面语义）。
    列数由容器宽度自动重算：变窄 → 减少列数、增加行数，不会横向溢出。
-   格子宽高由图标大小档位注入的 --di-cell-w / --di-cell-h 决定。 */
+   格子宽高由图标大小档位注入的 --di-cell-w / --di-cell-h 决定（102 / 136 / 86）。 */
 .desktop-grid {
   display: grid; grid-auto-flow: row;
   grid-template-columns: repeat(auto-fill, var(--di-cell-w, 102px));
@@ -31,8 +123,7 @@
   touch-action: none; user-select: none; -webkit-user-select: none;
   justify-self: center;
 }
-/* 桌面图标区直接叠在深色壁纸上：文字 / 悬停 / 徽标都用「壁纸色」令牌，两套主题共用同一组，
-   与 --text / --hover 这类「表面色」刻意分开（否则暗色下会变成黑字压黑壁纸） */
+/* 桌面图标区直接叠在深色壁纸上：文字 / 悬停 / 徽标都用「壁纸色」令牌，两套主题共用同一组 */
 .desktop-icon:hover { background: var(--desk-hover); }
 .desktop-icon.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .desktop-icon.drop-target { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); }
@@ -40,28 +131,41 @@
 .di-icon-wrap.no-shadow { filter: none; }
 .desktop-badge {
   position: absolute; top: -2px; right: -4px; min-width: 16px; height: 16px;
-  border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 10px;
+  border-radius: 8px; background: var(--desk-accent); color: #fff; font-size: 10px;
   display: flex; align-items: center; justify-content: center; padding: 0 4px; font-weight: 600;
+  box-shadow: 0 0 0 2px var(--desk-badge-ring);
 }
 .di-label {
-  font-size: var(--di-label-size, 11.5px); color: var(--desk-text); text-shadow: var(--desk-text-shadow);
+  font-size: var(--di-label-size, 11.5px); color: var(--desk-label); text-shadow: var(--desk-text-shadow);
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   text-align: center;
+}
+/* 就地重命名：输入框落在格子里 */
+.desktop-icon .rename-input {
+  width: 100%; min-width: 0; height: 22px; padding: 0 4px;
+  border: 1px solid rgba(120, 165, 255, .9); border-radius: 6px;
+  background: #0B1A33; color: var(--desk-label); font-size: 12px; text-align: center;
+  outline: none;
 }
 
 /* 系统图标（主目录 / 回收站）：与文件同处一个图标网格，占据左上角前两格 */
 .desktop-sysicon { position: relative; }
-/* 系统图标里用线条画的那几枚吃 --desk-icon，深色壁纸上也保持可读
-   （「主目录」现在是实形文件夹 + 蓝色标识，自身带色，不靠这个令牌） */
 .desktop-sysicon .di-icon-wrap { color: var(--desk-icon); }
 
+/* 空态 / 加载提示：落在网格左上（与第一格对齐），不再让开 rail */
 .desktop-hint {
-  color: var(--desk-text-2); font-size: 12.5px; padding: 12px 10px;
-  text-shadow: var(--desk-text-shadow);
+  color: var(--desk-muted); font-size: 12.5px; padding: 12px 10px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
 }
 .desktop-hint.err { color: var(--desk-err); }
-.desktop-loading { position: absolute; top: 10px; left: 10px; }
+.desktop-loading { position: absolute; left: 20px; top: 20px; }
 
+/* 框选虚框：桌面层自己的强调色（finder 的 --fm-* 令牌不跨窗口作用域） */
+.desktop-icons .marquee {
+  position: absolute; z-index: 3; pointer-events: none;
+  border: 1px solid rgba(120, 165, 255, .9); background: rgba(47, 107, 255, .18);
+  border-radius: 4px;
+}
 
 /* 虚拟应用图标（插件）：服务端 /pa 下的 svg / png。按图标档位缩放，不拉伸、不溢出格子 */
 .app-icon-img { display: block; object-fit: contain; border-radius: 6px; -webkit-user-drag: none; }

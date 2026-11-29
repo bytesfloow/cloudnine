@@ -1,57 +1,61 @@
-/* ============ 任务栏（原底栏 Dock） ============ */
-/* 底部通栏 + 左侧固定应用 + 每窗口一个按钮 + 右侧托盘。
-   纯色材质：--bar-bg 是不透明色（亮色 #F3F3F3），不加背景模糊。 */
+/* ============ 任务栏（阶段 C 改版，对齐可交互原型 index.html 第 286-294 行） ============
+   结构：左 = 固定应用入口（4 项，main 上的旧位置；桌面 rail 拆掉后入口回到这里）
+        + 每窗口一个按钮（20px 图标 + 名称）；右 = 托盘（通知铃 / 传输 / 主题 + 时钟）。
+   材质：原型 --task 的半透明 + 背景模糊，按仓库「全域不使用背景模糊 / 表面一律不透明」
+   的不变式折算成等效不透明色（桌面层令牌 --desk-task，见 desktop.css）。
+   托盘里的弹层仍是普通菜单表面（--menu-bg），亮暗主题跟随全局。 */
 .taskbar {
   position: absolute; left: 0; right: 0; bottom: 0; height: var(--taskbar-h);
-  display: flex; align-items: center; gap: 4px; padding: 0 6px;
-  background: var(--bar-bg);
-  border-top: 1px solid var(--line); z-index: 10000;
-  font-size: 12px; user-select: none;
+  display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  background: var(--desk-task);
+  border-top: 1px solid var(--desk-task-line);
+  color: var(--desk-task-fg);
+  z-index: 10000; font-size: 13px; user-select: none;
 }
-/* 开始按钮：单击开/合开始菜单（docs §1.2） */
-.tb-start {
-  width: 34px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center;
-  border-radius: var(--radius-ctl); color: var(--accent-text);
-}
-.tb-start:hover, .tb-start.open { background: var(--hover); }
-.tb-start:active { background: var(--pressed); }
-.tb-start:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
+/* ---------- 固定应用入口（左） ---------- */
+/* 点击语义：无窗口→新建 / 有可见窗口→切到最上层 / 已聚焦→最小化（Taskbar.jsx 的 launch）。
+   图标下那条短横是 Win11 语义的「运行中 / 当前」。 */
 .tb-pinned { display: flex; align-items: center; gap: 2px; flex: none; }
 .tb-app {
-  position: relative; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
-  border-radius: var(--radius-ctl); transition: background-color .1s;
+  position: relative; width: 34px; height: 34px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--desk-task-fg);
+  transition: background-color .1s;
 }
-.tb-app:hover { background: var(--hover); }
-.tb-app:active { background: var(--pressed); }
-/* 运行中 / 当前窗口：图标下方的短指示条（Win11 语义） */
+.tb-app:hover { background: var(--desk-task-btn-hover); }
+.tb-app:active { background: var(--desk-task-btn); }
+.tb-app:focus-visible { outline: 2px solid var(--desk-task-fg); outline-offset: -2px; }
 .tb-app.running::after,
 .tb-app.active::after {
-  content: ''; position: absolute; left: 50%; bottom: 1px; width: 9px; height: 2px;
-  border-radius: 1px; background: var(--text-2); transform: translateX(-50%);
+  content: ''; position: absolute; left: 50%; bottom: 2px; width: 9px; height: 2px;
+  border-radius: 1px; background: var(--desk-muted); transform: translateX(-50%);
 }
-.tb-app.active::after { width: 15px; background: var(--accent); }
-.tb-app .transfer-badge { position: absolute; top: 1px; right: 0; }
+.tb-app.active::after { width: 15px; background: var(--desk-task-fg); }
+.tb-app .transfer-badge { position: absolute; top: -2px; right: -3px; }
 
-/* 窗口按钮区：每个窗口一个按钮（不是每个类型一个） */
+/* ---------- 左：窗口按钮 ---------- */
 /* 溢出策略见 Taskbar.jsx：算得出放几个就渲染几个，多出来的折叠进「更多」。
    这里刻意不写 overflow —— 一旦裁切，.tb-win-tip 悬停标题浮层会被一起裁掉。 */
 .tb-windows {
-  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 2px;
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px;
 }
-.tb-win-wrap { position: relative; display: flex; flex: 0 1 168px; min-width: 44px; }
+.tb-win-wrap { position: relative; display: flex; flex: 0 1 auto; min-width: 44px; max-width: 190px; }
 .tb-win {
-  width: 100%; min-width: 0; height: 30px; padding: 0 10px;
-  display: flex; align-items: center; gap: 6px; border-radius: var(--radius-ctl);
-  border: 1px solid transparent; background: var(--hover);
-  color: var(--text); font-size: 12px;
+  width: 100%; min-width: 0; max-width: 190px; height: 32px; padding: 0 12px 0 8px;
+  display: flex; align-items: center; gap: 8px;
+  border: 1px solid var(--desk-task-btn-line); border-radius: 8px;
+  background: var(--desk-task-btn); color: var(--desk-task-fg); font-size: 13px;
 }
-.tb-win:hover { background: var(--active); }
-.tb-win:active { background: var(--pressed); }
-.tb-win.active { background: var(--active); border-color: var(--line); }
+.tb-win:hover { background: var(--desk-task-btn-hover); }
+.tb-win:active { background: var(--desk-task-btn-hover); }
+/* 当前聚焦窗口：原型 [aria-pressed="true"] —— 强调色底 + 浅色描边 */
+.tb-win.active,
+.tb-win[aria-pressed='true'] { background: var(--desk-task-btn-on); border-color: var(--desk-task-btn-on-line); }
 /* 最小化：只降文字灰阶，不用整体 opacity（否则文字对比度跟着一起淡） */
-.tb-win.minimized { color: var(--text-3); background: transparent; }
-.tb-win.minimized:hover { color: var(--text); background: var(--hover); }
+.tb-win.minimized { color: rgba(244, 241, 236, .62); background: transparent; border-color: transparent; }
+.tb-win.minimized:hover { color: var(--desk-task-fg); background: var(--desk-task-btn); }
+.tb-win-ico { display: inline-flex; flex: none; width: 20px; height: 20px; align-items: center; justify-content: center; }
 .tb-win-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 悬停标题浮层：向上弹，不遮挡任务栏本身 */
 .tb-win-tip {
@@ -66,13 +70,12 @@
 /* 溢出折叠：「更多」按钮 + 列表弹层。尺寸常量（44 / 4 / 64）与 Taskbar.jsx 一致 */
 .tb-more-wrap { position: relative; display: flex; flex: none; }
 .tb-more {
-  height: 30px; padding: 0 9px; border-radius: var(--radius-ctl); border: 1px solid var(--line);
-  background: var(--hover); color: var(--text); font-size: 12px; white-space: nowrap;
+  height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--desk-task-btn-line);
+  background: var(--desk-task-btn); color: var(--desk-task-fg); font-size: 12px; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 5px;
 }
-.tb-more:hover, .tb-more.open { background: var(--active); }
-.tb-more:active { background: var(--pressed); }
-.tb-more-count { font-variant-numeric: tabular-nums; color: var(--text-2); }
+.tb-more:hover, .tb-more.open { background: var(--desk-task-btn-hover); }
+.tb-more-count { font-variant-numeric: tabular-nums; color: rgba(244, 241, 236, .72); }
 .win-more { width: 260px; max-height: min(52vh, 420px); overflow-y: auto; }
 .win-more-item { display: flex; align-items: center; gap: 7px; }
 .win-more-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
@@ -80,25 +83,45 @@
 .win-more-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .win-more-state { font-size: 11px; color: var(--text-2); flex: none; }
 
-/* 托盘 */
-.tb-tray { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }
-/* 右端「显示桌面」细条：固定 6px，永远不会被窗口按钮挤掉或压缩 */
-.tb-showdesk {
-  width: 6px; align-self: stretch; flex: none; margin-left: 4px;
-  border-left: 1px solid var(--line); border-radius: 0 3px 3px 0;
-}
-.tb-showdesk:hover { background: var(--active); }
-.tb-showdesk:active { background: var(--accent-soft); }
+/* ---------- 右：托盘（通知 / 传输 是实时状态，主题 + 时钟常驻） ---------- */
+.tb-tray { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; color: var(--desk-task-fg); }
 .tray-btn {
-  position: relative; height: 32px; min-width: 30px; padding: 0 7px;
-  display: flex; align-items: center; justify-content: center; gap: 5px;
-  border-radius: var(--radius-ctl); font-variant-numeric: tabular-nums; white-space: nowrap;
+  position: relative; height: 32px; min-width: 32px; padding: 0 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border-radius: 8px; color: inherit; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.tray-btn:hover, .tray-btn.open { background: var(--hover); }
-.tray-btn:active { background: var(--pressed); }
+.tray-btn:hover, .tray-btn.open { background: var(--desk-task-hover); }
+.tray-btn:active { background: var(--desk-task-hover); }
+/* 时钟：13px、右对齐、左右 4px（原型 .tray .clock） */
+.tray-clock { font-size: 13px; line-height: 20px; text-align: right; padding: 0 4px; }
+.tray-theme { flex: none; }
+/* 传输：图标下一条迷你进度（有任务才渲染），右上角是进行中的任务数 */
+.tray-transfers { width: 32px; padding: 0; }
+.tray-progress {
+  position: absolute; left: 8px; right: 8px; bottom: 5px; height: 2px; border-radius: 1px;
+  background: rgba(244, 241, 236, .28); overflow: hidden;
+}
+.tray-progress i { display: block; height: 100%; border-radius: 1px; background: var(--desk-task-fg); transition: width .18s linear; }
+/* 任务数徽标：两位数（10+）在 32px 按钮里也要不压图标，比默认小一号并推到角上 */
+.tray-transfers .transfer-badge {
+  position: absolute; top: -3px; right: -4px; height: 14px; min-width: 14px; padding: 0 3px;
+  border-radius: 7px; font-size: 9px; line-height: 14px;
+}
+/* 通知铃：未读时右上一个点（与旧版一致），铃铛本身只在有通知时出现 */
+.tray-bell { width: 32px; padding: 0; }
 .tb-tray .avatar-btn { width: 24px; height: 24px; font-size: 12px; }
-.tray-clock { font-size: 12px; line-height: 1.2; }
-.tray-transfers .transfer-badge { margin-left: 2px; }
+
+/* 时钟弹层底部的系统条：改版前占着任务栏右侧的入口（开始 / 传输 / 磁盘 / 账户）都在这里 */
+.tray-sysbar {
+  display: flex; align-items: center; justify-content: flex-end; gap: 2px;
+  margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line);
+}
+.tray-sysbtn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 32px; height: 32px; padding: 0 8px; border-radius: var(--radius-ctl); color: var(--text-2);
+}
+.tray-sysbtn:hover { background: var(--hover); color: var(--text); }
+.tray-sysbtn .transfer-badge { position: absolute; top: 0; right: -2px; }
 
 /* 托盘内容：原顶栏托盘样式，T8 删除顶栏后迁到这里 */
 .transfer-badge {
@@ -107,7 +130,7 @@
   background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700;
 }
 .bell { position: relative; display: inline-flex; }
-/* 未读点用 --danger-text（暗色下是浅红）：--danger 是填充红，压在 #2b2b2b 任务栏上只有 2.5:1 */
+/* 未读点用 --danger-text（暗色下是浅红）：--danger 是填充红，压在任务栏上只有 2.5:1 */
 .bell .dot { position: absolute; top: -1px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger-text); }
 .avatar-btn {
   width: 19px; height: 19px; border-radius: 50%; background: linear-gradient(135deg, var(--avatar-a), var(--avatar-b));
@@ -133,7 +156,8 @@
 /* 托盘弹层：与开始菜单共用 store.popover 槽位，视觉复用内容类，位置向上弹 */
 .tb-pop-wrap { position: relative; display: flex; }
 .tb-popover {
-  position: absolute; bottom: calc(100% + 8px); right: 0; width: 280px; z-index: 10001;
+  position: absolute; bottom: calc(100% + 8px); right: 0; width: 300px; max-height: min(60vh, 520px); overflow-y: auto;
+  z-index: 10001;
   background: var(--menu-bg);
   border: 1px solid var(--line); border-radius: var(--radius-menu); box-shadow: var(--shadow-menu); padding: 6px;
   animation: tb-pop .12s ease-out;
