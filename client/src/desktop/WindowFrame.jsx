@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   useStore, focusWindow, closeWindow, minimizeWindow, toggleMaxWindow, commitRect,
   applySnap, beginMoveFromSpecial,
@@ -61,6 +61,24 @@ export default function WindowFrame({ win, focused, children }) {
   // 确认框不在这一层：closeWindow 统一拦，所以任务栏右键「关闭窗口」等入口同样会问。
   const s = useStore();
   const dirty = !!s.dirtyWindows[win.id];
+
+  // 恢复上次几何时可能已经放不下（换了分辨率 / 窗口更高 / 上次拖到右边）：
+  // 首帧把它拉回可用区域（右/下各留 8px，下边给任务栏），并让开左侧 rail：
+  // 桌面的应用入口在 rail 里，窗口首帧盖住它会让 rail 整体点不到。
+  // 只在挂载时做一次，不动用户拖动后的位置（拖动本身允许窗口底部落在任务栏后面）。
+  const clampedRef = useRef(false);
+  useEffect(() => {
+    if (clampedRef.current) return;
+    clampedRef.current = true;
+    if (rect.max || win.snap) return;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    // rail 只负责「不盖住」：最小左边界取 rail 右边 +8；rail 让位迁到 store 后这里自动变成 no-op
+    const rail = document.querySelector('.rail');
+    const minX = rail ? Math.round(rail.getBoundingClientRect().right) + 8 : 0;
+    const nx = Math.min(Math.max(minX, rect.x), Math.max(minX, vw - rect.w - 8));
+    const ny = Math.min(Math.max(0, rect.y), Math.max(0, vh - SHELL_BOTTOM_H - 8 - rect.h));
+    if (nx !== rect.x || ny !== rect.y) commitRect(win.id, { x: nx, y: ny });
+  }, []);
 
   // 拖动/缩放：直接操作 DOM，pointerup 时提交，避免整棵树重渲染
   function startDrag(e) {
