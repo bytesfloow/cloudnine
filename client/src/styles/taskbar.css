@@ -1,5 +1,6 @@
 /* ============ 任务栏（阶段 C 改版，对齐可交互原型 index.html 第 286-294 行） ============
-   结构：左 = 每窗口一个按钮（20px 图标 + 名称）；右 = 托盘（主题切换 + 时钟）。
+   结构：左 = 固定应用入口（4 项，main 上的旧位置；桌面 rail 拆掉后入口回到这里）
+        + 每窗口一个按钮（20px 图标 + 名称）；右 = 托盘（通知铃 / 传输 / 主题 + 时钟）。
    材质：原型 --task 的半透明 + 背景模糊，按仓库「全域不使用背景模糊 / 表面一律不透明」
    的不变式折算成等效不透明色（桌面层令牌 --desk-task，见 desktop.css）。
    托盘里的弹层仍是普通菜单表面（--menu-bg），亮暗主题跟随全局。 */
@@ -11,6 +12,27 @@
   color: var(--desk-task-fg);
   z-index: 10000; font-size: 13px; user-select: none;
 }
+
+/* ---------- 固定应用入口（左） ---------- */
+/* 点击语义：无窗口→新建 / 有可见窗口→切到最上层 / 已聚焦→最小化（Taskbar.jsx 的 launch）。
+   图标下那条短横是 Win11 语义的「运行中 / 当前」。 */
+.tb-pinned { display: flex; align-items: center; gap: 2px; flex: none; }
+.tb-app {
+  position: relative; width: 34px; height: 34px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--desk-task-fg);
+  transition: background-color .1s;
+}
+.tb-app:hover { background: var(--desk-task-btn-hover); }
+.tb-app:active { background: var(--desk-task-btn); }
+.tb-app:focus-visible { outline: 2px solid var(--desk-task-fg); outline-offset: -2px; }
+.tb-app.running::after,
+.tb-app.active::after {
+  content: ''; position: absolute; left: 50%; bottom: 2px; width: 9px; height: 2px;
+  border-radius: 1px; background: var(--desk-muted); transform: translateX(-50%);
+}
+.tb-app.active::after { width: 15px; background: var(--desk-task-fg); }
+.tb-app .transfer-badge { position: absolute; top: -2px; right: -3px; }
 
 /* ---------- 左：窗口按钮 ---------- */
 /* 溢出策略见 Taskbar.jsx：算得出放几个就渲染几个，多出来的折叠进「更多」。

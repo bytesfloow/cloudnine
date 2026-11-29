@@ -2,12 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   useStore, getState, setTheme, openWindow, openPopover, closePopover, openContextMenu,
   activateNotification, toggleWindow, activateOrOpen, focusWindow, minimizeWindow,
-  toggleMaxWindow, closeWindow, toggleShowDesktop, fmtSize,
+  toggleMaxWindow, closeWindow, toggleShowDesktop, fmtSize, appLaunchProps,
 } from '../store.js';
 import { addUpload, uploadStats } from '../transfers.js';
 import { changePasswordFlow, logoutFlow } from './account.js';
 import StartMenu from './StartMenu.jsx';
-import { appForWindow, AppIcon } from '../apps/registry.jsx';
+import { appForWindow, AppIcon, TASKBAR_APPS } from '../apps/registry.jsx';
 import { IconBell, IconWindows, IconDisk, IconTransfer } from '../icons.jsx';
 import { IconSun, IconMoon, FolderIcon, TrashFolderIcon } from '../windows/finder/FinderIcons.jsx';
 
@@ -20,6 +20,12 @@ import { IconSun, IconMoon, FolderIcon, TrashFolderIcon } from '../windows/finde
 const WIN_GAP = 4;
 const WIN_MIN_W = 44;
 const MORE_W = 64;
+
+// 固定应用入口（4 项，顺序来自 apps/registry.jsx 的 taskbar: true）：
+// 桌面回到铺满整屏的图标网格后，应用入口不能再挂在 rail 上，回到任务栏左侧 ——
+// 也是 main 上的旧行为（改版前这里就是 .tb-app 固定项）。
+// ⚠️ 类名 / title 钩子保持 .tb-app[title=…]：既有用例与插件都按它找入口。
+const PINNED = TASKBAR_APPS;
 
 export default function Taskbar() {
   const s = useStore();
@@ -108,12 +114,48 @@ export default function Taskbar() {
   const p2 = (n) => String(n).padStart(2, '0');
   const clockText = `${now.getMonth() + 1}月${now.getDate()}日  ${p2(now.getHours())}:${p2(now.getMinutes())}`;
 
+  // 固定项：单击 = 无窗口则新建 / 有可见窗口切到最上层 / 已聚焦则最小化（docs §1.2）
+  function launch(app) {
+    const st = getState();
+    const visible = st.windows
+      .filter((w) => w.type === app.windowType && !w.minimized)
+      .sort((a, b) => b.z - a.z)[0];
+    if (visible) return toggleWindow(visible.id);
+    activateOrOpen(app.windowType, appLaunchProps(app, st));
+  }
+
   // 溢出到「更多」里的窗口
   const shownWins = s.windows.length > fitCount ? s.windows.slice(0, Math.max(1, fitCount)) : s.windows;
   const overflowWins = s.windows.slice(shownWins.length);
 
   return (
     <div className="taskbar" onContextMenu={blankMenu} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={dropUpload}>
+      {/* 固定应用区：图标常驻。桌面没有 rail 了，这四个入口的归宿（main 上的旧位置）。 */}
+      <div className="tb-pinned">
+        {PINNED.map((app) => {
+          const type = app.windowType;
+          const running = s.windows.some((w) => w.type === type);
+          const active = s.windows.some((w) => w.type === type && w.id === s.focusId && !w.minimized);
+          return (
+            <button
+              key={app.id}
+              type="button"
+              className={`tb-app${running ? ' running' : ''}${active ? ' active' : ''}`}
+              title={app.name}
+              aria-label={app.name}
+              onClick={() => launch(app)}
+              onDragOver={type === 'transfers' ? (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } : undefined}
+              onDrop={type === 'transfers' ? dropUpload : undefined}
+            >
+              <AppIcon app={app} size={20} {...(app.iconProps ? app.iconProps(s) : null)} />
+              {type === 'transfers' && stats.activeCount > 0 && (
+                <span className="transfer-badge">{stats.activeCount}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       {/* 左：每个窗口一个按钮（同类型多开时绝不能按 type 去重，docs §5.3 ④） */}
       <div className="tb-windows" ref={winsRef}>
         {shownWins.map((w) => {

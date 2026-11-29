@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   useStore, getState, setState, openWindow, openContextMenu, bus, notify,
   setDesktopSel, setDesktopSort, setDesktopShowHidden, setDesktopIconSize, setClipboard, joinPath, basename, confirmDialog,
-  openApp, setAppDesktopVisible, activateOrOpen, appLaunchProps,
+  openApp, setAppDesktopVisible,
 } from '../store.js';
 import { api } from '../api.js';
-// 桌面图标与文件窗口同源：48×48 彩色图标组件（阶段 A 起 FinderIcons 是唯一真源），
-// 不再用 icons.jsx 里那套旧的 FileIcon / 实心桶，避免同一个文件夹在两处长得不一样。
-import { FileTypeIcon, FolderIcon, HomeFolderIcon, TrashFolderIcon } from '../windows/finder/FinderIcons.jsx';
-import { desktopApps, AppIcon, TASKBAR_APPS } from '../apps/registry.jsx';
+// 桌面图标与文件窗口同源：都用 FinderIcons 里那套 48×48 彩色图标（阶段 A 起它是唯一真源），
+// 不再用 icons.jsx 里旧的 FileIcon / 实心桶 —— 同一个文件夹在桌面和文件窗口长得必须一样。
+import { FileTypeIcon, HomeFolderIcon, TrashFolderIcon } from '../windows/finder/FinderIcons.jsx';
+import { desktopApps, AppIcon } from '../apps/registry.jsx';
 import {
   createItem, uploadTo, uploadDropped, copyToClipboard, cutToClipboard, pasteInto,
   trashItems, renameItem, downloadItem, downloadItems, compressItems, extractItem,
@@ -24,17 +24,17 @@ const DRAG_TYPE = 'application/x-cloudnine';
 // 超出的部分明确提示「去文件资源管理器看」，不做静默截断。
 const MAX_ICONS = 400;
 
-// 桌面改为左侧 rail（分组快捷方式栏）后，图标不再在壁纸上铺一片网格：
-// 每组内部是 2 列卡片，列宽由 rail 宽度均分（CSS 的 repeat(2, minmax(0,1fr))），
-// 卡片的图标容器固定、名称单行省略，任何宽度下都不会横向溢出或被裁。
+// 图标网格：左上开始、从左往右填满一行再换行向下（Windows 桌面语义）
+// 列数不再手工算：CSS 用 repeat(auto-fill, 格子宽) 按容器宽度自动重算，
+// 窗口变窄自然减少列数、增加行数，不存在横向溢出后的裁切。
 
-// 三档图标大小：卡片宽度固定（rail 220 / 2 列 → 卡片 96），档位只控制
-// 「图标字形尺寸 + 名称字号」，卡片位置与列数不受影响。
-// medium 是默认档：字形 40 = 原型 rail 的 40×40 图标容器。
+// 三档图标大小：图标绘制尺寸与格子尺寸必须一起变，
+// 否则大图标会顶到相邻标签、小图标又会留下大片空白。
+// medium 是默认档，数值与改造前的 102×88 / 52px 一致，默认观感不变。
 const ICON_TIERS = {
-  large: { label: '大图标', icon: 48, box: 48, labelSize: 12.5 },
-  medium: { label: '中等图标', icon: 40, box: 40, labelSize: 12 },
-  small: { label: '小图标', icon: 32, box: 32, labelSize: 11.5 },
+  large: { label: '大图标', icon: 64, sys: 60, cellW: 136, cellH: 116, labelSize: 12.5 },
+  medium: { label: '中等图标', icon: 52, sys: 48, cellW: 102, cellH: 88, labelSize: 11.5 },
+  small: { label: '小图标', icon: 32, sys: 32, cellW: 86, cellH: 68, labelSize: 11 },
 };
 const ICON_TIER_ORDER = ['large', 'medium', 'small'];
 
@@ -121,20 +121,6 @@ export default function DesktopIcons() {
   const selectedPaths = useMemo(() => selectedEntries.map((e) => joinPath(cwd, e.name)), [selectedEntries, cwd]);
   const shownFiles = files.length > MAX_ICONS ? files.slice(0, MAX_ICONS) : files;
 
-  // rail 分组：文件夹 / 文件。两组各自保持「排序方式」的相对顺序，只把两类拆开；
-  // shownFiles 是从 files 头部切片的，所以数组下标就是 files 里的下标 ——
-  // Shift 连选 / 空格切换仍按同一套顺序算，行为不变。
-  const shownIndexed = shownFiles.map((entry, idx) => ({ entry, idx }));
-  const dirItems = shownIndexed.filter((x) => x.entry.type === 'dir');
-  const fileItems = shownIndexed.filter((x) => x.entry.type !== 'dir');
-
-  // 内置应用的 rail 图标（「应用」组）：任务栏改版成「只放窗口按钮」后，
-  // 文件 / 终端 / 记事本 / 传输 这四个常用入口不能只剩下「开始菜单里翻」，
-  // 正好落在原型「应用」分组里（原型也是应用快捷方式 + 插件图标同组）。
-  // ⚠️ 类名保留 .tb-app：这四个入口改版前是任务栏固定项，
-  // 既有用例（scripts/uitest.mjs、uitest-openwith.mjs）与插件仍按 .tb-app[title] 找它们。
-  const railApps = TASKBAR_APPS;
-
   // 虚拟应用图标（插件）：排在系统图标之后、真实文件图标之前，与文件同处一个网格。
   // 顺序固定按注册表 order（不受桌面「排序方式」影响）；也不进桌面选中集
   // （desktopSel 只装文件名），所以框选 / Ctrl+A / Delete / F2 / 批量删除都碰不到它们。
@@ -143,9 +129,9 @@ export default function DesktopIcons() {
     [s.plugins, s.desktopAppsHidden],
   );
 
-  // 系统图标（主目录 / 回收站）：rail 的「位置」组，永远排在最前两格；
-  // 双击才打开，单击只选中。「主目录」的底就是普通文件夹（它打开的就是文件根这一层），
-  // 只在正面多一枚系统标识 —— 与文件窗口侧栏用的是同一枚图标。
+  // 系统图标（主目录 / 回收站）：与文件同处一个图标网格，占据左上角前两格，
+  // 排列逻辑和 Windows 桌面快捷方式一致；双击才打开，单击只选中。
+  // 「主目录」的底就是普通文件夹（它打开的就是文件根这一层），只在正面右下角多一枚系统标识。
   const sysItems = [
     { key: '__root__', label: '主目录', Icon: HomeFolderIcon, trash: false },
     { key: '__trash__', label: '回收站', Icon: TrashFolderIcon, trash: true },
@@ -485,57 +471,6 @@ export default function DesktopIcons() {
   }), [cwd, selectedPaths, selectedEntries, files, anchor]);
 
   // ---------- 渲染 ----------
-  // 卡片：纵向卡片（40×40 图标容器 + 单行名称）。
-  // class 同时保留 desktop-icon / di-label / di-icon-wrap 这些既有钩子，行为逻辑不变。
-  const icoStyle = { width: tier.box, height: tier.box };
-  const labelStyle = { fontSize: `${tier.labelSize}px` };
-
-  // 内置应用卡片的图标：文件窗口用彩色文件夹（与侧栏 / 任务栏同一枚），其余用注册表里的应用图标
-  const railAppIcon = (app) => (app.windowType === 'finder'
-    ? <FolderIcon size={tier.icon} />
-    : <AppIcon app={app} size={tier.icon} />);
-
-  const launchRailApp = (app) => {
-    const st = getState();
-    activateOrOpen(app.windowType, appLaunchProps(app, st));
-  };
-
-  const fileCard = ({ entry, idx }) => {
-    const isSel = sel.includes(entry.name);
-    const path = joinPath(cwd, entry.name);
-    return (
-      <div
-        key={entry.name}
-        data-entry={entry.name}
-        className={`desktop-icon desk-item${isSel ? ' selected' : ''}${dropTarget === path ? ' drop-target' : ''}`}
-        aria-selected={isSel ? 'true' : 'false'}
-        draggable={renaming !== entry.name}
-        onClick={(e) => clickItem(e, entry, idx)}
-        onDoubleClick={() => { if (renaming) return; openEntry(entry, cwd); }}
-        onContextMenu={(e) => itemMenu(e, entry)}
-        onDragStart={(e) => onDragStart(e, entry)}
-        onDragOver={(e) => {
-          if (entry.type !== 'dir') return;
-          e.preventDefault();
-          e.stopPropagation();
-          setDropTarget(path);
-        }}
-        onDragLeave={() => setDropTarget((t) => (t === path ? null : t))}
-        onDrop={(e) => onDropOnFolder(e, entry)}
-        title={entry.name}
-      >
-        <span className={`desk-ico di-icon-wrap${entry.type === 'dir' ? ' no-shadow' : ''}`} style={icoStyle}>
-          <FileTypeIcon name={entry.name} type={entry.type} size={tier.icon} />
-        </span>
-        {renaming === entry.name ? (
-          <RenameInput value={entry.name} onSubmit={(v) => submitRename(entry.name, v)} onCancel={() => setRenaming(null)} />
-        ) : (
-          <span className="nm di-label" style={labelStyle}>{entry.name}</span>
-        )}
-      </div>
-    );
-  };
-
   return (
     <>
       <div
@@ -570,119 +505,98 @@ export default function DesktopIcons() {
           <div className="desktop-hint">桌面为空 · 在此右键新建文件或上传</div>
         )}
 
-        <nav className="rail" aria-label="桌面快捷方式">
-          <div className="rail-group">
-            <div className="rail-h">位置</div>
-            <div className="desktop-grid rail-grid">
-              {sysItems.map((it) => (
-                <div
-                  key={it.key}
-                  className={`desktop-icon desk-item desktop-sysicon${sysSel === it.key ? ' selected' : ''}${dropTarget === it.key ? ' drop-target' : ''}`}
-                  aria-selected={sysSel === it.key ? 'true' : 'false'}
-                  title={it.label}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); setSysSel(it.key); setDesktopSel([]); setAppSel(null); setState({ focusId: null }); }}
-                  onDoubleClick={(e) => { e.stopPropagation(); openSys(it.key); }}
-                  onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); sysMenu(e, it.key); }}
-                  onDragOver={it.trash ? (e) => { e.preventDefault(); e.stopPropagation(); setDropTarget(it.key); } : undefined}
-                  onDragLeave={it.trash ? () => setDropTarget((t) => (t === it.key ? null : t)) : undefined}
-                  onDrop={it.trash ? onDropOnTrash : undefined}
-                >
-                  <span className="desk-ico di-icon-wrap" style={icoStyle}>
-                    <it.Icon size={tier.icon} />
-                    {it.trash && s.trashCount > 0 && <span className="badge desktop-badge">{s.trashCount}</span>}
-                  </span>
-                  <span className="nm di-label" style={labelStyle}>{it.label}</span>
-                </div>
-              ))}
+        <div
+          className="desktop-grid"
+          style={{
+            '--di-cell-w': `${tier.cellW}px`,
+            '--di-cell-h': `${tier.cellH}px`,
+            '--di-label-size': `${tier.labelSize}px`,
+          }}
+        >
+          {sysItems.map((it) => (
+            <div
+              key={it.key}
+              className={`desktop-icon desktop-sysicon${sysSel === it.key ? ' selected' : ''}${dropTarget === it.key ? ' drop-target' : ''}`}
+              title={it.label}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); setSysSel(it.key); setDesktopSel([]); setAppSel(null); setState({ focusId: null }); }}
+              onDoubleClick={(e) => { e.stopPropagation(); openSys(it.key); }}
+              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); sysMenu(e, it.key); }}
+              onDragOver={it.trash ? (e) => { e.preventDefault(); e.stopPropagation(); setDropTarget(it.key); } : undefined}
+              onDragLeave={it.trash ? () => setDropTarget((t) => (t === it.key ? null : t)) : undefined}
+              onDrop={it.trash ? onDropOnTrash : undefined}
+            >
+              <span className="di-icon-wrap">
+                <it.Icon size={tier.sys} />
+              </span>
+              <span className="di-label">{it.label}</span>
+              {it.trash && s.trashCount > 0 && <span className="desktop-badge">{s.trashCount}</span>}
             </div>
-          </div>
+          ))}
 
-          <div className="rail-group">
-            <div className="rail-h">应用</div>
-            <div className="desktop-grid rail-grid">
-              {railApps.map((app) => (
-                <div
-                  key={app.id}
-                  data-railapp={app.id}
-                  className={`desktop-icon desk-item desktop-launcher tb-app${appSel === app.id ? ' selected' : ''}`}
-                  aria-selected={appSel === app.id ? 'true' : 'false'}
-                  title={app.name}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setAppSel(app.id);
-                    setDesktopSel([]);
-                    setSysSel(null);
-                    setAnchor(null);
-                    setState({ focusId: null });
-                    // 应用快捷键保留改版前（任务栏固定项）的单击即开；已开着就置顶，
-                    // 所以双击的第二次点击不会再开一个窗口。文件 / 文件夹卡片仍是双击才打开。
-                    launchRailApp(app);
-                  }}
-                  // 「传输」入口同时是拖放目标：把系统文件拖到它上面 = 上传到主目录
-                  //（改版前这个职责挂在任务栏的固定项「传输」上，入口搬家后行为跟着搬）
-                  onDragOver={app.windowType === 'transfers'
-                    ? (e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; }
-                    : undefined}
-                  onDrop={app.windowType === 'transfers'
-                    ? (e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      const files = [...(e.dataTransfer.files || [])];
-                      if (files.length) uploadDropped(cwd, files);
-                    }
-                    : undefined}
-                >
-                  <span className="desk-ico di-icon-wrap" style={icoStyle}>{railAppIcon(app)}</span>
-                  <span className="nm di-label" style={labelStyle}>{app.name}</span>
-                </div>
-              ))}
-              {apps.map((app) => (
-                <div
-                  key={app.id}
-                  data-app={app.id}
-                  className={`desktop-icon desk-item desktop-appicon${appSel === app.id ? ' selected' : ''}`}
-                  aria-selected={appSel === app.id ? 'true' : 'false'}
-                  title={app.name}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setAppSel(app.id);
-                    setDesktopSel([]);
-                    setSysSel(null);
-                    // 同时清框选锚点：否则先框选 / 点过文件再点插件图标，
-                    // 之后 Shift 点文件会按旧 anchor 连选出一串（docs §1.7）
-                    setAnchor(null);
-                    setState({ focusId: null }); // 点桌面图标：焦点回到桌面
-                  }}
-                  onDoubleClick={(e) => { e.stopPropagation(); openApp(app); }}
-                  onContextMenu={(e) => appMenu(e, app)}
-                >
-                  <span className="desk-ico di-icon-wrap" style={icoStyle}><AppIcon app={app} size={tier.icon} /></span>
-                  <span className="nm di-label" style={labelStyle}>{app.name}</span>
-                </div>
-              ))}
+          {apps.map((app) => (
+            <div
+              key={app.id}
+              data-app={app.id}
+              className={`desktop-icon desktop-appicon${appSel === app.id ? ' selected' : ''}`}
+              title={app.name}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setAppSel(app.id);
+                setDesktopSel([]);
+                setSysSel(null);
+                // 同时清框选锚点：否则先框选 / 点过文件再点插件图标，
+                // 之后 Shift 点文件会按旧 anchor 连选出一串（docs §1.7）
+                setAnchor(null);
+                setState({ focusId: null }); // 点桌面图标：焦点回到桌面
+              }}
+              onDoubleClick={(e) => { e.stopPropagation(); openApp(app); }}
+              onContextMenu={(e) => appMenu(e, app)}
+            >
+              <span className="di-icon-wrap"><AppIcon app={app} size={tier.icon} /></span>
+              <span className="di-label">{app.name}</span>
             </div>
-          </div>
+          ))}
 
-          {dirItems.length > 0 && (
-            <div className="rail-group">
-              <div className="rail-h">文件夹</div>
-              <div className="desktop-grid rail-grid">{dirItems.map(fileCard)}</div>
-            </div>
-          )}
-
-          {fileItems.length > 0 && (
-            <div className="rail-group">
-              <div className="rail-h">文件</div>
-              <div className="desktop-grid rail-grid">{fileItems.map(fileCard)}</div>
-            </div>
-          )}
-        </nav>
+          {shownFiles.map((entry, idx) => {
+            const isSel = sel.includes(entry.name);
+            const path = joinPath(cwd, entry.name);
+            return (
+              <div
+                key={entry.name}
+                data-entry={entry.name}
+                className={`desktop-icon${isSel ? ' selected' : ''}${dropTarget === path ? ' drop-target' : ''}`}
+                draggable={renaming !== entry.name}
+                onClick={(e) => clickItem(e, entry, idx)}
+                onDoubleClick={() => { if (renaming) return; openEntry(entry, cwd); }}
+                onContextMenu={(e) => itemMenu(e, entry)}
+                onDragStart={(e) => onDragStart(e, entry)}
+                onDragOver={(e) => {
+                  if (entry.type !== 'dir') return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDropTarget(path);
+                }}
+                onDragLeave={() => setDropTarget((t) => (t === path ? null : t))}
+                onDrop={(e) => onDropOnFolder(e, entry)}
+                title={entry.name}
+              >
+                <span className={`di-icon-wrap${entry.type === 'dir' ? ' no-shadow' : ''}`}>
+                  <FileTypeIcon name={entry.name} type={entry.type} size={tier.icon} />
+                </span>
+                {renaming === entry.name ? (
+                  <RenameInput value={entry.name} onSubmit={(v) => submitRename(entry.name, v)} onCancel={() => setRenaming(null)} />
+                ) : (
+                  <span className="di-label">{entry.name}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
 
         {files.length > shownFiles.length && (
-          <div className="desktop-hint" style={{ top: 'auto', bottom: 8 }}>
+          <div className="desktop-hint">
             共 {files.length} 项，桌面只显示前 {MAX_ICONS} 项；其余请在「文件资源管理器」中查看。
           </div>
         )}

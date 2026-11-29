@@ -1,10 +1,12 @@
 /* ============================================================================
-   桌面层 · 壁纸 / rail / 任务栏留白（阶段 C）
+   桌面层 · 壁纸 / 图标网格 / 任务栏留白
    ----------------------------------------------------------------------------
    设计来源：`云桌面文件管理器设计稿/可交互原型/index.html`
-     第 100-135 行  壁纸 / rail / desk-item / badge
+     第 100-135 行  壁纸 / desk-item / badge
      第 286-294 行  任务栏 / 托盘 / 时钟（样式在 taskbar.css，此文件只管留白）
-     第 819-841 行  rail 的分组结构（位置 / 应用 / 文件夹 / 文件）
+
+   图标布局 = 铺满整屏的网格（main 上的旧行为）：左上起横排、满行换行，
+   列数由容器宽度自动重算；阶段 C 的 220px rail 已按用户裁定撤掉。
 
    令牌全部是 --desk-*，**只挂在桌面根节点上**：不覆盖全局的 --text-2 /
    --hover / --accent / --radius-* 等语义令牌，窗口与其它页面一像素不变。
@@ -18,7 +20,6 @@
   overflow: hidden;
 
   /* ---------- 桌面层令牌（亮色 / 暗色只在 task 与 scrim 上有差别） ---------- */
-  --desk-rail: 220px;
   /* 任务栏底色：原型 --task 是 rgba(10,18,34,.72) + 背景模糊。
      仓库有一条从阶段 3 起的不变式（docs §0 决策 6 / core 有断言）：
      全域不使用背景模糊、任务栏 / 窗口都是不透明 rgb() 表面。
@@ -38,7 +39,7 @@
   --desk-item-hover: rgba(255, 255, 255, .08);
   --desk-item-press: rgba(255, 255, 255, .05);
   --desk-pill: rgba(47, 107, 255, .4);
-  /* 桌面层自己的强调色：徽标 / 选中胶囊与原型一致（#2F6BFF）；
+  /* 桌面层自己的强调色：徽标与选中描边与原型一致（#2F6BFF）；
      不改全局 --accent（#0a7cff，窗口与其它页面在用） */
   --desk-accent: #2F6BFF;
   --desk-badge-ring: #0B1A33;
@@ -90,106 +91,74 @@
   filter: blur(8px);
 }
 
-/* ============ 桌面图标层（rail 容器） ============ */
-/* 整层仍然铺满桌面：空白处右键菜单、框选、拖放上传都挂在这层上，
-   行为与改版前完全一致；图标本身收进左侧 rail，不再在壁纸上铺一片网格。 */
+/* ============ 桌面图标层：铺满整屏的图标网格 ============ */
+/* 整层铺满桌面（底部让开通栏任务栏）：空白处右键菜单、框选、拖放上传都挂在这层上。
+   图标从左上起横排、满行换行，列数由容器宽度自动重算。
+   不允许出现可见竖向滚动条（rail 时代的原生滚动条就是用户截图里那条「进度条」）：
+   溢出不裁切、仍可用滚轮滚动，但滚动条本身隐藏。 */
 .desktop-icons {
   position: absolute; inset: 0 0 var(--taskbar-h) 0;
-  z-index: 1;
-  overflow: hidden;
+  padding: 10px 10px 0;
+  z-index: 1; border-radius: var(--radius-win);
+  overflow-x: hidden; overflow-y: auto;
+  scrollbar-width: none;          /* Firefox / 新版 Chromium */
+  -ms-overflow-style: none;
 }
-.desktop-icons.drag-over { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.desktop-icons::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.desktop-icons.drag-over { outline: 2px dashed var(--accent); outline-offset: -4px; background: var(--accent-soft); }
 
-/* ---------- 左侧快捷方式栏（rail） ---------- */
-.rail {
-  position: absolute; left: 0; top: 0; bottom: 0; width: var(--desk-rail);
-  padding: 16px 10px 8px 14px;
-  overflow-y: auto; overflow-x: hidden;
-  z-index: 2; scrollbar-width: thin;
+/* 左上开始、从左往右填满一行再换行向下（Windows 桌面语义）。
+   列数由容器宽度自动重算：变窄 → 减少列数、增加行数，不会横向溢出。
+   格子宽高由图标大小档位注入的 --di-cell-w / --di-cell-h 决定（102 / 136 / 86）。 */
+.desktop-grid {
+  display: grid; grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fill, var(--di-cell-w, 102px));
+  grid-auto-rows: var(--di-cell-h, 88px);
+  column-gap: 6px; row-gap: 0; align-content: start; justify-content: start;
+  padding-bottom: 4px;
 }
-.rail-group { margin-bottom: 8px; }
-.rail-group:last-child { margin-bottom: 0; }
-/* 分组标题：12/16、--desk-muted、500、.04em */
-.rail-h {
-  font-size: 12px; line-height: 16px; color: var(--desk-muted); font-weight: 500;
-  letter-spacing: .04em; padding: 0 6px 4px; user-select: none;
+.desktop-icon {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  width: calc(var(--di-cell-w, 102px) - 8px); padding: 6px 2px; border-radius: var(--radius-menu); cursor: default;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  justify-self: center;
 }
-/* 每组 2 列（列宽随 rail 宽度均分，卡片不溢出） */
-.desktop-grid.rail-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-flow: row;
-  grid-auto-rows: auto;
-  gap: 4px 4px;
-  align-content: start; justify-content: stretch;
+/* 桌面图标区直接叠在深色壁纸上：文字 / 悬停 / 徽标都用「壁纸色」令牌，两套主题共用同一组 */
+.desktop-icon:hover { background: var(--desk-hover); }
+.desktop-icon.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.desktop-icon.drop-target { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); }
+.di-icon-wrap { position: relative; filter: drop-shadow(0 3px 6px var(--desk-icon-shadow)); }
+.di-icon-wrap.no-shadow { filter: none; }
+.desktop-badge {
+  position: absolute; top: -2px; right: -4px; min-width: 16px; height: 16px;
+  border-radius: 8px; background: var(--desk-accent); color: #fff; font-size: 10px;
+  display: flex; align-items: center; justify-content: center; padding: 0 4px; font-weight: 600;
+  box-shadow: 0 0 0 2px var(--desk-badge-ring);
 }
-
-/* ---------- 桌面卡片（纵向：40×40 图标容器 + 单行名称） ---------- */
-.desk-item {
-  display: flex; flex-direction: column; align-items: center; gap: 4px;
-  padding: 6px 4px 4px; min-width: 0; width: 100%;
-  border: 1px solid transparent; border-radius: 10px;
-  background: transparent; color: var(--desk-label);
-  cursor: default; user-select: none; -webkit-user-select: none; touch-action: none;
+.di-label {
+  font-size: var(--di-label-size, 11.5px); color: var(--desk-label); text-shadow: var(--desk-text-shadow);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: center;
 }
-.desk-item:hover { background: var(--desk-item-hover); }
-.desk-item:active { background: var(--desk-item-press); }
-/* 选中：卡片底 + 名称蓝底胶囊（与原型 aria-selected 一致；.selected 供既有逻辑/用例复用） */
-.desk-item.selected,
-.desk-item[aria-selected='true'] { background: var(--desk-item-hover); }
-.desk-item.selected .nm,
-.desk-item[aria-selected='true'] .nm {
-  font-weight: 500; background: var(--desk-pill); border-radius: 6px; padding: 1px 6px;
-  -webkit-box-decoration-break: clone; box-decoration-break: clone;
-}
-.desk-item.drop-target { background: var(--desk-pill); box-shadow: inset 0 0 0 1px var(--desk-task-btn-on-line); }
-
-/* 名称：12/16 单行省略 —— 名字再长也不折行、不把卡片撑高 */
-.desk-item .nm {
-  font-size: 12px; line-height: 16px; text-align: center;
-  width: 100%; max-width: 100%; min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
-}
-
-/* 图标容器：固定 40×40，图标居中（尺寸随「查看 ▸ 图标大小」档位注入） */
-.desk-item .desk-ico {
-  position: relative; width: 40px; height: 40px; flex: none;
-  display: grid; place-items: center;
-}
-.desk-item .desk-ico svg { display: block; }
-/* 图标投影：壁纸是深色渐变，彩色图标需要一点暗影才不糊成一块 */
-.desk-item .di-icon-wrap { filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .25)); }
-.desk-item .di-icon-wrap.no-shadow { filter: none; }
-
-/* 内置应用的线性图标：rail 上文件 / 文件夹图标是实形面，线性图标默认 2px 描边显得偏细。
-   在 48 视框里把描边提到 3（≈40px 字形下 2.5px），与实形图标的视觉重量对齐。 */
-.desk-item.desktop-launcher svg :where(path, rect, circle, ellipse, line, polyline, polygon) { stroke-width: 3; }
-
-/* 就地重命名：输入框落在卡片里，用桌面层自己的颜色（finder 的 --fm-* 不跨作用域） */
-.desk-item .rename-input {
+/* 就地重命名：输入框落在格子里 */
+.desktop-icon .rename-input {
   width: 100%; min-width: 0; height: 22px; padding: 0 4px;
   border: 1px solid rgba(120, 165, 255, .9); border-radius: 6px;
   background: #0B1A33; color: var(--desk-label); font-size: 12px; text-align: center;
   outline: none;
 }
 
-/* 回收站徽标：右上角、accent 底、10px/600、2px 环与壁纸同色 */
-.desk-item .badge {
-  position: absolute; top: -4px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px;
-  border-radius: 8px; background: var(--desk-accent); color: #fff;
-  font-size: 10px; line-height: 16px; font-weight: 600; text-align: center;
-  box-shadow: 0 0 0 2px var(--desk-badge-ring);
-}
+/* 系统图标（主目录 / 回收站）：与文件同处一个图标网格，占据左上角前两格 */
+.desktop-sysicon { position: relative; }
+.desktop-sysicon .di-icon-wrap { color: var(--desk-icon); }
 
-/* 空态 / 加载提示：让开 rail，落在桌面空白处 */
+/* 空态 / 加载提示：落在网格左上（与第一格对齐），不再让开 rail */
 .desktop-hint {
-  position: absolute; left: calc(var(--desk-rail) + 20px); top: 20px;
-  color: var(--desk-muted); font-size: 12.5px; padding: 0;
+  color: var(--desk-muted); font-size: 12.5px; padding: 12px 10px;
   text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
 }
 .desktop-hint.err { color: var(--desk-err); }
-.desktop-loading { position: absolute; left: calc(var(--desk-rail) + 20px); top: 20px; }
+.desktop-loading { position: absolute; left: 20px; top: 20px; }
 
 /* 框选虚框：桌面层自己的强调色（finder 的 --fm-* 令牌不跨窗口作用域） */
 .desktop-icons .marquee {
@@ -198,16 +167,5 @@
   border-radius: 4px;
 }
 
-/* 虚拟应用图标（插件）：服务端 /pa 下的 svg / png。按图标档位缩放，不拉伸、不溢出卡片 */
+/* 虚拟应用图标（插件）：服务端 /pa 下的 svg / png。按图标档位缩放，不拉伸、不溢出格子 */
 .app-icon-img { display: block; object-fit: contain; border-radius: 6px; -webkit-user-drag: none; }
-
-/* ============ 窄屏降级（与原型 @media 1100 / 820 一致） ============ */
-@media (max-width: 1100px) {
-  .desktop { --desk-rail: 184px; }
-  .rail { padding: 12px 8px 8px; }
-}
-@media (max-width: 820px) {
-  .desktop { --desk-rail: 100px; }
-  .desktop-grid.rail-grid { grid-template-columns: 1fr; }
-  .rail-h { padding: 0 2px 4px; }
-}

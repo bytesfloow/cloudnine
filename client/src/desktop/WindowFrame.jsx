@@ -63,21 +63,17 @@ export default function WindowFrame({ win, focused, children }) {
   const dirty = !!s.dirtyWindows[win.id];
 
   // 恢复上次几何时可能已经放不下（换了分辨率 / 窗口更高 / 上次拖到右边）：
-  // 首帧把它拉回可用区域（右/下各留 8px，下边给任务栏），并让开左侧 rail：
-  // 桌面的应用入口在 rail 里，窗口首帧盖住它会让 rail 整体点不到。
+  // 首帧把它拉回可用区域（左右下各留 8px，下边给任务栏）。
   // 只在挂载时做一次，不动用户拖动后的位置（拖动本身允许窗口底部落在任务栏后面）。
+  // 桌面已改回铺满整屏的图标网格（rail 拆掉），所以这里只保证「不出界」，不再让开任何左栏。
   const clampedRef = useRef(false);
   useEffect(() => {
     if (clampedRef.current) return;
     clampedRef.current = true;
     if (rect.max || win.snap) return;
     const vw = window.innerWidth, vh = window.innerHeight;
-    // rail 只负责「不盖住」：最小左边界取 rail 右边 +8；但视口真放不下时以「不出界」优先
-    const rail = document.querySelector('.rail');
-    const minX = rail ? Math.round(rail.getBoundingClientRect().right) + 8 : 0;
     const maxX = Math.max(0, vw - rect.w - 8);
-    // 视口真放不下（窄屏 + rail）时「不出界」优先于「让开 rail」
-    const nx = Math.min(Math.max(minX, rect.x), maxX);
+    const nx = Math.min(Math.max(0, rect.x), maxX);
     const ny = Math.min(Math.max(0, rect.y), Math.max(0, vh - SHELL_BOTTOM_H - 8 - rect.h));
     if (nx !== rect.x || ny !== rect.y) commitRect(win.id, { x: nx, y: ny });
   }, []);
