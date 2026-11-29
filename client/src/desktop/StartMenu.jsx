@@ -148,6 +148,9 @@ function StartMenuPanel() {
   function onKeyDown(e) {
     if (e.key === 'Escape') {
       e.preventDefault();
+      // Ctrl+Esc 归外壳（任务栏不再有开始按钮，它是键盘入口的开关），
+      // 菜单自己不能抢：否则会先关一次、外壳看到已关又开回去。
+      if (e.ctrlKey) return;
       closePopover();
       return;
     }

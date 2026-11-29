@@ -8,7 +8,7 @@ import { addUpload, uploadStats } from '../transfers.js';
 import { changePasswordFlow, logoutFlow } from './account.js';
 import StartMenu from './StartMenu.jsx';
 import { appForWindow, AppIcon } from '../apps/registry.jsx';
-import { IconWindows, IconDisk, IconTransfer } from '../icons.jsx';
+import { IconBell, IconWindows, IconDisk, IconTransfer } from '../icons.jsx';
 import { IconSun, IconMoon, FolderIcon, TrashFolderIcon } from '../windows/finder/FinderIcons.jsx';
 
 // 任务栏（阶段 C 改版，对齐可交互原型 index.html 第 286-294 / 516-524 行）：
@@ -170,8 +170,37 @@ export default function Taskbar() {
         )}
       </div>
 
-      {/* 右：托盘（主题切换 + 时钟） */}
+      {/* 右：托盘 —— 通知 / 传输是实时状态，必须留在任务栏可见；主题 + 时钟常驻；
+          磁盘 / 账户 低频，收在时钟弹层的系统条里（见 SystemBar） */}
       <div className="tb-tray">
+        {s.notifications.length > 0 && (
+          <TrayPopover
+            kind="notifications"
+            className="tray-bell"
+            title={`通知（${s.notifications.length}）`}
+            button={<span className="bell"><IconBell size={17} /><i className="dot" /></span>}
+          >
+            {(close) => <NotificationsPanel close={close} />}
+          </TrayPopover>
+        )}
+
+        {/* 传输：有任务时可见，图标下一条迷你进度，右上角是任务数 */}
+        {stats.activeCount > 0 && (
+          <button
+            type="button"
+            className="tray-btn tray-transfers"
+            title={`${stats.activeCount} 个传输进行中（${stats.totalProgress}%）`}
+            aria-label="传输"
+            onClick={() => openWindow('transfers')}
+            onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
+            onDrop={dropUpload}
+          >
+            <IconTransfer size={17} />
+            <span className="tray-progress" aria-hidden="true"><i style={{ width: `${stats.totalProgress}%` }} /></span>
+            <span className="transfer-badge">{stats.activeCount}</span>
+          </button>
+        )}
+
         <button
           type="button"
           className="tray-btn tray-theme"

@@ -61,7 +61,7 @@
 .win-more-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .win-more-state { font-size: 11px; color: var(--text-2); flex: none; }
 
-/* ---------- 右：托盘（主题切换 + 时钟） ---------- */
+/* ---------- 右：托盘（通知 / 传输 是实时状态，主题 + 时钟常驻） ---------- */
 .tb-tray { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; color: var(--desk-task-fg); }
 .tray-btn {
   position: relative; height: 32px; min-width: 32px; padding: 0 8px;
@@ -73,6 +73,16 @@
 /* 时钟：13px、右对齐、左右 4px（原型 .tray .clock） */
 .tray-clock { font-size: 13px; line-height: 20px; text-align: right; padding: 0 4px; }
 .tray-theme { flex: none; }
+/* 传输：图标下一条迷你进度（有任务才渲染），右上角是进行中的任务数 */
+.tray-transfers { width: 32px; padding: 0; }
+.tray-progress {
+  position: absolute; left: 8px; right: 8px; bottom: 5px; height: 2px; border-radius: 1px;
+  background: rgba(244, 241, 236, .28); overflow: hidden;
+}
+.tray-progress i { display: block; height: 100%; border-radius: 1px; background: var(--desk-task-fg); transition: width .18s linear; }
+.tray-transfers .transfer-badge { position: absolute; top: 0; right: 0; }
+/* 通知铃：未读时右上一个点（与旧版一致），铃铛本身只在有通知时出现 */
+.tray-bell { width: 32px; padding: 0; }
 .tb-tray .avatar-btn { width: 24px; height: 24px; font-size: 12px; }
 
 /* 时钟弹层底部的系统条：改版前占着任务栏右侧的入口（开始 / 传输 / 磁盘 / 账户）都在这里 */

@@ -404,7 +404,7 @@ try {
     `h=${tb.h} bottom=${tb.bottom} pad=${tb.pad}`);
   check('任务栏底色 = 桌面层 --task 等效色（rgb(12,33,60)，无背景模糊）',
     tb.bg === 'rgb(12, 33, 60)' && tb.blur === 'none', `${tb.bg} blur=${tb.blur}`);
-  check('托盘只有主题切换 + 时钟两项', tb.tray.length === 2 && tb.tray.includes('通知中心') && tb.tray.some((t) => /模式/.test(t)),
+  check('托盘常驻主题 + 时钟（无未读 / 无传输时铃铛与传输位不渲染）', tb.tray.length === 2 && tb.tray.includes('通知中心') && tb.tray.some((t) => /模式/.test(t)),
     tb.tray.join(' / '));
   check('时钟格式「11月29日 13:44」/ 13px', /^\d{1,2}月\d{1,2}日\s+\d{2}:\d{2}$/.test(tb.clockText) && tb.clockFs === '13px',
     `${tb.clockText} ${tb.clockFs}`);

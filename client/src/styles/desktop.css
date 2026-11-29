@@ -162,6 +162,10 @@
 .desk-item .di-icon-wrap { filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .25)); }
 .desk-item .di-icon-wrap.no-shadow { filter: none; }
 
+/* 内置应用的线性图标：rail 上文件 / 文件夹图标是实形面，线性图标默认 2px 描边显得偏细。
+   在 48 视框里把描边提到 3（≈40px 字形下 2.5px），与实形图标的视觉重量对齐。 */
+.desk-item.desktop-launcher svg :where(path, rect, circle, ellipse, line, polyline, polygon) { stroke-width: 3; }
+
 /* 就地重命名：输入框落在卡片里，用桌面层自己的颜色（finder 的 --fm-* 不跨作用域） */
 .desk-item .rename-input {
   width: 100%; min-width: 0; height: 22px; padding: 0 4px;

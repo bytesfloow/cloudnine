@@ -2881,16 +2881,48 @@ try {
     }, { base: badgeBase, size: 12 * 1024 * 1024 });
     check('粘贴两个文件加入上传队列', pasteOk.prevented === true, JSON.stringify(pasteOk));
 
-    // 传输徽标现在挂在时钟弹层系统条的「传输」入口上（任务栏本身按设计稿只留主题 + 时钟）
-    await openTrayFlyout();
+    // 传输：有任务时任务栏出现传输位（图标下一条迷你进度 + 右上角任务数）
     const badge = await page.waitForFunction(() => {
-      const el = document.querySelector('.tray-sysbtn .transfer-badge');
+      const el = document.querySelector('.tray-transfers .transfer-badge');
       return el ? el.textContent.trim() : null;
     }, { timeout: 10000 }).then((h) => h.jsonValue()).catch(() => null);
+    const transferUi = await page.evaluate(() => {
+      const btn = document.querySelector('.tray-transfers');
+      if (!btn) return null;
+      const bar = btn.querySelector('.tray-progress');
+      const r = btn.getBoundingClientRect();
+      return {
+        w: Math.round(r.width), h: Math.round(r.height),
+        inTray: !!btn.closest('.tb-tray'),
+        hasProgress: !!bar,
+        pct: bar ? bar.querySelector('i').style.width : '',
+        title: btn.getAttribute('title') || '',
+      };
+    });
     check('传输徽标数 = 进行中的上传数（2）', badge === '2', `badge=${badge}`);
+    check('有任务时任务栏出现传输位（32×32、与主题/时钟同排、带迷你进度）',
+      !!transferUi && transferUi.w === 32 && transferUi.h === 32 && transferUi.inTray
+      && transferUi.hasProgress && /%/.test(transferUi.pct) && /%/.test(transferUi.title),
+      JSON.stringify(transferUi));
+    await page.evaluate(() => document.querySelector('.tray-transfers')?.click());
+    await page.waitForSelector('.transfers-window', { timeout: 8000 }).catch(() => {});
+    check('有任务时点任务栏传输位打开传输面板', !!(await page.$('.transfers-window')), '未打开 .transfers-window');
+    await page.evaluate(() => {
+      const w = [...document.querySelectorAll('.window')].find((x) => x.querySelector('.transfers-window'));
+      w?.querySelector('.tc-close')?.click();
+    });
+    await sleep(500);
 
-    // 通知列表就在时钟弹层里（通知铃图标已按设计稿并入时钟）；可点项 → 打开「传输」窗口
-    await openTrayFlyout();
+    // 通知铃（有未读时才出现在任务栏）→ 通知面板；可点项 → 打开「传输」窗口
+    const bellUi = await page.evaluate(() => {
+      const b = document.querySelector('.tray-bell');
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height), inTray: !!b.closest('.tb-tray'), dot: !!b.querySelector('.dot') };
+    });
+    check('有未读通知时任务栏出现通知铃（带未读点、与主题同排）',
+      !!bellUi && bellUi.w === 32 && bellUi.h === 32 && bellUi.inTray && bellUi.dot, JSON.stringify(bellUi));
+    await page.evaluate(() => document.querySelector('.tray-bell')?.click());
     await sleep(300);
     const notif = await page.evaluate(() => {
       const rows = [...document.querySelectorAll('.tb-popover .notif-row')];
@@ -2916,14 +2948,12 @@ try {
     await page.waitForSelector('.transfers-window', { timeout: 8000 }).catch(() => {});
     check('点通知项跳转到「传输」窗口', !!(await page.$('.transfers-window')), '未打开 .transfers-window');
 
-    // 徽标渲染在系统条里，弹层关着就查不到 —— 轮询期间保持弹层打开
-    await openTrayFlyout();
-    let badgeGone = false;
-    for (let i = 0; i < 40 && !badgeGone; i++) {
-      badgeGone = await page.evaluate(() => !document.querySelector('.tray-sysbtn .transfer-badge'));
-      if (!badgeGone) await sleep(3000);
-    }
-    check('传输结束后徽标消失', badgeGone, '徽标仍在');
+    // 任务结束 → 任务栏传输位整体消失（实时状态不留在任务栏上）
+    const badgeGone = await page.waitForFunction(
+      () => !document.querySelector('.tray-transfers'),
+      { timeout: 120000 },
+    ).then(() => true).catch(() => false);
+    check('传输结束后任务栏传输位与徽标一起消失', badgeGone, '传输位仍在');
 
     // 账户菜单（在时钟弹层系统条里）：修改密码 / 设置 / 退出登录
     const openAccountMenu = async () => {
@@ -2982,8 +3012,19 @@ try {
     await sleep(400);
     const logoutTitle = await page.$eval('.dialog h3', (el) => el.innerText.trim()).catch(() => '');
     check('「退出登录」二次确认出现', logoutTitle === '退出登录', logoutTitle);
+    // 登出后不该再有任何 /api/jobs 请求（UI 审查 R2 的 401 flake 回归位，与桌面布局无关）。
+    // 传输窗（.transfers-window）在注销前一直是开着的，它的 1.5s 轮询如果没随登出停表，
+    // 就会带着已失效的会话再请求一次 → 服务器 401 → 浏览器把 401 记成控制台错误，
+    // 于是「控制台无 JS 错误」偶发失败。这里直接盯请求，不盯日志（不靠「忽略 401」糊）。
+    let jobsAfterLogout = 0;
+    const onJobsAfterLogout = (r) => { if (r.url().includes('/api/jobs')) jobsAfterLogout++; };
+    page.on('request', onJobsAfterLogout);
     await page.evaluate(() => document.querySelector('.dialog-actions .btn-primary')?.click());
-    await sleep(1800);
+    await page.waitForSelector('.auth-card', { timeout: 10000 }).catch(() => {});
+    await sleep(2400);   // > 传输窗轮询周期（1.5s），足够让漏掉的定时器至少醒一次
+    page.off('request', onJobsAfterLogout);
+    check('登出后停止轮询：登录页停留 2.4s 内没有一条 /api/jobs 请求',
+      jobsAfterLogout === 0, `仍发出 ${jobsAfterLogout} 条`);
     const loggedOut = !!(await page.$('.auth-card'));
     check('退出登录后回到登录页', loggedOut, '未出现登录页');
     if (loggedOut) {
@@ -3027,6 +3068,19 @@ try {
       !!startEntry && startEntry.tag === 'BUTTON' && !startEntry.hidden, JSON.stringify(startEntry));
     await closeTrayFlyout();
     check('开始菜单初始关闭', !(await page.$('.startmenu')));
+
+    // 键盘入口：任务栏不再有开始按钮，Windows 同款的 Ctrl+Esc 必须能用（开 / 合各一次）
+    await page.keyboard.down('Control');
+    await page.keyboard.press('Escape');
+    await page.keyboard.up('Control');
+    await page.waitForSelector('.startmenu', { timeout: 8000 }).catch(() => {});
+    const kbOpen = !!(await page.$('.startmenu'));
+    await page.keyboard.down('Control');
+    await page.keyboard.press('Escape');
+    await page.keyboard.up('Control');
+    await sleep(350);
+    const kbClosed = !(await page.$('.startmenu'));
+    check('Ctrl+Esc 打开 / 关闭开始菜单（键盘入口保留）', kbOpen && kbClosed, `打开=${kbOpen} 关闭=${kbClosed}`);
 
     const openStart = async () => {
       await clickTraySysBtn('开始菜单');
@@ -4638,8 +4692,25 @@ try {
     await page.click('.tb-app[title="文件资源管理器"]');
     await page.waitForSelector('.window .finder', { timeout: 15000 });
     await sleep(900);
-    // 先把窗口摆到视口内的安全位置（前面用例可能把持久化几何推到屏幕下沿）
-    await dragFromTitle({ x: 420, y: 160 });
+    // 先把窗口摆到视口内的安全位置：默认几何已是 1160×720（设计稿尺寸）+ 48px 任务栏，
+    // 只要窗口下沿 / 右沿出界，右下角把手就落在视口外 —— CDP 的鼠标坐标在视口外不会命中任何元素，缩放断言必然假红。
+    // （原写法只保证标题栏可抓，没算窗口自身高度，默认尺寸一变就会翻车。）
+    const startBox = await page.evaluate(() => {
+      const w = document.querySelector('.window.focused');
+      const r = w.getBoundingClientRect();
+      const bar = document.querySelector('.window.focused .finder-titlebar, .window.focused .window-titlebar').getBoundingClientRect();
+      const tb = document.querySelector('.taskbar').getBoundingClientRect();
+      return {
+        x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height),
+        tbTop: Math.round(tb.top), vw: window.innerWidth,
+        grabX: Math.round(bar.left + 120), grabY: Math.round(bar.top + bar.height / 2),
+      };
+    });
+    // 目标左上角：右侧留出 120px（把手可点）、顶部 40px，
+    // 并给紧接着的「再拖 +40/+70」留余量 —— 那一下会把窗口推到更靠下，底边必须仍在任务栏之上。
+    const safeLeft = Math.min(240, Math.max(8, startBox.vw - startBox.w - 120));
+    const safeTop = Math.max(6, Math.min(40, startBox.tbTop - startBox.h - 80));
+    await dragFromTitle({ x: startBox.grabX + safeLeft - startBox.x, y: startBox.grabY + safeTop - startBox.y });
     await sleep(400);
     const r0 = await geoOf();
     const dragFrom = await dragFromTitle({ x: r0.left + 160, y: r0.top + 90 });
