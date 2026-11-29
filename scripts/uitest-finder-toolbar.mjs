@@ -531,6 +531,14 @@ async function main() {
   const opened = await openFinder();
   check('文件资源管理器窗口已打开', opened, '未找到 .window .finder');
   if (!opened) throw new Error('文件窗口没有打开，后续用例无法继续');
+  // 默认几何：设计稿 1160×720（1440×900 下不会被限幅）
+  const defGeom = await winBox();
+  check('首开默认窗口 1160×720（设计稿值）',
+    defGeom && Math.abs(defGeom.w - 1160) <= 2 && Math.abs(defGeom.h - 720) <= 2, JSON.stringify(defGeom));
+  check('首开默认窗口不超出视口（留出任务栏与边距）',
+    defGeom && defGeom.x >= 0 && defGeom.y >= 0 && defGeom.x + defGeom.w <= 1440 && defGeom.y + defGeom.h <= 900 - 40,
+    JSON.stringify(defGeom));
+  await shot('default-geometry-1440');
   await maximize();
   const wideW = await finderW();
   check('窗口已最大化（容器宽度 ≥1000）', wideW >= 1000, `finder 宽 ${wideW}`);
@@ -1394,6 +1402,28 @@ async function main() {
   check('UI-02 超长名单行渲染（scrollHeight ≤ clientHeight + 1）', longRow && longRow.scrollH <= longRow.clientH + 1, JSON.stringify(longRow));
   check('560 宽列表无横向溢出（≤640 隐日期列生效）', await page.evaluate(() => document.querySelector('.v-list').scrollWidth - document.querySelector('.v-list').clientWidth) <= 1, String(await page.evaluate(() => document.querySelector('.v-list').scrollWidth - document.querySelector('.v-list').clientWidth)));
   await shot('ui02-long-name-560');
+
+  // ---------- ⑱ 默认窗口几何的限幅（1024×768） ----------
+  section('⑱ 默认窗口几何：1160×720，屏幕不够时自动限幅不超出可用区域');
+  // 清掉持久化几何 + 关窗口重开 → 走「首开默认值」分支
+  await page.evaluate(() => localStorage.removeItem('cloudnine-win-geom'));
+  await page.setViewport({ width: 1024, height: 768, deviceScaleFactor: 1 });
+  await sleep(500);
+  await page.evaluate(() => [...document.querySelectorAll('.window .tc-close')].forEach((b) => b.click()));
+  await sleep(900);
+  const smallOpened = await openFinder();
+  await sleep(600);
+  const smallGeom = await winBox();
+  check('1024×768 下文件窗口不超出视口（宽 ≤ 视口-40、高 ≤ 视口-任务栏-14）',
+    smallOpened && smallGeom && smallGeom.w <= 1024 - 40 && smallGeom.h <= 768 - 48 - 14 && smallGeom.x >= 0 && smallGeom.y >= 0
+    && smallGeom.x + smallGeom.w <= 1024 && smallGeom.y + smallGeom.h <= 768,
+    JSON.stringify(smallGeom));
+  check('1024×768 下限幅后的宽度取自设计尺寸（min(1160, 视口-40)）',
+    smallGeom && Math.abs(smallGeom.w - (1024 - 40)) <= 4, JSON.stringify(smallGeom));
+  await shot('default-geometry-1024');
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await sleep(400);
+  await page.evaluate(() => localStorage.removeItem('cloudnine-win-geom'));
 
   // ---------- 控制台 ----------
   section('控制台');
