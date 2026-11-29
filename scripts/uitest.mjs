@@ -1894,6 +1894,57 @@ try {
     await closeTopWin('.terminal-window');
     check('关闭子窗口后文件窗口仍在（三项实测没有误关主窗口）', !!(await page.$('.finder')), '未找到 .finder');
 
+    // ---------- 编辑器入口守卫：非文本扩展名不进内置编辑器（.zip 卡死回归位） ----------
+    // 复现：zip → 打开方式 → 用编辑器打开 → CodeMirror 对一条 512KB 单行二进制死循环，页面 wedge。
+    // 现在入口就拦：不开编辑器、给 toast、留 <html data-editor-block> 标记（可测）。
+    await page.evaluate(() => { delete document.documentElement.dataset.editorBlock; });
+    await openMoreMenu(zipName);
+    await ctxClick(0, '打开方式');
+    await ctxClick(1, '用编辑器打开');
+    await sleep(1200);
+    const zipGuard = await page.evaluate(() => ({
+      block: document.documentElement.dataset.editorBlock || '',
+      blockName: document.documentElement.dataset.editorBlockName || '',
+      editorOpen: !!document.querySelector('.window .editor-window'),
+      notif: [...document.querySelectorAll('.notification .n-title')].map((e) => e.textContent),
+    }));
+    check('zip → 用编辑器打开：不开内置编辑器（入口守卫生效）', zipGuard.editorOpen === false, JSON.stringify(zipGuard));
+    check('zip → 用编辑器打开：留下 data-editor-block 拦截标记',
+      zipGuard.block === 'non-text' && zipGuard.blockName === zipName, JSON.stringify(zipGuard));
+    check('zip → 用编辑器打开：给出「已拦截」提示', zipGuard.notif.some((t) => t.includes('已拦截')), zipGuard.notif.join(','));
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    const aliveAfterZip = await page.evaluate(() => ({
+      toolbar: !!document.querySelector('.finder-toolbar [data-cmd="查看"]'),
+      items: document.querySelectorAll('.finder-item').length,
+    }));
+    check('zip → 用编辑器打开：页面不 wedge（工具栏/列表仍可查询）',
+      aliveAfterZip.toolbar === true && aliveAfterZip.items > 0, JSON.stringify(aliveAfterZip));
+    await shot('zip-编辑器入口守卫');
+
+    // ---------- 编辑器侧降级：超长单行不进 CodeMirror（第二道防线） ----------
+    const longLineName = `uitest-longline-${Date.now()}.txt`;
+    const longLineRel = homeRel ? `${homeRel}/${longLineName}` : longLineName;
+    await apiFetch('POST', '/api/fs/write', { path: longLineRel, content: 'x'.repeat(30000) }, `cloudnine_sid=${dsid}`);
+    await clickCmd('查看');
+    await ctxClick(0, '刷新');
+    await sleep(900);
+    await page.evaluate((n) => {
+      document.querySelector(`.finder-item[data-name="${n}"]`)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    }, longLineName);
+    await sleep(1800);
+    const longLine = await page.evaluate(() => ({
+      fallback: document.querySelector('.editor-fallback')?.getAttribute('data-editor-fallback') || '',
+      cm: !!document.querySelector('.editor-cm .cm-editor'),
+      head: (document.querySelector('.editor-fallback-h')?.textContent || '').slice(0, 30),
+    }));
+    check('30k 单行 .txt：编辑器降级为只读面板（不挂 CodeMirror）',
+      longLine.fallback === 'long-line' && longLine.cm === false, JSON.stringify(longLine));
+    check('30k 单行 .txt：降级面板给出了原因', /单行|字符/.test(longLine.head), longLine.head);
+    await page.evaluate(() => document.querySelector('.editor-window')?.closest('.window')?.querySelector('.tc-close')?.click());
+    await sleep(900);
+    check('30k 单行 .txt：关窗后主窗口仍在（没楔死）', !!(await page.$('.finder')), '未找到 .finder');
+
     // ---------- T12 ②：「最近」剔除已删文件（点击时才校验，失败给友好提示） ----------
     const recentName = `uitest-recent-${Date.now()}.txt`;
     const recentRel = homeRel ? `${homeRel}/${recentName}` : recentName;
@@ -2478,6 +2529,78 @@ try {
     await page.waitForSelector('.transfers-window', { timeout: 8000 });
     check('需求2：点击该通知后打开传输窗口', !!(await hasTransfers()));
     await closeTransfers();
+  }
+
+  // ---------- 5.6b 后台任务完成通知：同一任务只播一次，历史 done 不重播 ----------
+  // 旧实现：_notified 打在每次轮询新反序列化的对象上 → done 任务每 1.5s 重播一条；
+  // 首次打开/刷新后还会把历史里所有完成的压缩/解压全部播一遍。
+  // 现在：模块级 Set 用「id + createdAt + 终态」去重，且首轮只做基线。
+  section('后台任务完成通知（去重 / 历史不重播）');
+  let notifHistoryJobs = 0;
+  if (sid) {
+    const srcName = `uitest-notif-src-${Date.now()}.txt`;
+    const srcRel = homeRel ? `${homeRel}/${srcName}` : srcName;
+    await apiFetch('POST', '/api/fs/write', { path: srcRel, content: 'notify probe\n' }, `cloudnine_sid=${dsid}`);
+    const recStart = () => page.evaluate(() => {
+      window.__cnNotifLog = [];
+      const seen = new WeakSet();
+      const scan = () => {
+        document.querySelectorAll('.notification').forEach((el) => {
+          if (seen.has(el)) return;
+          seen.add(el);
+          window.__cnNotifLog.push({ t: el.querySelector('.n-title')?.textContent || '' });
+        });
+      };
+      new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+      scan();
+    });
+    const doneNotifs = () => page.evaluate(() => (window.__cnNotifLog || []).filter((x) => /压缩完成|解压完成/.test(x.t)));
+    const openTransfers = async () => {
+      await page.evaluate(() => document.querySelector('.tb-app[title="传输"]')?.click());
+      await page.waitForSelector('.transfers-window', { timeout: 8000 }).catch(() => {});
+      await sleep(400);
+    };
+    const makeJob = async (name) => {
+      const r = await apiFetch('POST', '/api/archive/create', { paths: [srcRel], format: 'zip', name, destDir: homeRel || '' }, `cloudnine_sid=${dsid}`);
+      return r;
+    };
+    const waitJobDone = async (name, ms = 30000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        const r = await apiFetch('GET', '/api/jobs', undefined, `cloudnine_sid=${dsid}`);
+        const hit = (r.json?.jobs || []).find((j) => String(j.label || '').includes(name));
+        if (hit && (hit.status === 'done' || hit.status === 'error')) return hit;
+        await sleep(300);
+      }
+      return null;
+    };
+
+    // ① 任务在传输窗口关着的时候就完成了 → 首次打开只做基线，不播历史
+    const job1 = `uitest-notif-a-${Date.now()}`;
+    await makeJob(job1);
+    const done1 = await waitJobDone(job1);
+    check('后台任务①已完成（夹具就绪）', !!done1 && done1.status === 'done', JSON.stringify(done1 && { s: done1.status }));
+    await recStart();
+    await openTransfers();
+    await sleep(2600); // > 一个 1.5s 轮询周期
+    const hist = await doneNotifs();
+    check('历史已完成任务在首次打开传输窗口时不重播通知', hist.length === 0, `播了 ${hist.length} 条：${hist.map((h) => h.t).join(',')}`);
+    notifHistoryJobs += 1;
+
+    // ② 窗口开着时完成的新任务：只播一条，多轮轮询不重复
+    const job2 = `uitest-notif-b-${Date.now()}`;
+    await makeJob(job2);
+    const done2 = await waitJobDone(job2);
+    check('后台任务②已完成（夹具就绪）', !!done2 && done2.status === 'done', JSON.stringify(done2 && { s: done2.status }));
+    await sleep(3600); // ≥ 2 个轮询周期：旧实现会播 2~3 条
+    const fresh2 = await doneNotifs();
+    check('一次任务只播一条完成通知（多轮轮询不重复）', fresh2.length === 1, `播了 ${fresh2.length} 条`);
+    notifHistoryJobs += 1;
+    await page.evaluate(() => {
+      const w = [...document.querySelectorAll('.window')].find((x) => x.querySelector('.transfers-window'));
+      w?.querySelector('.tc-close')?.click();
+    });
+    await sleep(600);
   }
 
   // ---------- 5.7 图片预览：滚轮缩放 + 拖拽平移 + 双击复位 ----------
@@ -4824,6 +4947,40 @@ try {
       String(await geomStore()));
     await closeAll();
     await shot('窗口管理-吸附与切换器');
+  }
+
+  // ---------- 6.5 刷新后不重播历史完成通知（独立 tab，不污染主流程的控制台采集） ----------
+  if (!MOBILE && sid && notifHistoryJobs > 0) {
+    section('刷新后不重播历史完成通知');
+    const p2 = await browser.newPage();
+    try {
+      await p2.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+      await p2.goto(URL_BASE, { waitUntil: 'networkidle2', timeout: 45000 });
+      await p2.waitForSelector('.desktop', { timeout: 20000 });
+      await sleep(1200);
+      await p2.evaluate(() => {
+        window.__cnNotifLog = [];
+        const seen = new WeakSet();
+        const scan = () => {
+          document.querySelectorAll('.notification').forEach((el) => {
+            if (seen.has(el)) return;
+            seen.add(el);
+            window.__cnNotifLog.push({ t: el.querySelector('.n-title')?.textContent || '' });
+          });
+        };
+        new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+        scan();
+      });
+      await p2.evaluate(() => document.querySelector('.tb-app[title="传输"]')?.click());
+      await p2.waitForSelector('.transfers-window', { timeout: 8000 }).catch(() => {});
+      await sleep(3200); // 新页面首次轮询 + 至少一个完整周期
+      const replay = await p2.evaluate(() => (window.__cnNotifLog || []).filter((x) => /压缩完成|解压完成/.test(x.t)));
+      check('刷新后打开传输窗口：历史已完成任务不重播通知', replay.length === 0,
+        `历史里有 ${notifHistoryJobs} 个已完成任务，新页面却播了 ${replay.length} 条：${replay.map((r) => r.t).join(',')}`);
+      await p2.screenshot({ path: join(OUT_DIR, '刷新后-通知区.png') });
+    } finally {
+      await p2.close().catch(() => {});
+    }
   }
 
   } // end !MOBILE
