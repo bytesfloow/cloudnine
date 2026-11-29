@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useStore, bus, fmtSpeed, notify } from '../store.js';
+import { useStore, bus, getState, fmtSpeed, notify } from '../store.js';
 import { pauseUpload, resumeUpload, cancelUpload, clearFinishedUploads, fmtProgress, fmtUploaded, addUpload } from '../transfers.js';
 import { api } from '../api.js';
 import { FileIcon, IconUpload } from '../icons.jsx';
@@ -26,6 +26,10 @@ export default function TransfersWindow() {
   useEffect(() => {
     let stop = false;
     const poll = async () => {
+      // 登出后不再发请求：这个窗口只在桌面壳里存在，但注销与卸载之间有几十毫秒的窗口期，
+      // 定时器在那段时间里醒来就会带着失效会话请求 /api/jobs（401 → 控制台错误）。
+      // 两道保险：stop（收到 auth:logout 信号）= 登出即停表；getState().user = 真到登录页了也不发。
+      if (stop || !getState().user) return;
       try {
         const r = await api.jobs();
         if (!stop) {
@@ -45,7 +49,10 @@ export default function TransfersWindow() {
     };
     poll();
     const t = setInterval(poll, 1500);
-    return () => { stop = true; clearInterval(t); };
+    // 退出登录/锁定会广播 auth:logout（client/src/desktop/account.js）：立刻停表，
+    // 不等 setState 把窗口卸载。
+    const off = bus.on('auth:logout', () => { stop = true; clearInterval(t); });
+    return () => { stop = true; clearInterval(t); off(); };
   }, []);
 
   return (
