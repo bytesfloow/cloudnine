@@ -72,6 +72,14 @@
   --pressed: rgba(0, 0, 0, 0.11);
   --line: #e5e5e5;
   --menu-bg: #ffffff;
+  /* 菜单表面：与 FinderMenu 同规格（r12 / padding 6 / 行高 36 / 140ms），
+     按用户裁定加 Win11 式半透明 + 浊化。浊化半径 14px 是亮暗两套都用、
+     且主文本对比度仍 ≥ 4.5:1 的取值（实测见 docs/design/icon-fix-r1.md）。 */
+  --menu-surface: rgba(255, 252, 248, .86);
+  --menu-line: rgba(28, 25, 21, .12);
+  --menu-shadow: 0 12px 32px rgba(28, 25, 21, .16), 0 2px 8px rgba(28, 25, 21, .08);
+  --menu-blur: 14px;
+  --menu-row-h: 36px;
   --input-bg: #ffffff;
   --bar-bg: #f3f3f3;
   --cap-glyph: #1f1f1f;
@@ -150,6 +158,10 @@
   --pressed: rgba(255, 255, 255, 0.16);
   --line: #3a3a3a;
   --menu-bg: #2b2b2b;
+  /* 深色菜单表面：比窗口底色更暗（不能比窗口亮），同样 86–88% 不透明度 + 14px 浊化 */
+  --menu-surface: rgba(46, 43, 38, .88);
+  --menu-line: rgba(255, 255, 255, .10);
+  --menu-shadow: 0 12px 32px rgba(0, 0, 0, .4), 0 2px 8px rgba(0, 0, 0, .28);
   --input-bg: #2b2b2b;
   --bar-bg: #2b2b2b;
   --cap-glyph: #e7e7e7;

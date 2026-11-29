@@ -79,12 +79,6 @@
 .editor-fmt-item.active { color: var(--accent-text); font-weight: 700; }
 .editor-fmt-item.active:hover { color: var(--on-accent); }
 .editor-fmt-ext { font-size: 11px; opacity: .65; }
-/* 下拉项的快捷键提示（窗口内菜单共用） */
-.di-hint { margin-left: auto; padding-left: 28px; color: var(--text-2); font-size: 11px; }
-/* 菜单项进入「强调色 / 危险色填充」状态（鼠标悬停 or 键盘高亮 ctx-active）时，
-   快捷键提示也必须跟着变白：否则灰字压在强调色上只有 2:1，暗色下完全看不清 */
-.dropdown-item:hover:not(:disabled) .di-hint,
-.context-menu .dropdown-item.ctx-active:not(:disabled) .di-hint { color: var(--on-accent-2); }
-.dropdown-item.danger:hover:not(:disabled) .di-hint,
-.context-menu .dropdown-item.ctx-active.danger:not(:disabled) .di-hint { color: var(--on-danger); }
+/* 下拉项的快捷键提示（窗口内菜单共用）：与 FinderMenu 同一档（12px / 右对齐 / 16px 间距） */
+.di-hint { margin-left: auto; padding-left: 16px; color: var(--text-2); font-size: 12px; }
 

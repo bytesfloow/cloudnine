@@ -2,7 +2,7 @@
 
 - 基线：`main` @ `964b7c8` + 上一轮盘查（`docs/design/icon-audit.md`）
 - 范围：**P1 65 处 + 8 处语义错 + 任务栏 4 枚 + 工具栏空档**；P2/P3 与「五套图标家族全量收敛」明确不做
-- 全局菜单**不加高、不加宽**：行高仍是 27、文字缩进仍是 28、勾选列仍是 14（只把 16px 图标放进这一列）
+- 全局菜单按最终裁定向 FinderMenu 对齐：**r12 / 行高 36 / 图标槽 16 / 缩进 36 / 半透明 + blur(14px) / 140ms**；亮暗两套对比度实测 ≥4.5:1
 - 不部署；本轮只交付 **一个 commit**
 
 ---
@@ -15,6 +15,7 @@
 | 语义错 | **8 / 8**（回收站 6 + 打开 1 + 设置外观 1） |
 | 任务栏固定应用 | 4 / 4 重做（中性闲置色 + 仅激活 accent） |
 | 工具栏空档 | 55px → **0**（分享按钮归位） |
+| 全系统右键菜单 | 27/r8/纯色 → **36/r12/200 + 半透明 blur(14) 统一**；7 处使用点逐一回归 |
 | 新增图标 | 16px 线型 **20 枚** + 20px 任务栏 **4 枚**，全部同族（`currentColor` / 圆头圆角） |
 | 复用现有图标 | 20+ 处（跳转列表 4、终端 4，以及菜单里的剪切/复制/粘贴/重命名/删除/下载/上传/属性/分享/粘贴为副本等直接沿用原图标） |
 
@@ -56,20 +57,44 @@
 
 ---
 
-## 3. 全局菜单图标槽（不改尺寸）
+## 3. 全系统右键菜单向 Finder 对齐（36px + 半透明）
 
-| 项 | 改前 | 改后 |
+用户最终裁定：全局 `ContextMenu` 整体向 `FinderMenu` 看齐 + Win11 式半透明。此前「行高 27 / 缩进 28 不变」的约束作废。
+
+| 项 | 改前（27 版） | 改后（36 版） |
 | --- | --- | --- |
-| 行高 | 27px | **27px（不变）** |
-| 面板 | min-width 210 / padding 4 / r8 / 纯色 / `pop .1s` | **完全不变** |
-| 勾选列 | 14px，未选中时空白 | **14px**，同一列现在承载 16px 图标；未选中且无图标时仍是空白（不新增槽） |
-| 文字缩进 | 28px | **28px（不变）** |
-| 图标尺寸 | 无 | 16×16（在 14px 盒里居中，左右各溢出 1px 落进 4px gap，肉眼不重叠） |
-| 勾选 | 文字「✓」 | 文字「✓」（未改） |
+| 面板圆角 | 8px | **12px** |
+| 面板最小宽 | 210px | **200px**（max 300） |
+| 面板内边距 | 4px | **6px** |
+| 行高 | 27px | **36px** |
+| 行内边距 / gap | 5px 10px / 4px | **0 10px / 10px**，行圆角 **8px** |
+| 图标槽 | 14px 勾选列（无槽） | **16×16**，grid 居中 |
+| 文字缩进 | 28px | **36px**（10 + 16 + 10） |
+| 键位提示 | 11px / padding-left 28 | **12px，右对齐**（margin-left:auto） |
+| 勾选 | 文字「✓」 | **IconCheck（16px SVG）** |
+| 悬停 / 键盘高亮 | 整行 accent 填充 | **与 Finder 同色**（`--hover`，危险项 `--danger-soft`） |
+| 材质 | 纯色 `--menu-bg` | **rgba(255,252,248,.86) / rgba(46,43,38,.88) + `backdrop-filter: blur(14px) saturate(1.15)`** |
+| 阴影 | `--shadow-menu` | **与 Finder 同一套**（`0 12px 32px` + `0 2px 8px`） |
+| 入场 | `pop .1s` | **140ms cubic-bezier(.2,.8,.2,1)**，reduced-motion 归零 |
+| 分隔线 | `--line`，4px 8px | `--menu-line`，5px 4px |
+| 长标签 | 换行、行高随内容 | **单行省略号**（`.di-text`），不再撑破 36px |
 
-实测：`.dropdown-item` 高 27、`.di-check` 14×16、缩进 28、面板 210/8px/纯色 `--menu-bg`、`backdrop-filter: none`。
+实测（1280×800 / DPR 1，`getComputedStyle` + `getBoundingClientRect`）：行高 36、面板 200 / r12 / padding 6、图标槽 16×16、缩进 36、`blur(14px) saturate(1.15)`、背景 `rgba(255,252,248,.86)`。
 
----
+### 3.1 亮暗对比度（半透明合成后，重新实测）
+
+| 场景 | 面板合成底色 | 主文本 | 对比度 |
+| --- | --- | --- | ---: |
+| 亮色 · 压在文件窗口上 | rgb(254,250,247) | rgb(27,27,27) | **16.59:1**（上一版 16.58，四舍五入差异） |
+| 暗色 · 压在深色窗口上 | rgb(44,42,36) | rgb(231,231,231) | **11.60:1**（上一版 11.57） |
+| 亮色 · 最坏（压深 navy 桌面） | 理论 rgb(221,221,222) | 同上 | 12.69:1 |
+| 暗色 · 最坏（压浅色表面） | 理论 rgb(70,67,62) | 同上 | 7.96:1 |
+
+判据 ≥4.5:1，实测最低 7.96:1；暗色菜单表面 #2E2B26 @88% 仍比窗口底色暗。
+
+### 3.2 「上一版为什么丢」
+
+06:xx 那版（36 + 半透明）只存在于工作树，没有及时 commit；随后一条「先定边界」要求把菜单改回 27/28/14px 并只做 P1，我照做时**用 27 版覆盖了 36 版且未留分支**，所以 `5bf4daa` 里没有 `backdrop-filter`。本次按最终裁定重做，并在拆 commit 时把 `9a33ced / 7956db9` 之后单开一个 `feat(menu)` 提交承载这一项；教训：规格来回时先落 WIP commit / 分支，不要在工作树里覆盖重做。
 
 ## 4. 新增图标（24 枚，全部同族）
 
@@ -129,29 +154,35 @@
 
 ## 6. 截图（元素级，`shots/icon-audit/`）
 
-| 类 | 改前 | 改后 |
+> `menu-r1/` 是 27px 旧方案的留档（已作废，仅作对照）；36px 定稿全部在 `menu-r2/`。
+
+| 类 | 改前（无图标 / 27px） | 改后（36px + 半透明） |
 | --- | --- | --- |
-| 桌面·文件右键 | `desktop-item-menu.png` | `menu-r1/01-desktop-file.png` |
-| 桌面·空白右键 | `desktop-blank-menu.png` | `menu-r1/02-desktop-blank.png` |
-| 任务栏·跳转列表 | `taskbar-jumplist.png` | `menu-r1/03-taskbar-jump.png` |
-| 编辑器·文件▾ | `editor-file-menu.png` | `menu-r1/04-editor-file.png` |
-| 终端·标签菜单▾ | `terminal-tab-menu.png` | `menu-r1/05-terminal-tab.png` |
+| 桌面·文件右键（12 项） | `desktop-item-menu.png` | `menu-r2/01-desktop-file.png`、暗色 `menu-r2/10-desktop-file-dark.png` |
+| 桌面·空白右键 | `desktop-blank-menu.png` | `menu-r2/02-desktop-blank.png` |
+| 桌面·查看▸ 大/中/小 | `desktop-view-submenu.png` | `menu-r2/03-desktop-view-sub.png` |
+| 任务栏·跳转列表 | `taskbar-jumplist.png` | `menu-r2/04-taskbar-jump.png` |
+| 编辑器·文件▾ | `editor-file-menu.png` | `menu-r2/05-editor-file.png` |
+| 终端·标签菜单▾ | `terminal-tab-menu.png` | `menu-r2/06-terminal-tab.png` |
+| 账户菜单 | `taskbar-account-menu.png` | `menu-r2/07-account.png` |
+| 设置（菜单→窗口，无裁切） | `settings-nav.png` | `menu-r2/08-settings.png` |
+| 长标签单行省略（分享…） | `desktop-item-menu.png` 尾项换行 | `menu-r2/09-long-label.png` |
 | 文件管理器·更多▾ | `finder-more-menu.png` | `menu-r1/06-finder-more.png` |
 | 文件管理器·查看▾ | `finder-view-menu.png` | `menu-r1/07-finder-view.png` |
 | 回收站工具栏（语义错） | `finder-trash-toolbar.png` | `menu-r1/08-trash-toolbar.png` |
 | 工具栏空档 → 分享归位 | `finder-toolbar-gap.png` | `menu-r1/09-toolbar-share.png` |
 | 任务栏四枚 | `menu-unified/taskbar-icons-before-after.png` 上排 | 同图下排 + `menu-r1/10-taskbar-pinned-idle.png` |
 
----
+逐处回归结论：桌面文件 / 桌面空白（含 查看▸）/ 跳转列表 / 编辑器 / 终端 / 账户 / 设置 —— 7 处均未撑破、未被视口裁切；`分享…（文件夹暂不支持分享，请先压缩成压缩包）` 这类长标签走单行省略（`menu-r2/09-long-label.png`，行高仍是 36）。
 
 ## 7. 测试与构建
 
 | 项 | 结果 |
 | --- | --- |
 | `npm run test:fast`（core + dev-plugin + openwith） | **576/576 通过**：core 483、dev-plugin 34、openwith 59 |
-| `desktop` 套件（额外跑，桌面/菜单/任务栏） | **44/44 通过** |
+| `desktop` 套件（额外跑，桌面/菜单/任务栏） | **48/48 通过**（含行高 36、r12、blur、亮暗对比度） |
 | `npm run build`（TEMP/TMP=testroot/build-tmp） | 通过，3.85s |
-| 新增断言 | 全局菜单行高 27、面板 210/r8/无模糊（回归锁）、空白右键 9 项全 16×16、文件右键 11–12 项全 16×16、缩进 28、跳转列表 4 项全 16×16 |
+| 新增/改写断言 | 行高 27→**36**、缩进 28→**36**、面板 210/r8/无模糊→**200/r12/有 backdrop-filter**（旧断言改写，未删）；保留空白右键 9/9、文件右键 11–12/12、跳转列表 4/4 的 16×16 图标断言；新增亮暗对比度 ≥4.5 两条 |
 
 ---
 
@@ -167,7 +198,7 @@
 
 ## 9. 已知取舍
 
-1. **图标列复用 14px 勾选列**：16px 图标左右各溢出 1px 进 4px gap，换取「行高 27 / 缩进 28 / 面板宽度」全部不动。若以后要 14px 内不溢出，只能把图标画成 14 视框（不建议，会与 Finder 的 16 视框不一致）。
+1. **16px 图标槽**：与 FinderMenu 同尺寸（16×16 + gap 10 + 缩进 36）；全局菜单因此从 27 行高变 36，桌面/编辑器/终端菜单整体变高——这是用户明确要求的统一，已逐处回归无裁切。
 2. **同名导出**：`IconEye/IconSort/IconTerminal/IconEditor/IconNewFolder` 在 `icons.jsx`（48 视框旧集）里也有同名导出，靠显式 import 区分——这是仓库既有状况（`FolderIcon` 早已如此），本轮没有改名以免扩大改动面。
 3. **分享按钮**：只对「单个、可分享的文件」启用；多选/文件夹/软链接禁用并在 title 说明原因（`shareBlockReason`）。没有为新按钮造「分享整目录」这类不存在的后端能力。
 4. **窄窗**：分享按钮已加入 `DROP_ORDER`（查看之后），窗口收窄时会和其他次要动作一样收进「更多」，不会撑破工具栏。

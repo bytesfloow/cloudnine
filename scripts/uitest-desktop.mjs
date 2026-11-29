@@ -131,6 +131,7 @@ console.log(`${BOLD}CloudNine 桌面层 UI 自测${RESET}  目标: ${URL_BASE}  
 // 种子文件：长名字用来验「单行省略」，短名字作为对照
 const longName = `桌面超长名字验收用文件-${Date.now()}.md`;
 const shortName = `d-${String(Date.now()).slice(-6)}.txt`;
+const zipName = `z-${String(Date.now()).slice(-6)}.zip`; // 压缩包右键多一项「解压到…」→ 12 项
 
 async function loginViaApi() {
   const r = await apiFetch('POST', '/api/login', { username: USERNAME, password: PASSWORD });
@@ -179,6 +180,7 @@ try {
   const rel = (n) => (homeRel ? `${homeRel}/${n}` : n);
   await apiFetch('POST', '/api/fs/write', { path: rel(longName), content: 'long name\n' }, `cloudnine_sid=${sid}`);
   await apiFetch('POST', '/api/fs/write', { path: rel(shortName), content: 'short name\n' }, `cloudnine_sid=${sid}`);
+  await apiFetch('POST', '/api/fs/write', { path: rel(zipName), content: 'zip placeholder\n' }, `cloudnine_sid=${sid}`);
 
   await page.reload({ waitUntil: 'networkidle2', timeout: 45000 });
   await page.waitForSelector('.desktop-grid', { timeout: 20000 });
@@ -542,10 +544,11 @@ try {
   check('桌面空白处右键菜单保持现有能力（查看/排序方式/刷新/新建/上传）',
     ['查看', '排序方式', '刷新', '新建', '上传文件…'].every((k) => blankLabels.includes(k)), blankLabels.join(','));
 
-  // ==================== 全局右键菜单：图标槽（不改变行高/缩进） ====================
-  // 用户裁定：只补图标槽，不改桌面/编辑器/终端的菜单高度与宽度。
-  // 断言：行高 27、面板 r8/210/纯色无模糊（原规格）；空白右键 9 项、文件右键 12 项全是 16×16 svg。
-  section('全局右键菜单：16px 图标槽（行高 27 / 缩进 28 / 面板 r8 不变）');
+  // ==================== 全系统右键菜单统一规格 ====================
+  // 用户裁定：全局菜单向 FinderMenu 对齐（r12 / 行高 36 / 图标槽 16 / 缩进 36 / 140ms）
+  // + Win11 式半透明（rgba 表面 + backdrop-filter），亮暗两套主文本对比度 ≥ 4.5:1。
+  // 旧断言：无（此前没有任何用例锁过 .context-menu 的行高/圆角/材质；27px 只出现在实测口径里）。
+  section('全系统右键菜单统一规格（r12 / 行高 36 / 图标槽 16 / 半透明 + 浊化）');
   const readMenu = async () => page.evaluate(() => {
     const menu = document.querySelector('.context-menu');
     if (!menu) return null;
@@ -559,7 +562,10 @@ try {
     else if (labelNode) { const rg = document.createRange(); rg.selectNodeContents(labelNode); textX = rg.getBoundingClientRect().x; }
     return {
       rowH: Math.round(ir.height), minWidth: cs.minWidth, radius: cs.borderTopLeftRadius,
+      pad: cs.paddingTop,
       bg: cs.backgroundColor, blur: cs.backdropFilter || 'none',
+      alpha: (String(cs.backgroundColor).match(/[\d.]+/g) || []).length > 3
+        ? Number((String(cs.backgroundColor).match(/[\d.]+/g) || [])[3]) : 1,
       slotW: Math.round(sr.width), slotH: Math.round(sr.height),
       indent: textX == null ? null : Math.round(textX - ir.x),
       labels: [...menu.querySelectorAll('.dropdown-item')].map((b) => b.dataset.label || b.innerText.trim()),
@@ -570,32 +576,81 @@ try {
     };
   });
   const blankMenuSpec = await readMenu();
-  check('全局菜单保持原规格：行高 27 / min-width 210 / r8 / 纯色无模糊',
-    !!blankMenuSpec && blankMenuSpec.rowH === 27 && blankMenuSpec.minWidth === '210px'
-    && blankMenuSpec.radius === '8px' && blankMenuSpec.blur === 'none',
+  check('面板规格：r12 / min-width 200 / padding 6（与 FinderMenu 同一套）',
+    !!blankMenuSpec && blankMenuSpec.radius === '12px' && blankMenuSpec.minWidth === '200px'
+    && blankMenuSpec.pad === '6px',
     JSON.stringify(blankMenuSpec));
+  check('行高 36（旧口径 27 → 新口径 36，有意变更）', !!blankMenuSpec && blankMenuSpec.rowH === 36, `rowH=${blankMenuSpec?.rowH}`);
+  check('backdrop-filter 生效（blur 12–16px）+ 半透明表面', !!blankMenuSpec
+    && /blur\((1[2-6])px\)/.test(blankMenuSpec.blur) && blankMenuSpec.alpha < 1 && blankMenuSpec.alpha > 0.7,
+    JSON.stringify({ blur: blankMenuSpec?.blur, alpha: blankMenuSpec?.alpha }));
   check('桌面空白右键 9 项全部有 16×16 图标', !!blankMenuSpec && blankMenuSpec.labels.length === 9
     && blankMenuSpec.icons.every((x) => x === '16x16'), JSON.stringify(blankMenuSpec?.icons));
   await page.keyboard.press('Escape');
   await sleep(250);
 
-  // 选一个「仍然存在」的文件（longName 在回收站徽标那节已被删除）：shortName 是普通文件 → 11 项
+  // 选压缩包（longName 在回收站徽标那节已被删除）：文件右键固定 12 项，逐项都要有 16×16 图标
   await page.evaluate((n) => {
     const pick = [...document.querySelectorAll('.desktop-icon[data-entry]')].find((x) => x.dataset.entry === n);
     const r = pick.getBoundingClientRect();
     pick.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 12, clientY: r.top + 12 }));
-  }, shortName);
+  }, zipName);
   await sleep(350);
   const fileMenuSpec = await readMenu();
-  const expectCount = fileMenuSpec?.labels.includes('解压到…') ? 12 : 11;
-  check('桌面文件右键全部有 16×16 图标（压缩包 12 项 / 普通文件 11 项）',
-    !!fileMenuSpec && fileMenuSpec.labels.length === expectCount
-    && fileMenuSpec.icons.every((x) => x === '16x16'), JSON.stringify({ n: fileMenuSpec?.labels.length, expectCount, icons: fileMenuSpec?.icons }));
-  check('图标槽复用 14px 勾选列：缩进仍是 28、行高仍是 27',
-    !!fileMenuSpec && fileMenuSpec.slotW === 14 && fileMenuSpec.indent === 28 && fileMenuSpec.rowH === 27,
+  check('桌面文件右键 12 项全部有 16×16 图标',
+    !!fileMenuSpec && fileMenuSpec.labels.length === 12
+    && fileMenuSpec.icons.every((x) => x === '16x16'),
+    JSON.stringify({ n: fileMenuSpec?.labels.length, icons: fileMenuSpec?.icons }));
+  check('图标槽 16×16、文字缩进 36（10 padding + 16 槽 + 10 gap）',
+    !!fileMenuSpec && fileMenuSpec.slotW === 16 && fileMenuSpec.slotH === 16
+    && fileMenuSpec.indent === 36 && fileMenuSpec.rowH === 36,
     JSON.stringify(fileMenuSpec));
   await page.keyboard.press('Escape');
   await sleep(250);
+
+  // 半透明不能把字看糊：主文本与合成后底色的对比度，亮/暗都 ≥ 4.5:1
+  const menuContrast = async () => page.evaluate(() => {
+    const el = document.querySelector('.context-menu');
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    const item = getComputedStyle(el.querySelector('.dropdown-item'));
+    const parse = (str) => (String(str).match(/[\d.]+/g) || []).map(Number);
+    const bg = parse(cs.backgroundColor);
+    const a = bg.length > 3 ? bg[3] : 1;
+    const under = parse(getComputedStyle(document.querySelector('.desktop-grid')).backgroundColor);
+    const comp = [0, 1, 2].map((i) => Math.round(a * bg[i] + (1 - a) * (under[i] ?? 255)));
+    const lum = (c) => {
+      const f = (v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+      return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+    };
+    const fg = parse(item.color);
+    const l1 = lum(comp), l2 = lum(fg);
+    return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 10) / 10;
+  });
+  await page.evaluate(() => {
+    document.querySelector('.desktop-icons').dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: 900, clientY: 700,
+    }));
+  });
+  await sleep(300);
+  const lightContrast = await menuContrast();
+  await page.keyboard.press('Escape');
+  await sleep(200);
+  check('亮色主题：菜单主文本对比度 ≥ 4.5:1（半透明合成后）', lightContrast >= 4.5, `${lightContrast}:1`);
+  await page.evaluate(() => document.querySelector('.tray-theme').click());
+  await sleep(450);
+  await page.evaluate(() => {
+    document.querySelector('.desktop-icons').dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: 900, clientY: 700,
+    }));
+  });
+  await sleep(300);
+  const darkContrast = await menuContrast();
+  await page.keyboard.press('Escape');
+  await sleep(200);
+  check('暗色主题：菜单主文本对比度 ≥ 4.5:1（半透明合成后）', darkContrast >= 4.5, `${darkContrast}:1`);
+  await page.evaluate(() => document.querySelector('.tray-theme').click());
+  await sleep(400);
 
   // 托盘：时钟弹层里仍能到达 开始 / 传输 / 磁盘 / 账户（改版前挤在任务栏上的入口）
   await page.evaluate(() => document.querySelector('.tray-clock').click());
@@ -616,7 +671,7 @@ try {
 
   // 清理种子文件
   if (sid) {
-    for (const n of [longName, shortName]) {
+    for (const n of [longName, shortName, zipName]) {
       await apiFetch('POST', '/api/fs/delete', { paths: [rel(n)] }, `cloudnine_sid=${sid}`);
     }
   }

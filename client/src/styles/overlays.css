@@ -2,35 +2,45 @@
 /* 下拉项 / 勾选标记 / 弹出动画：原顶部菜单栏的通用规则，
    顶栏删除后仍被 ContextMenu、任务栏账户菜单、移动端操作表共用。 */
 @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
-.dropdown-sep { height: 1px; background: var(--line); margin: 4px 8px; }
+.dropdown-sep { height: 1px; background: var(--menu-line); margin: 5px 4px; }
 .dropdown-item {
   display: flex; align-items: center; width: 100%; text-align: left;
-  padding: 5px 10px; border-radius: var(--radius-ctl); font-size: 13px; gap: 4px;
+  height: var(--menu-row-h, 36px); padding: 0 10px; gap: 10px;
+  border-radius: 8px; font-size: 13px;
 }
-.dropdown-item:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
-.dropdown-item:active:not(:disabled) { background: var(--accent); filter: brightness(.94); }
+.dropdown-item:hover:not(:disabled) { background: var(--hover); }
+.dropdown-item:active:not(:disabled) { background: var(--pressed); }
 .dropdown-item:disabled { color: var(--text-3); cursor: default; pointer-events: none; } /* 不接事件：让 hover 落到面板上，菜单高亮才能跟着指针走（禁用项本身不高亮） */
 .dropdown-item.danger { color: var(--danger-text); }
-.dropdown-item.danger:hover:not(:disabled) { background: var(--danger); color: var(--on-danger); }
-.di-check { width: 14px; height: 16px; display: grid; place-items: center; flex: none; }
-/* 图标列复用既有的 14px 勾选列（不新增空槽、不改 28px 文字缩进、不改 27px 行高）：
-   16px 的 svg 在 14px 盒里居中，左右各溢出 1px，正好落进 4px gap，肉眼不重叠。 */
+.dropdown-item.danger:hover:not(:disabled) { background: var(--danger-soft); }
+/* 图标槽：与 FinderMenu 的 .fm-mi-ic 同尺寸（16×16，grid 居中），
+   勾选态用同一枚 IconCheck 覆盖（不再用文字「✓」，字宽/基线不可控）。 */
+.di-check { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
+/* 标签：单行省略号（与 FinderMenu 的 .fm-mi-label 同一套），长条目不再换行撑破 36px 行高 */
+.di-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 
 .context-menu {
-  position: fixed; min-width: 210px; z-index: 12000;
-  /* 纯色材质：不透明表面 + 1px 描边，全局已无背景模糊（docs §0 决策 6） */
-  background: var(--menu-bg);
-  border: 1px solid var(--line); border-radius: var(--radius-menu); box-shadow: var(--shadow-menu);
-  padding: 4px; animation: pop .1s ease-out;
+  position: fixed; min-width: 200px; max-width: 300px; z-index: 12000;
+  /* 与 FinderMenu 同一套面板规格 + Win11 半透明：rgba 表面 + 14px 浊化；
+     亮暗两套令牌在 base.css（--menu-surface / --menu-line / --menu-shadow）。 */
+  background: var(--menu-surface);
+  -webkit-backdrop-filter: blur(var(--menu-blur, 14px)) saturate(1.15);
+  backdrop-filter: blur(var(--menu-blur, 14px)) saturate(1.15);
+  border: 1px solid var(--menu-line); border-radius: 12px; box-shadow: var(--menu-shadow);
+  padding: 6px; animation: menu-in 140ms cubic-bezier(.2, .8, .2, 1);
   max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain;
+}
+@keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .context-menu { animation-duration: 1ms; }
 }
 /* 有子菜单的项：箭头用伪元素，不污染项的文本内容（uitest 按文本找项） */
 .context-menu .dropdown-item.ctx-has-sub::after {
   content: '\203A'; margin-left: auto; padding-left: 14px; opacity: .75;
 }
-/* 键盘高亮与鼠标悬浮同一套观感 */
-.context-menu .dropdown-item.ctx-active:not(:disabled) { background: var(--accent); color: var(--on-accent); }
-.context-menu .dropdown-item.ctx-active.danger:not(:disabled) { background: var(--danger); color: var(--on-danger); }
+/* 键盘高亮与鼠标悬浮同一套观感（Finder 同色，不再用整行 accent 填充） */
+.context-menu .dropdown-item.ctx-active:not(:disabled) { background: var(--hover); }
+.context-menu .dropdown-item.ctx-active.danger:not(:disabled) { background: var(--danger-soft); }
 
 /* ============ 对话框 ============ */
 .dialog-overlay {

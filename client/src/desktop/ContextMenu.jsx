@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore, closeContextMenu } from '../store.js';
+import { IconCheck } from '../windows/finder/FinderIcons.jsx';
 
 // 右键菜单：支持「一层层展开」的子菜单。
 //
@@ -293,9 +294,13 @@ export default function ContextMenu() {
                     else pick(item);
                   }}
                 >
-                  {/* 图标列：复用既有的 .di-check 勾选列。没有图标也不额外加槽（保持 28px 缩进） */}
-                  <span className="di-check" aria-hidden="true">{item.checked ? '✓' : (item.icon || null)}</span>
-                  {item.label}
+                  {/* 图标槽：与 FinderMenu 同尺寸（16×16）。checked 为真实勾选态，
+                      用 IconCheck 覆盖图标位，不再画文字「✓」。 */}
+                  <span className="di-check" aria-hidden="true">
+                    {item.checked === true ? <IconCheck size={16} /> : (item.icon || null)}
+                  </span>
+                  {/* 标签包一层：行高固定 36 后，长条目只有单行省略号才不会压到分隔线上 */}
+                  <span className="di-text">{item.label}</span>
                   {item.hint && <span className="di-hint">{item.hint}</span>}
                 </button>
               ))}

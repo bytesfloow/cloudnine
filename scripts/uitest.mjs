@@ -1509,9 +1509,14 @@ try {
   const viewSizeItems = await ctxLabels(1);
   check('「查看 ▸」三档图标大小 + 显示隐藏文件',
     JSON.stringify(viewSizeItems) === JSON.stringify(['大图标', '中等图标', '小图标', '显示隐藏文件']), viewSizeItems.join(','));
-  const midChecked = await page.evaluate(() => [...document.querySelectorAll('.context-menu[data-ctx-level="1"] .dropdown-item')]
-    .find((b) => b.dataset.label === '中等图标')?.querySelector('.di-check')?.innerText.trim());
-  check('默认档为「中等图标」且带 ✓', midChecked === '✓', `check=${midChecked}`);
+  // 旧断言：.di-check 的 innerText === '✓'（文字勾选）
+  // 新断言：勾选态是 IconCheck（svg），文字内容为空 —— 语义不变，只是字形从字符换成 SVG
+  const midChecked = await page.evaluate(() => {
+    const it = [...document.querySelectorAll('.context-menu[data-ctx-level="1"] .dropdown-item')]
+      .find((b) => b.dataset.label === '中等图标');
+    return { svg: !!it?.querySelector('.di-check svg'), text: it?.querySelector('.di-check')?.innerText.trim() };
+  });
+  check('默认档为「中等图标」且带勾选图标（SVG）', midChecked.svg === true && midChecked.text === '', JSON.stringify(midChecked));
   check('默认档：格子宽 102 / 行高 88 / 卡片 94 / 字形 52（main 上的旧行为）',
     sizeMedium.cell === 102 && parseFloat(sizeMedium.autoRows) === 88 && sizeMedium.card === 94
     && sizeMedium.svg === 52 && sizeMedium.stored === 'medium',
@@ -2085,8 +2090,12 @@ try {
       }
       return { runtime, cssHits };
     });
-    check('全站已无背景模糊（运行时 0 元素 / 打包 CSS 0 处）',
-      blurScan.runtime.length === 0 && blurScan.cssHits === 0, JSON.stringify(blurScan));
+    // 旧断言：全站运行时 0 元素 / CSS 0 处 backdrop-filter。
+    // 新断言（用户裁定「右键菜单要 Win11 半透明」）：模糊只允许出现在右键菜单面板上，
+    // 其它任何元素仍必须是 0；打包 CSS 里只允许 overlays.css 的 2 条（-webkit- 前缀 + 标准写法）。
+    const menuBlurOnly = blurScan.runtime.every((c) => String(c).includes('context-menu'));
+    check('背景模糊只出现在右键菜单面板（其余元素 0 处，CSS 仅 2 条菜单规则）',
+      menuBlurOnly && blurScan.cssHits === 2, JSON.stringify(blurScan));
 
     // ② 字体栈：Segoe UI Variable Display → Segoe UI → system-ui → 微软雅黑
     const fontStack = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
@@ -3601,9 +3610,10 @@ try {
       return st;
     };
     const darkMenu = await menuStyle('暗色');
-    check('暗色主题下右键菜单有纯色背景且无毛玻璃、圆角 8px', !!darkMenu
-      && darkMenu.bg !== 'rgba(0, 0, 0, 0)' && darkMenu.bg !== 'transparent' && darkMenu.blur === 'none'
-      && darkMenu.radius === '8px',
+    // 旧断言：纯色背景 + blur=none + 圆角 8。新断言：半透明 rgba + blur(12–16px) + r12。
+    const translucent = (st) => !!st && /^rgba\(/.test(st.bg) && /blur\((1[2-6])px\)/.test(st.blur || '');
+    check('暗色主题下右键菜单半透明 + 浊化 12–16px + 圆角 12px', translucent(darkMenu)
+      && darkMenu.blur !== 'none' && darkMenu.radius === '12px',
       JSON.stringify(darkMenu));
 
     await setThemeViaUi('light');
@@ -3614,9 +3624,8 @@ try {
     await page.keyboard.press('Escape');
     await sleep(250);
     const lightMenu = await menuStyle('亮色');
-    check('亮色主题下右键菜单有纯色背景且无毛玻璃、圆角 8px', !!lightMenu
-      && lightMenu.bg !== 'rgba(0, 0, 0, 0)' && lightMenu.bg !== 'transparent' && lightMenu.blur === 'none'
-      && lightMenu.radius === '8px',
+    check('亮色主题下右键菜单半透明 + 浊化 12–16px + 圆角 12px', translucent(lightMenu)
+      && lightMenu.blur !== 'none' && lightMenu.radius === '12px',
       JSON.stringify(lightMenu));
     check('亮/暗主题下右键菜单背景色确实不同', !!darkMenu && !!lightMenu && darkMenu.bg !== lightMenu.bg,
       `${darkMenu?.bg} vs ${lightMenu?.bg}`);
