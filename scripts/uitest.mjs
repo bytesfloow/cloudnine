@@ -3137,6 +3137,35 @@ try {
       familyCtx.length === 0 && familyFinder.length === 0,
       JSON.stringify({ ctx: familyCtx.slice(0, 5), finder: familyFinder.slice(0, 5) }));
 
+    // 窗口控制：Finder 与普通窗口同一图标源、同一描边（盒子按各自标题栏）
+    const winctl = await page.evaluate(() => {
+      const grab = (sel) => {
+        const btn = document.querySelector(sel);
+        if (!btn) return null;
+        const svg = btn.querySelector('svg');
+        const r = btn.getBoundingClientRect();
+        const p = svg?.querySelector('path, rect');
+        return {
+          box: { w: Math.round(r.width), h: Math.round(r.height) },
+          vb: svg?.getAttribute('viewBox') || null,
+          stroke: p ? getComputedStyle(p).strokeWidth : null,
+          html: svg ? svg.innerHTML : null,
+        };
+      };
+      return {
+        finder: grab('.finder-winctl .tc-close'),
+        generic: grab('.window:not(.finder-win) .win-controls .tc-close'),
+        finderMin: grab('.finder-winctl .tc-min'),
+        genericMin: grab('.window:not(.finder-win) .win-controls .tc-min'),
+      };
+    });
+    check('窗口控制：Finder / 普通窗口同一图标源（svg 内容一致）且同为 16 视框 / 1.4 描边',
+      !!winctl.finder && !!winctl.generic && winctl.finder.html === winctl.generic.html
+      && winctl.finderMin.html === winctl.genericMin.html
+      && winctl.finder.vb === '0 0 16 16' && winctl.generic.vb === '0 0 16 16'
+      && winctl.finder.stroke === '1.4px' && winctl.generic.stroke === '1.4px',
+      JSON.stringify({ finder: { box: winctl.finder?.box, vb: winctl.finder?.vb, stroke: winctl.finder?.stroke }, generic: { box: winctl.generic?.box, vb: winctl.generic?.vb, stroke: winctl.generic?.stroke } }));
+
     // 回到普通目录并把焦点还给原来的非 finder 窗口：
     // 后续窗口几何用例依赖「.window.focused .window-titlebar」存在（finder 用的是 .finder-titlebar）
     await page.evaluate(() => {

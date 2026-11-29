@@ -30,43 +30,25 @@
 }
 /* z-index：窗口控制按钮永远画在标题之上（标题万一被写坏也不许盖住 − □ ✕） */
 .win-controls { display: flex; margin-left: auto; align-self: stretch; position: relative; z-index: 2; }
-/* Windows 风格标题栏按钮：矩形平铺于右上角，细线符号常显；符号用 SVG（mask）绘制，
-   画布 14 单位按 1:1 渲染（无缩放模糊），坐标对称于中心 (7,7) */
+/* Windows 风格标题栏按钮：矩形平铺于右上角。
+   图标统一用 FinderIcons 的 16 视框 SVG（IconMin / IconMax / IconRestore / IconClose），
+   与文件窗口同一图标源、同一描边（1.4）、同一 hover/active 配色；
+   以前这里用 CSS mask 画 14px 字形（描边 1.0），与 Finder 的 16px/1.4 是两套实现，已删除。 */
 .tc {
   width: 46px; position: relative; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--cap-glyph);
   transition: background-color .08s ease;
 }
-.tc::before {
-  content: ''; position: absolute; inset: 0; background-color: var(--cap-glyph);
-  transition: background-color .08s ease, opacity .08s ease;
-}
-.tc-min::before {
-  -webkit-mask: url('data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"%3E%3Cpath d="M3 7h8" fill="none" stroke="black" stroke-width="1"/%3E%3C/svg%3E') center / 14px 14px no-repeat;
-  mask: url('data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"%3E%3Cpath d="M3 7h8" fill="none" stroke="black" stroke-width="1"/%3E%3C/svg%3E') center / 14px 14px no-repeat;
-}
-.tc-max::before {
-  -webkit-mask: url('data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"%3E%3Cpath d="M3.5 3.5h7v7h-7z" fill="none" stroke="black" stroke-width="1"/%3E%3C/svg%3E') center / 14px 14px no-repeat;
-  mask: url('data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"%3E%3Cpath d="M3.5 3.5h7v7h-7z" fill="none" stroke="black" stroke-width="1"/%3E%3C/svg%3E') center / 14px 14px no-repeat;
-}
-.tc-close::before {
-  -webkit-mask: url('data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"%3E%3Cpath d="M3.5 3.5l7 7M10.5 3.5l-7 7" fill="none" stroke="black" stroke-width="1"/%3E%3C/svg%3E') center / 14px 14px no-repeat;
-  mask: url('data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"%3E%3Cpath d="M3.5 3.5l7 7M10.5 3.5l-7 7" fill="none" stroke="black" stroke-width="1"/%3E%3C/svg%3E') center / 14px 14px no-repeat;
-}
-/* 最大化状态下切换为 Windows「还原」双框符号 */
-.window.maximized .tc-max::before {
-  -webkit-mask: url('data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"%3E%3Cpath d="M2.5 4.5h7v7h-7zM4.5 4.5v-2h7v7h-2" fill="none" stroke="black" stroke-width="1"/%3E%3C/svg%3E') center / 14px 14px no-repeat;
-  mask: url('data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"%3E%3Cpath d="M2.5 4.5h7v7h-7zM4.5 4.5v-2h7v7h-2" fill="none" stroke="black" stroke-width="1"/%3E%3C/svg%3E') center / 14px 14px no-repeat;
-}
-/* 悬停/按下底色复用主题变量 --hover/--active，保证关闭键的红色规则（后置）在两套主题下都胜出 */
 .tc:hover { background: var(--hover); }
 .tc:active { background: var(--pressed); }
 /* 关闭键的红底是 Win11 官方取值（#c42b1c / 按下 #b92718），两套主题同色（docs §6 W3），
    色值收在 --danger / --danger-active 里，暗色下不会退化成亮红 */
 .tc-close:hover { background: var(--danger); }
 .tc-close:active { background: var(--danger-active); }
-.tc-close:hover::before, .tc-close:active::before { background-color: var(--on-danger); }
-.window:not(.focused) .tc::before { opacity: .45; }
-.window:not(.focused) .tc:hover::before { opacity: 1; }
+.tc-close:hover, .tc-close:active { color: var(--on-danger); } /* SVG 图标跟 currentColor 变白 */
+.window:not(.focused) .tc { color: color-mix(in srgb, var(--cap-glyph) 45%, transparent); }
+.window:not(.focused) .tc:hover { color: var(--cap-glyph); }
 .window-title {
   position: absolute; left: 0; right: 0; text-align: center; pointer-events: none;
   font-weight: 600; font-size: 13px; color: var(--text-2);

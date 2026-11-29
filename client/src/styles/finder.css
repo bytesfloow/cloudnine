@@ -100,7 +100,6 @@
   width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent;
   display: grid; place-items: center; color: var(--fm-text-2);
 }
-.finder-winctl .tc::before { display: none; }
 .finder-winctl .tc:hover { background: var(--fm-hover); color: var(--fm-text); }
 .finder-winctl .tc:active { background: var(--fm-press); }
 .finder-winctl .tc-close:hover { background: var(--fm-danger); color: #fff; }

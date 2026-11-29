@@ -251,9 +251,10 @@ export default function WindowFrame({ win, focused, children }) {
         <>
           <div className="window-titlebar" onPointerDown={startDrag} onDoubleClick={() => toggleMaxWindow(win.id)}>
             <div className="win-controls">
-              <button className="tc tc-min" title="最小化" aria-label="最小化" onClick={(e) => { e.stopPropagation(); minimizeWindow(win.id); }} />
-              <button className="tc tc-max" title="最大化" aria-label="最大化" onClick={(e) => { e.stopPropagation(); toggleMaxWindow(win.id); }} />
-              <button className="tc tc-close" title="关闭" aria-label="关闭" onClick={(e) => { e.stopPropagation(); closeWindow(win.id); }} />
+              {/* 与 Finder 标题栏同一套图标源：IconMin / IconMax / IconRestore / IconClose（16 视框 / 1.4 / currentColor） */}
+              <button className="tc tc-min" title="最小化" aria-label="最小化" onClick={(e) => { e.stopPropagation(); minimizeWindow(win.id); }}><IconMin /></button>
+              <button className="tc tc-max" title={rect.max ? '向下还原' : '最大化'} aria-label={rect.max ? '向下还原' : '最大化'} onClick={(e) => { e.stopPropagation(); toggleMaxWindow(win.id); }}>{rect.max ? <IconRestore /> : <IconMax />}</button>
+              <button className="tc tc-close" title="关闭" aria-label="关闭" onClick={(e) => { e.stopPropagation(); closeWindow(win.id); }}><IconClose /></button>
             </div>
             <div className="window-title">{dirty ? `*${win.title}` : win.title}</div>
             <div className="titlebar-spacer" />
