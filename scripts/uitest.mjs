@@ -1347,12 +1347,13 @@ try {
   check('桌面图标区从屏幕最顶（y = 0）开始', deskLayout.iconsTop === 0, `top=${deskLayout.iconsTop}`);
   check('桌面图标区底部仍为任务栏让位', deskLayout.iconsBottom <= deskLayout.tbTop, JSON.stringify(deskLayout));
 
-  // ---------- T9：桌面 rail 排布 / 图标大小 / 回收站徽标即时刷新 ----------
-  // 阶段 C 起桌面不再是壁纸上的大网格，而是左侧 220px 的 rail（分组快捷方式柱）。
-  // 本节只把「布局」断言换成 rail 模型；双击 / 框选 / 右键 / Shift 连选 / 拖拽 / 徽标
-  // 这些行为断言的意图一字不改（框选场景按 rail 结构重写了起止点）。
+  // ---------- T9：桌面图标网格（铺满整屏）/ 图标大小 / 回收站徽标即时刷新 ----------
+  // 用户裁定：阶段 C 的 220px rail（位置/应用/文件夹/文件 两列卡片）撤掉，
+  // 桌面回到 main 上的旧行为 —— 铺满整屏的图标网格：左上起横排、满行换行、
+  // 列数随窗口宽度重算、三档图标大小 = 格子 136 / 102 / 86。
+  // 交互断言（双击 / 框选 / 右键 / Shift 连选 / 拖拽回收站 / 徽标）的意图一字不改。
   section('桌面排布与图标大小（T9）');
-  // 造足够多的条目，才能验「组内满两列换行」与「窄窗降为单列」
+  // 造足够多的条目，才能验「满行换行」与「缩窗重算列数」
   const gridRel = (n) => (homeRel ? `${homeRel}/${n}` : n);
   for (const n of gridNames) {
     await apiFetch('POST', '/api/fs/write', { path: gridRel(n), content: 'grid layout\n' }, `cloudnine_sid=${dsid}`);
@@ -1385,29 +1386,43 @@ try {
     else if (Math.abs(cur.left - gWide[0].left) > 2 || cur.top <= prev.top) flowOk = false;
   }
   const rowsWide = new Set(gWide.map((x) => x.top)).size;
-  // rail 模型（阶段 C）：桌面不再是壁纸上的大网格，而是左侧 220px 快捷方式栏，
-  // 分组 位置 / 应用 / 文件夹 / 文件，每组内部 2 列卡片（卡片宽 96）。
-  const railModel = await page.evaluate(() => {
-    const groups = [...document.querySelectorAll('.rail-group')];
-    return {
-      heads: groups.map((g) => g.querySelector('.rail-h')?.textContent.trim()),
-      tracks: groups.map((g) => getComputedStyle(g.querySelector('.rail-grid')).gridTemplateColumns.split(' ').filter(Boolean).length),
-      railW: Math.round(document.querySelector('.rail').getBoundingClientRect().width),
-      cardW: Math.round(document.querySelector('.desk-item').getBoundingClientRect().width),
-    };
-  });
-  check('桌面改为 rail 分组（位置 / 应用 / 文件夹 / 文件），每组 2 列、卡片 96',
-    JSON.stringify(railModel.heads) === JSON.stringify(['位置', '应用', '文件夹', '文件'])
-    && railModel.tracks.every((n) => n === 2) && railModel.railW === 220 && railModel.cardW === 96,
-    JSON.stringify(railModel));
-  check('rail 组内图标左起横排、满两列换行向下（T9 ①）',
+  check('桌面图标左上起、同一行从左往右、满行换行向下（T9 ①）',
     flowOk, `首格=${JSON.stringify(gWide[0])} 每行 ${colsWide} 共 ${gWide.length} 项`);
-  check('组内图标超过一行时向下换行（不是纵向填充）',
+  check('图标超过一行时向下换行（不是纵向填充）',
     rowsWide >= 2 && colsWide < gWide.length, `每行 ${colsWide}，共 ${rowsWide} 行 / ${gWide.length} 项`);
   await shot('桌面左上起横排');
 
-  // 窄窗：按设计稿断点重算（≤820px → rail 100px + 单列），且不横向溢出/被裁
-  await page.setViewport({ width: 800, height: 760, deviceScaleFactor: 1 });
+  // ② 铺满整屏 + 无滚动条 + rail 彻底消失（rail 时代的原生滚动条就是用户截图里那条）
+  const gridModel = await page.evaluate(() => {
+    const c = document.querySelector('.desktop-icons');
+    const g = document.querySelector('.desktop-grid');
+    const icon = document.querySelector('.desktop-icon[data-entry]');
+    const tb = document.querySelector('.taskbar');
+    const cs = getComputedStyle(g);
+    const cols = cs.gridTemplateColumns.split(' ').filter(Boolean);
+    const icons = [...document.querySelectorAll('.desktop-grid > .desktop-icon')];
+    return {
+      rail: !!document.querySelector('.rail'),
+      cells: cols.length,
+      cell: cols[0],
+      autoRows: cs.gridAutoRows,
+      cardW: icon ? Math.round(icon.getBoundingClientRect().width) : 0,
+      scrollX: Math.round(c.scrollWidth - c.clientWidth),
+      scrollY: Math.round(c.scrollHeight - c.clientHeight),
+      rightMost: Math.round(Math.max(...icons.map((el) => el.getBoundingClientRect().right))),
+      vw: window.innerWidth,
+      tbH: tb ? Math.round(tb.getBoundingClientRect().height) : 0,
+    };
+  });
+  check('桌面回到铺满整屏的图标网格（.rail 已不存在）', gridModel.rail === false, JSON.stringify(gridModel));
+  check('网格 ≥6 列且铺到屏幕右侧（最右图标 > 视口 80%）',
+    gridModel.cells >= 6 && gridModel.rightMost > gridModel.vw * 0.8, JSON.stringify(gridModel));
+  check('桌面图标区没有任何滚动（scrollWidth == clientWidth 且竖向也不溢出）',
+    gridModel.scrollX === 0 && gridModel.scrollY === 0, JSON.stringify(gridModel));
+  check('任务栏仍为改版后的 48px（新版能力不因桌面回退而丢失）', gridModel.tbH === 48, String(gridModel.tbH));
+
+  // 缩窄窗口：列数重算，且不横向溢出/被裁
+  await page.setViewport({ width: 900, height: 760, deviceScaleFactor: 1 });
   await sleep(700);
   const gNarrow = await iconGeom();
   const colsNarrow = firstRowCount(gNarrow);
@@ -1419,54 +1434,38 @@ try {
       overflowX: Math.round(c.scrollWidth - c.clientWidth),
       maxRight: Math.round(Math.max(...icons.map((el) => el.getBoundingClientRect().right))),
       right: Math.round(cr.right),
-      railW: Math.round(document.querySelector('.rail').getBoundingClientRect().width),
     };
   });
-  check('窄窗按设计稿断点重算（≤820px → rail 100 + 单列），不横向溢出/被裁',
-    colsNarrow === 1 && colsWide === 2 && narrowBounds.railW === 100
-    && narrowBounds.overflowX <= 1 && narrowBounds.maxRight <= narrowBounds.right + 1,
+  check('缩窗后列数重算，图标不横向溢出/被裁',
+    colsNarrow < colsWide && narrowBounds.overflowX <= 1 && narrowBounds.maxRight <= narrowBounds.right + 1,
     `宽屏每行 ${colsWide} → 窄屏每行 ${colsNarrow}；${JSON.stringify(narrowBounds)}`);
   await shot('桌面窄窗重排列');
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   await sleep(700);
 
-  // ② 布局换了模型，靠 getBoundingClientRect 的交互必须回归：框选 / Shift 连选 /（拖拽在别处）
-  // 框选场景对齐 rail：「文件」分组内部从左上拖到右下，断言选中的就是几何上落在框内的项。
-  const marqueeBox = await page.evaluate(() => {
-    const group = [...document.querySelectorAll('.rail-group')]
-      .find((g) => g.querySelector('.rail-h')?.textContent.trim() === '文件');
-    const cards = [...group.querySelectorAll('.desktop-icon[data-entry]')];
-    if (cards.length < 3) return null;
-    const g = group.getBoundingClientRect();
-    const first = cards[0].getBoundingClientRect();
-    const last = cards[Math.min(3, cards.length - 1)].getBoundingClientRect();
-    return {
-      start: { x: Math.round(g.left + 2), y: Math.round(first.top - 6) },
-      end: { x: Math.round(last.right - 2), y: Math.round(last.bottom - 2) },
-      total: cards.length,
-    };
+  // ③ 靠 getBoundingClientRect 的交互必须回归：框选 / Shift 连选 /（拖拽在别处）
+  const marqueeStart = await page.evaluate(() => {
+    const c = document.querySelector('.desktop-icons').getBoundingClientRect();
+    return { x: Math.round(c.left + 6), y: Math.round(c.bottom - 8) };
   });
-  await page.mouse.move(marqueeBox.start.x, marqueeBox.start.y);
+  const marqueeEnd = await page.evaluate(() => {
+    const third = document.querySelectorAll('.desktop-icon[data-entry]')[2].getBoundingClientRect();
+    return { x: Math.round(third.right - 2), y: Math.round(third.top + 4) };
+  });
+  await page.mouse.move(marqueeStart.x, marqueeStart.y);
   await page.mouse.down();
-  await page.mouse.move(marqueeBox.end.x, marqueeBox.end.y, { steps: 10 });
+  await page.mouse.move(marqueeEnd.x, marqueeEnd.y, { steps: 10 });
   await sleep(200);
-  const marqueeState = await page.evaluate((mm) => {
-    const inBox = (el) => {
-      const r = el.getBoundingClientRect();
-      return r.left < mm.end.x && r.right > mm.start.x && r.top < mm.end.y && r.bottom > mm.start.y;
-    };
-    return {
-      box: !!document.querySelector('.marquee'),
-      selected: [...document.querySelectorAll('.desktop-icon[data-entry].selected')].map((e) => e.dataset.entry).sort(),
-      expected: [...document.querySelectorAll('.desktop-icon[data-entry]')].filter(inBox).map((e) => e.dataset.entry).sort(),
-    };
-  }, marqueeBox);
+  const marqueeState = await page.evaluate(() => ({
+    box: !!document.querySelector('.marquee'),
+    selected: [...document.querySelectorAll('.desktop-icon[data-entry].selected')].map((e) => e.dataset.entry),
+    expected: [...document.querySelectorAll('.desktop-icon[data-entry]')].slice(0, 3).map((e) => e.dataset.entry),
+  }));
   await page.mouse.up();
   await sleep(300);
-  check('橡皮筋框选仍按元素实际位置命中（文件分组内框住两行）',
-    marqueeState.box && marqueeState.expected.length >= 3
-    && JSON.stringify(marqueeState.selected) === JSON.stringify(marqueeState.expected),
-    `框=${marqueeState.box} 框内 ${marqueeState.expected.length} 项 / 实选 ${marqueeState.selected.length} 项：${marqueeState.selected.slice(0, 4).join(',')}`);
+  check('橡皮筋框选仍按元素实际位置命中',
+    marqueeState.box && marqueeState.selected.length >= 3 && marqueeState.expected.every((n) => marqueeState.selected.includes(n)),
+    `框=${marqueeState.box} 选中 ${marqueeState.selected.length} 项：${marqueeState.selected.slice(0, 4).join(',')}`);
   check('松开鼠标后框选框消失', !(await page.$('.marquee')));
 
   // Shift 连选：anchor 取决于上一次点击，必须分两次派发（同 tick 会被 React 批量吞掉）
@@ -1484,18 +1483,23 @@ try {
     shiftSel.selected.length === 3 && shiftSel.names.every((n) => shiftSel.selected.includes(n)),
     `选中 ${shiftSel.selected.length}：${shiftSel.selected.join(',')}`);
 
-  // ③ 三档图标大小：rail 模型下卡片宽固定，档位只改「图标字形 + 名称字号」
+  // ④ 三档图标大小：格子宽（= --di-cell-w）102 / 136 / 86，图标与字号跟着变，选择持久化
   const sizeState = () => page.evaluate(() => {
     const icon = document.querySelector('.desktop-icon[data-entry]');
     const grid = document.querySelector('.desktop-grid');
     const r = icon.getBoundingClientRect();
-    const svg = icon.querySelector('.desk-ico svg')?.getBoundingClientRect();
+    const svg = icon.querySelector('.di-icon-wrap svg')?.getBoundingClientRect();
+    const cs = getComputedStyle(grid);
+    const cols = cs.gridTemplateColumns.split(' ').filter(Boolean);
     return {
+      cell: Math.round(parseFloat(cols[0])),
+      cells: cols.length,
       card: Math.round(r.width),
-      cols: getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length,
-      glyph: svg ? Math.round(svg.width) : 0,
-      glyphH: svg ? Math.round(svg.height) : 0,
-      font: getComputedStyle(icon.querySelector('.nm')).fontSize,
+      svg: svg ? Math.round(svg.width) : 0,
+      row: [...document.querySelectorAll('.desktop-grid > .desktop-icon')]
+        .filter((el) => Math.round(el.getBoundingClientRect().top) === Math.round(r.top)).length,
+      autoRows: cs.gridAutoRows,
+      font: getComputedStyle(icon.querySelector('.di-label')).fontSize,
       stored: JSON.parse(localStorage.getItem('cloudnine-desktop-view') || '{}').iconSize || '',
     };
   });
@@ -1508,16 +1512,16 @@ try {
   const midChecked = await page.evaluate(() => [...document.querySelectorAll('.context-menu[data-ctx-level="1"] .dropdown-item')]
     .find((b) => b.dataset.label === '中等图标')?.querySelector('.di-check')?.innerText.trim());
   check('默认档为「中等图标」且带 ✓', midChecked === '✓', `check=${midChecked}`);
-  check('默认档：字形 40、卡片宽 96、2 列（与原型 rail 的 40×40 图标容器一致）',
-    sizeMedium.glyph === 40 && sizeMedium.card === 96 && sizeMedium.cols === 2 && sizeMedium.stored === 'medium',
+  check('默认档：格子宽 102 / 行高 88 / 卡片 94 / 字形 52（main 上的旧行为）',
+    sizeMedium.cell === 102 && parseFloat(sizeMedium.autoRows) === 88 && sizeMedium.card === 94
+    && sizeMedium.svg === 52 && sizeMedium.stored === 'medium',
     JSON.stringify(sizeMedium));
   await ctxClick(1, '大图标');
   await sleep(600);
   const sizeLarge = await sizeState();
-  check('「大图标」字形真的变大一档（字形 48 + 字号），卡片宽与列数不变',
-    sizeLarge.glyph === 48 && sizeLarge.glyph > sizeMedium.glyph
-    && parseFloat(sizeLarge.font) > parseFloat(sizeMedium.font)
-    && sizeLarge.card === sizeMedium.card && sizeLarge.cols === 2 && sizeLarge.stored === 'large',
+  check('「大图标」：格子宽 136 / 行高 116 / 卡片 128 / 字形 64，列数变少',
+    sizeLarge.cell === 136 && parseFloat(sizeLarge.autoRows) === 116 && sizeLarge.card === 128
+    && sizeLarge.svg === 64 && sizeLarge.cells < sizeMedium.cells && sizeLarge.stored === 'large',
     `中 ${JSON.stringify(sizeMedium)} / 大 ${JSON.stringify(sizeLarge)}`);
   await shot('桌面大图标');
 
@@ -1526,10 +1530,9 @@ try {
   await ctxClick(1, '小图标');
   await sleep(600);
   const sizeSmall = await sizeState();
-  check('「小图标」字形真的变小一档（字形 32 + 字号），卡片宽与列数不变',
-    sizeSmall.glyph === 32 && sizeSmall.glyph < sizeMedium.glyph
-    && parseFloat(sizeSmall.font) < parseFloat(sizeMedium.font)
-    && sizeSmall.card === sizeMedium.card && sizeSmall.cols === 2 && sizeSmall.stored === 'small',
+  check('「小图标」：格子宽 86 / 行高 68 / 卡片 78 / 字形 32，列数变多',
+    sizeSmall.cell === 86 && parseFloat(sizeSmall.autoRows) === 68 && sizeSmall.card === 78
+    && sizeSmall.svg === 32 && sizeSmall.cells > sizeMedium.cells && sizeSmall.stored === 'small',
     `中 ${JSON.stringify(sizeMedium)} / 小 ${JSON.stringify(sizeSmall)}`);
   await shot('桌面小图标');
 
@@ -1537,19 +1540,17 @@ try {
   await page.waitForSelector('.desktop-grid', { timeout: 15000 });
   await sleep(1800);
   const sizeReloaded = await sizeState();
-  check('图标大小写入 localStorage，刷新后保持（字形 + 字号）',
-    sizeReloaded.stored === 'small' && sizeReloaded.glyph === sizeSmall.glyph
-    && sizeReloaded.font === sizeSmall.font && sizeReloaded.card === sizeMedium.card,
+  check('三档图标大小写入 localStorage，刷新后保持',
+    sizeReloaded.stored === 'small' && sizeReloaded.cell === sizeSmall.cell && sizeReloaded.svg === sizeSmall.svg,
     `刷新前 ${JSON.stringify(sizeSmall)} → 刷新后 ${JSON.stringify(sizeReloaded)}`);
   await ctxOpenBlank();
   await ctxClick(0, '查看');
   await ctxClick(1, '中等图标');
   await sleep(500);
   const sizeReset = await sizeState();
-  check('「中等图标」可切回默认档（字形回到 40）',
-    sizeReset.stored === 'medium' && sizeReset.glyph === sizeMedium.glyph,
-    JSON.stringify(sizeReset));
-
+  check('「中等图标」可切回默认档',
+    sizeReset.stored === 'medium' && sizeReset.cell === sizeMedium.cell, JSON.stringify(sizeReset));
+  await shot('桌面中等图标');
   // ④ 回收站徽标：删除 / 拖到回收站 / 清空，都要立刻反映，不等 App.jsx 的 30s 轮询
   const badgeCount = () => page.evaluate(() => document.querySelector('.desktop-badge')?.innerText.trim() || '');
   const badgeBecomes = (want) => page.waitForFunction((w) =>

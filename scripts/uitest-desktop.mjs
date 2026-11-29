@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * CloudNine · 桌面层 UI 自测（阶段 C：rail / 任务栏 / 壁纸）
+ * CloudNine · 桌面层 UI 自测（桌面图标网格 / 任务栏 / 壁纸）
  * @needs-fixture
  *
  * 覆盖范围（全部是本轮改版新增/必须不回归的桌面契约）：
- *   rail     宽 220 / padding 16-10-8-14 / 分组标题（位置·文件夹·文件）/ 每组 2 列卡片 /
- *            40×40 图标容器 / 名称 12px 单行省略 / 选中态蓝底胶囊 / 回收站徽标
+ *   图标网格  铺满整屏 / repeat(auto-fill, 102px) 按宽度重算列数 / 无滚动条 /
+ *            三档格子 136·102·86 / 名称单行省略 / 选中态 / 回收站徽标
  *   任务栏   左 = 每窗口一个按钮（20px 图标 + 名称），右 = 主题切换 + 时钟；
  *            高 48 / --desk-task 底色 / 主题互切生效 / 时钟格式
  *   壁纸     纯 CSS（无 url() 外链）+ 底部 42% 光晕层
@@ -181,103 +181,144 @@ try {
   await apiFetch('POST', '/api/fs/write', { path: rel(shortName), content: 'short name\n' }, `cloudnine_sid=${sid}`);
 
   await page.reload({ waitUntil: 'networkidle2', timeout: 45000 });
-  await page.waitForSelector('.rail', { timeout: 20000 });
+  await page.waitForSelector('.desktop-grid', { timeout: 20000 });
   await sleep(1500);
   await shot('桌面全景-亮色');
 
-  // ======================= 1. rail 几何与分组 =======================
-  section('rail：宽 220 / 分组标题 / 2 列网格');
-  const rail = await page.evaluate(() => {
-    const el = document.querySelector('.rail');
-    const r = el.getBoundingClientRect();
-    const cs = getComputedStyle(el);
+  // ======================= 1. 桌面图标网格（铺满整屏） =======================
+  // 用户裁定：阶段 C 的 220px rail 撤掉，桌面回到铺满整屏的图标网格（main 上的旧行为）。
+  section('桌面图标网格：铺满整屏 / 列数随宽度重算 / 无滚动条');
+  const gridInfo = await page.evaluate(() => {
+    const layer = document.querySelector('.desktop-icons');
+    const g = document.querySelector('.desktop-grid');
+    const cs = getComputedStyle(g);
+    const cols = cs.gridTemplateColumns.split(' ').filter(Boolean);
+    const icons = [...g.querySelectorAll('.desktop-icon')];
+    const lr = layer.getBoundingClientRect();
     const tb = document.querySelector('.taskbar').getBoundingClientRect();
     return {
-      w: Math.round(r.width), top: Math.round(r.top), bottom: Math.round(r.bottom),
-      taskTop: Math.round(tb.top),
-      padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].join(' '),
+      rail: !!document.querySelector('.rail'),
+      cellW: cols[0], cellH: cs.gridAutoRows, cols: cols.length, gap: cs.columnGap,
+      layerTop: Math.round(lr.top), layerBottom: Math.round(lr.bottom), taskTop: Math.round(tb.top),
+      rightMost: Math.round(Math.max(...icons.map((el) => el.getBoundingClientRect().right))),
+      vw: window.innerWidth,
+      scrollX: Math.round(layer.scrollWidth - layer.clientWidth),
+      scrollY: Math.round(layer.scrollHeight - layer.clientHeight),
+      count: icons.length,
     };
   });
-  check('rail 宽 220', rail.w === 220, `实测 ${rail.w}`);
-  check('rail 从桌面顶端开始、到任务栏上沿结束', rail.top === 0 && rail.bottom <= rail.taskTop,
-    `top=${rail.top} bottom=${rail.bottom} taskTop=${rail.taskTop}`);
-  check('rail 内边距 16 / 10 / 8 / 14', rail.padding === '16px 10px 8px 14px', rail.padding);
+  check('桌面不再有 rail（分组快捷方式栏已按裁定撤掉）', gridInfo.rail === false, JSON.stringify(gridInfo));
+  check('图标区铺满桌面：从 y = 0 到任务栏上沿',
+    gridInfo.layerTop === 0 && gridInfo.layerBottom <= gridInfo.taskTop,
+    `top=${gridInfo.layerTop} bottom=${gridInfo.layerBottom} taskTop=${gridInfo.taskTop}`);
+  check('默认档：格子 102×88、列间距 6px',
+    gridInfo.cellW === '102px' && gridInfo.cellH === '88px' && gridInfo.gap === '6px',
+    `${gridInfo.cellW} / ${gridInfo.cellH} / gap ${gridInfo.gap}`);
+  // 网格容量铺满屏宽（条目少时最右图标不一定到边，比的是「列 × 格子 + 间距」的可用宽度）
+  const gridSpan = gridInfo.cols * parseFloat(gridInfo.cellW) + (gridInfo.cols - 1) * parseFloat(gridInfo.gap);
+  check('1440 宽下至少 6 列，且网格容量铺满屏宽（≥ 视口 80%）',
+    gridInfo.cols >= 6 && gridSpan > gridInfo.vw * 0.8,
+    `${gridInfo.cols} 列 = ${Math.round(gridSpan)}px / ${gridInfo.vw}；条目少时最右图标并在 ${gridInfo.rightMost}`);
+  check('没有任何滚动条（scrollWidth == clientWidth，竖向也不溢出）',
+    gridInfo.scrollX === 0 && gridInfo.scrollY === 0, JSON.stringify(gridInfo));
 
-  const heads = await page.$$eval('.rail-h', (els) => els.map((e) => e.textContent.trim()));
-  check('分组标题「位置 / 文件夹 / 文件」齐备', ['位置', '文件夹', '文件'].every((h) => heads.includes(h)), heads.join(' / '));
-  const emptyGroups = await page.evaluate(() => [...document.querySelectorAll('.rail-group')]
-    .filter((g) => g.querySelectorAll('.desk-item').length === 0).length);
-  check('没有空分组（分组无条目时整组不渲染）', emptyGroups === 0, `空分组数 ${emptyGroups}`);
+  // 列数随宽度重算
+  await page.setViewport({ width: 1024, height: 768, deviceScaleFactor: 1 });
+  await sleep(700);
+  const gridNarrow = await page.evaluate(() => {
+    const layer = document.querySelector('.desktop-icons');
+    const cs = getComputedStyle(document.querySelector('.desktop-grid'));
+    return {
+      cols: cs.gridTemplateColumns.split(' ').filter(Boolean).length,
+      scrollX: Math.round(layer.scrollWidth - layer.clientWidth),
+    };
+  });
+  check('缩到 1024 后列数减少、仍不横向溢出',
+    gridNarrow.cols < gridInfo.cols && gridNarrow.scrollX === 0,
+    `1440 ${gridInfo.cols} 列 → 1024 ${gridNarrow.cols} 列`);
+  await shot('桌面-1024');
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await sleep(700);
 
-  const railApps = await page.evaluate(() => [...document.querySelectorAll('.desktop-launcher')]
-    .map((el) => el.getAttribute('title')));
-  check('「应用」分组有内置应用快捷方式（文件 / 终端 / 记事本 / 传输）',
-    heads.includes('应用') && railApps.length === 4
-    && ['文件资源管理器', '终端', '记事本', '传输'].every((n) => railApps.includes(n)),
-    railApps.join(' / '));
-  check('应用卡片与文件卡片同一套卡片样式', await page.evaluate(() => {
-    const a = document.querySelector('.desktop-launcher');
-    const f = document.querySelector('.desk-item[data-entry]');
-    if (!a || !f) return false;
-    const ca = getComputedStyle(a); const cf = getComputedStyle(f);
-    return ca.padding === cf.padding && ca.borderRadius === cf.borderRadius
-      && Math.round(a.getBoundingClientRect().width) === Math.round(f.getBoundingClientRect().width)
-      && Math.round(a.querySelector('.desk-ico').getBoundingClientRect().width) === 40;
-  }));
-
-  const grids = await page.evaluate(() => [...document.querySelectorAll('.rail-group')].map((g) => {
-    const grid = g.querySelector('.rail-grid');
+  // 三档图标大小（桌面空白右键 → 查看 ▸ 大 / 中 / 小）
+  const tierState = () => page.evaluate(() => {
+    const grid = document.querySelector('.desktop-grid');
     const cs = getComputedStyle(grid);
-    const item = g.querySelector('.desk-item');
+    const icon = document.querySelector('.desktop-icon[data-entry]');
+    const svg = icon?.querySelector('.di-icon-wrap svg');
     return {
-      head: g.querySelector('.rail-h')?.textContent.trim(),
-      tracks: cs.gridTemplateColumns.split(' ').filter(Boolean).length,
-      gap: cs.gap,
-      itemW: item ? Math.round(item.getBoundingClientRect().width) : 0,
-    };
-  }));
-  check('每组卡片都是 2 列网格', grids.length > 0 && grids.every((g) => g.tracks === 2),
-    grids.map((g) => `${g.head}:${g.tracks}列`).join(' '));
-  check('卡片宽 = 96（(220-14-10-4)/2）、列间距 4', grids.every((g) => g.itemW === 96 && g.gap === '4px'), JSON.stringify(grids));
-
-  const cardStyle = await page.evaluate(() => {
-    const card = document.querySelector('.desk-item');
-    const cs = getComputedStyle(card);
-    const ico = card.querySelector('.desk-ico').getBoundingClientRect();
-    const scs = getComputedStyle(card.querySelector('.desk-ico'));
-    return {
-      padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].join(' '),
-      radius: cs.borderRadius, borderColor: cs.borderTopColor, borderW: cs.borderTopWidth,
-      flexDir: cs.flexDirection, icoW: Math.round(ico.width), icoH: Math.round(ico.height),
-      icoDisplay: scs.display,
+      cellW: Math.round(parseFloat(cs.gridTemplateColumns.split(' ')[0])),
+      cellH: Math.round(parseFloat(cs.gridAutoRows)),
+      cols: cs.gridTemplateColumns.split(' ').filter(Boolean).length,
+      cardW: icon ? Math.round(icon.getBoundingClientRect().width) : 0,
+      svg: svg ? Math.round(svg.getBoundingClientRect().width) : 0,
+      labelFs: icon ? getComputedStyle(icon.querySelector('.di-label')).fontSize : '',
     };
   });
-  check('卡片：padding 6/4/4/4、圆角 10、透明边框、纵向排列',
-    cardStyle.padding === '6px 4px 4px 4px' && cardStyle.radius === '10px'
-    && cardStyle.borderW === '1px' && /rgba\(0, 0, 0, 0\)|transparent/.test(cardStyle.borderColor)
-    && cardStyle.flexDir === 'column',
+  const setTier = async (label) => {
+    await page.evaluate(() => {
+      const layer = document.querySelector('.desktop-icons').getBoundingClientRect();
+      document.querySelector('.desktop-icons').dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, clientX: Math.round(layer.left + 600), clientY: Math.round(layer.top + 400),
+      }));
+    });
+    await sleep(350);
+    await page.evaluate(() => [...document.querySelectorAll('.context-menu .dropdown-item')]
+      .find((b) => b.dataset.label === '查看')?.click());
+    await sleep(350);
+    await page.evaluate((l) => [...document.querySelectorAll('.context-menu[data-ctx-level="1"] .dropdown-item')]
+      .find((b) => b.dataset.label === l)?.click(), label);
+    await sleep(500);
+  };
+  const medium = await tierState();
+  check('中等图标：格子 102×88 / 卡片 94 / 字形 52', medium.cellW === 102 && medium.cellH === 88
+    && medium.cardW === 94 && medium.svg === 52, JSON.stringify(medium));
+  await setTier('大图标');
+  const large = await tierState();
+  check('大图标：格子 136×116 / 卡片 128 / 字形 64，列数减少',
+    large.cellW === 136 && large.cellH === 116 && large.cardW === 128 && large.svg === 64 && large.cols < medium.cols,
+    `中 ${JSON.stringify(medium)} / 大 ${JSON.stringify(large)}`);
+  await shot('桌面-大图标');
+  await setTier('小图标');
+  const small = await tierState();
+  check('小图标：格子 86×68 / 卡片 78 / 字形 32，列数增加',
+    small.cellW === 86 && small.cellH === 68 && small.cardW === 78 && small.svg === 32 && small.cols > medium.cols,
+    `中 ${JSON.stringify(medium)} / 小 ${JSON.stringify(small)}`);
+  await shot('桌面-小图标');
+  await setTier('中等图标');
+
+  // 卡片几何（默认档）
+  const cardStyle = await page.evaluate(() => {
+    const card = document.querySelector('.desktop-icon[data-entry]');
+    const cs = getComputedStyle(card);
+    const ico = card.querySelector('.di-icon-wrap').getBoundingClientRect();
+    return {
+      padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].join(' '),
+      radius: cs.borderRadius, flexDir: cs.flexDirection, gap: cs.gap,
+      icoW: Math.round(ico.width), icoH: Math.round(ico.height),
+      w: Math.round(card.getBoundingClientRect().width),
+    };
+  });
+  check('卡片：纵向排列、padding 6/2、宽 = 格子 - 8（94）',
+    cardStyle.flexDir === 'column' && cardStyle.padding === '6px 2px 6px 2px' && cardStyle.w === 94,
     JSON.stringify(cardStyle));
-  check('图标容器 40×40、内容居中', cardStyle.icoW === 40 && cardStyle.icoH === 40 && cardStyle.icoDisplay === 'grid',
-    `${cardStyle.icoW}×${cardStyle.icoH} ${cardStyle.icoDisplay}`);
+  check('图标容器随档位：字形宽 52（中等档，容器高度含行盒公差）', cardStyle.icoW === 52 && cardStyle.icoH >= 52, JSON.stringify(cardStyle));
 
   // ======================= 2. 名称单行省略 =======================
   section('名称单行省略（不得折行撑高）');
   const ellipsis = await page.evaluate((long) => {
-    const cards = [...document.querySelectorAll('.desk-item[data-entry]')];
-    const one = (n) => cards.find((c) => c.dataset.entry === n);
-    const longCard = one(long);
+    const cards = [...document.querySelectorAll('.desktop-icon[data-entry]')];
+    const longCard = cards.find((c) => c.dataset.entry === long);
     const shortCard = cards.find((c) => c !== longCard);
     if (!longCard || !shortCard) return null;
-    const nm = longCard.querySelector('.nm');
+    const nm = longCard.querySelector('.di-label');
     const ncs = getComputedStyle(nm);
     return {
       longH: Math.round(longCard.getBoundingClientRect().height),
       shortH: Math.round(shortCard.getBoundingClientRect().height),
-      nmH: Math.round(nm.getBoundingClientRect().height),
       scrollW: nm.scrollWidth, clientW: nm.clientWidth,
       ws: ncs.whiteSpace, overflow: ncs.overflowX, textOverflow: ncs.textOverflow,
-      fontSize: ncs.fontSize, lineHeight: ncs.lineHeight,
-      label: nm.textContent, cardsTotal: cards.length,
+      fontSize: ncs.fontSize, cardsTotal: cards.length,
     };
   }, longName);
   check('超长名卡片与普通卡片等高（没有折行变高）', !!ellipsis && ellipsis.longH === ellipsis.shortH,
@@ -286,37 +327,31 @@ try {
     !!ellipsis && ellipsis.ws === 'nowrap' && ellipsis.overflow === 'hidden'
     && ellipsis.textOverflow === 'ellipsis' && ellipsis.scrollW > ellipsis.clientW,
     ellipsis ? `${ellipsis.ws}/${ellipsis.overflow}/${ellipsis.textOverflow} ${ellipsis.scrollW}>${ellipsis.clientW}` : '');
-  check('名称字号 12px / 行高 16px', !!ellipsis && ellipsis.fontSize === '12px' && ellipsis.lineHeight === '16px',
-    ellipsis ? `${ellipsis.fontSize}/${ellipsis.lineHeight}` : '');
-  await shot('rail-长名字省略');
+  check('名称字号 11.5px（中等档）', !!ellipsis && ellipsis.fontSize === '11.5px', ellipsis ? ellipsis.fontSize : '');
+  await shot('桌面-长名字省略');
 
   // ======================= 3. 选中态 =======================
-  section('选中态：卡片底 + 名称蓝底胶囊');
+  section('选中态：卡片底 + 强调色描边');
   await page.evaluate((n) => {
-    const el = [...document.querySelectorAll('.desk-item[data-entry]')].find((x) => x.dataset.entry === n);
+    const el = [...document.querySelectorAll('.desktop-icon[data-entry]')].find((x) => x.dataset.entry === n);
     el?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   }, shortName);
   await sleep(350);
   const selStyle = await page.evaluate(() => {
-    const card = document.querySelector('.desk-item.selected');
+    const card = document.querySelector('.desktop-icon.selected');
     if (!card) return null;
     const cs = getComputedStyle(card);
-    const nm = getComputedStyle(card.querySelector('.nm'));
-    return {
-      bg: cs.backgroundColor, nmBg: nm.backgroundColor, nmRadius: nm.borderRadius,
-      nmWeight: nm.fontWeight, nmPadding: nm.padding,
-    };
+    return { bg: cs.backgroundColor, shadow: cs.boxShadow, ariaSelected: card.getAttribute('aria-selected') };
   });
-  check('选中卡片有底色、名称是 rgba(47,107,255,.4) 胶囊 + 字重 500',
-    !!selStyle && selStyle.bg !== 'rgba(0, 0, 0, 0)'
-    && selStyle.nmBg === 'rgba(47, 107, 255, 0.4)' && selStyle.nmRadius === '6px' && selStyle.nmWeight === '500',
-    selStyle ? JSON.stringify(selStyle) : '没有 .desk-item.selected');
-  await shot('rail-选中态');
+  check('选中卡片有底色 + 强调色内描边（.selected / aria-selected 双钩子）',
+    !!selStyle && selStyle.bg !== 'rgba(0, 0, 0, 0)' && /inset/.test(selStyle.shadow),
+    selStyle ? JSON.stringify(selStyle) : '没有 .desktop-icon.selected');
+  await shot('桌面-选中态');
 
   // ======================= 4. 回收站徽标 =======================
   section('回收站徽标（右上角 / accent 底 / 10px 600 / 2px 描边）');
   await page.evaluate((n) => {
-    const el = [...document.querySelectorAll('.desk-item[data-entry]')].find((x) => x.dataset.entry === n);
+    const el = [...document.querySelectorAll('.desktop-icon[data-entry]')].find((x) => x.dataset.entry === n);
     el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 300 }));
   }, longName);
   await sleep(400);
@@ -332,18 +367,17 @@ try {
   });
   await sleep(1200);
   const badge = await page.evaluate(() => {
-    const b = document.querySelector('.desk-item .badge, .desktop-badge');
+    const b = document.querySelector('.desktop-badge');
     if (!b) return null;
     const cs = getComputedStyle(b);
-    const host = b.closest('.desk-item');
-    const ico = host.querySelector('.desk-ico').getBoundingClientRect();
+    const host = b.closest('.desktop-icon');
+    const ico = host.querySelector('.di-icon-wrap').getBoundingClientRect();
     const br = b.getBoundingClientRect();
     return {
       text: b.textContent.trim(), h: Math.round(br.height), minW: cs.minWidth,
       fs: cs.fontSize, fw: cs.fontWeight, bg: cs.backgroundColor, radius: cs.borderRadius,
       ring: cs.boxShadow,
       onTrash: host.innerText.includes('回收站'),
-      // 原型把徽标挂在 40×40 图标容器的右上角（top:-4 / right:-6）
       atIconTopRight: br.top <= ico.top + 1 && br.right >= ico.right - 1,
     };
   });
@@ -352,9 +386,8 @@ try {
     !!badge && badge.h === 16 && badge.fs === '10px' && badge.fw === '600'
     && badge.bg === 'rgb(47, 107, 255)' && badge.radius === '8px' && /rgb\(11, 26, 51\)/.test(badge.ring),
     badge ? JSON.stringify(badge) : '');
-  check('徽标挂在回收站卡片的图标右上角', !!badge && badge.onTrash && badge.atIconTopRight, badge ? JSON.stringify(badge) : '');
+  check('徽标挂在回收站图标的右上角', !!badge && badge.onTrash && badge.atIconTopRight, badge ? JSON.stringify(badge) : '');
   await shot('回收站徽标');
-
   // ======================= 5. 壁纸 =======================
   section('壁纸：纯 CSS + 底部 42% 光晕层');
   const wall = await page.evaluate(() => {
@@ -408,7 +441,8 @@ try {
     tb.tray.join(' / '));
   check('时钟格式「11月29日 13:44」/ 13px', /^\d{1,2}月\d{1,2}日\s+\d{2}:\d{2}$/.test(tb.clockText) && tb.clockFs === '13px',
     `${tb.clockText} ${tb.clockFs}`);
-  check('任务栏不再有开始按钮 / 固定应用 / 显示桌面细条', !tb.startBtn && tb.pinned === 0 && !tb.showdesk,
+  check('任务栏左侧仍无开始按钮 / 显示桌面细条，固定应用 4 项回到任务栏（rail 拆掉后入口归位）',
+    !tb.startBtn && tb.pinned === 4 && !tb.showdesk,
     `start=${tb.startBtn} pinned=${tb.pinned} showdesk=${tb.showdesk}`);
 
   // 主题互切
@@ -467,8 +501,8 @@ try {
       count: document.querySelectorAll('.tb-win').length,
     };
   });
-  check('任务栏居左出现一个窗口按钮（图标 20 + 名称）',
-    !!winBtn && winBtn.count === 1 && winBtn.x === 16 && winBtn.icoW === 20 && winBtn.icoH === 20 && winBtn.label === '主目录',
+  check('任务栏出现一个窗口按钮（图标 20 + 名称，排在固定应用之后）',
+    !!winBtn && winBtn.count === 1 && winBtn.x > 16 && winBtn.icoW === 20 && winBtn.icoH === 20 && winBtn.label === '主目录',
     winBtn ? JSON.stringify(winBtn) : '没有 .tb-win');
   check('窗口按钮 32 高 / 圆角 8 / 当前窗口强调色底',
     !!winBtn && winBtn.h === 32 && winBtn.radius === '8px' && /rgba\(47, 107, 255/.test(winBtn.bg),
@@ -480,15 +514,15 @@ try {
   await sleep(800);
   check('关窗后任务栏窗口按钮消失', (await page.$$('.tb-win')).length === 0);
 
-  // 框选：从桌面空白（右侧）拖到 rail 左上角，框选框出现并选中全部文件卡片；松开后消失
-  await page.mouse.move(900, 780);
+  // 框选：全屏网格里从右下空白拖到左上角，框选框出现并选中全部文件卡片；松开后消失
+  await page.mouse.move(1200, 760);
   await page.mouse.down();
-  await page.mouse.move(30, 40, { steps: 14 });
+  await page.mouse.move(4, 4, { steps: 14 });
   await sleep(200);
   const marqueeState = await page.evaluate(() => ({
     box: !!document.querySelector('.marquee'),
-    selected: document.querySelectorAll('.desk-item[data-entry].selected').length,
-    total: document.querySelectorAll('.desk-item[data-entry]').length,
+    selected: document.querySelectorAll('.desktop-icon[data-entry].selected').length,
+    total: document.querySelectorAll('.desktop-icon[data-entry]').length,
   }));
   await page.mouse.up();
   await sleep(300);
