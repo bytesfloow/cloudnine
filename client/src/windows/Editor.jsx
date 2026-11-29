@@ -6,6 +6,7 @@ import { useStore, bus, getState, setWindowTitle, updateWindowProps, markDirty, 
 import { api } from '../api.js';
 import WindowMenu from './WindowMenu.jsx';
 import EditorSkeleton from './EditorSkeleton.jsx';
+import { IconSave, IconSaveAs, IconClose } from './finder/FinderIcons.jsx';
 
 // 文件写盘成功后通知同页其它视图刷新；格式切换/另存为可能同时影响旧、新两个目录
 function notifyFileChanged(...paths) {
@@ -284,10 +285,10 @@ export default function EditorWindow({ win }) {
   // 窗口内菜单（§1.6 / §2.1.4）：与文件命令栏 / 终端标签菜单走同一条 win-action 通道
   const act = (action) => bus.emit('win-action', { windowId: win.id, action });
   const fileMenu = [
-    { label: '保存', hint: 'Ctrl+S', action: () => act('save') },
-    { label: '另存为…', hint: 'Ctrl+Shift+S', action: () => act('saveAs') },
+    { label: '保存', icon: <IconSave />, hint: 'Ctrl+S', action: () => act('save') },
+    { label: '另存为…', icon: <IconSaveAs />, hint: 'Ctrl+Shift+S', action: () => act('saveAs') },
     '-',
-    { label: '关闭窗口', hint: 'Ctrl+W', action: () => act('closeWin') },
+    { label: '关闭窗口', icon: <IconClose />, hint: 'Ctrl+W', action: () => act('closeWin') },
   ];
   // 格式化只对 json / html 出现（与状态栏按钮同一条件）；截断的只读预览没有意义
   const editMenu = [

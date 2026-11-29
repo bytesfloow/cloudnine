@@ -150,12 +150,7 @@
 
 /* 分组竖线 */
 .finder-toolbar .tb-sep { width: 1px; height: 20px; background: var(--fm-stroke-2); margin: 0 8px; flex: none; }
-/* 设计稿「上传」与「下载」之间的「分享」位：项目无此能力，用等宽间距吸掉这块空位，
-   右侧控件因此与参考图保持逐像素对位（不留假按钮，也不给个空洞）。窄窗先让它收掉。 */
-.finder-toolbar .tb-gap { width: 32px; flex: none; }
-@container finder (max-width: 980px) {
-  .finder-toolbar .tb-gap { display: none; }
-}
+/* 「分享」位现在是真按钮（.tb-btn），不再需要 32px 占位：空档归零。 */
 
 /* ---------- 面包屑 ---------- */
 .crumbs-wrap {

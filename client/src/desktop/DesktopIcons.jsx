@@ -8,6 +8,11 @@ import { api } from '../api.js';
 // 桌面图标与文件窗口同源：都用 FinderIcons 里那套 48×48 彩色图标（阶段 A 起它是唯一真源），
 // 不再用 icons.jsx 里旧的 FileIcon / 实心桶 —— 同一个文件夹在桌面和文件窗口长得必须一样。
 import { FileTypeIcon, HomeFolderIcon, TrashFolderIcon } from '../windows/finder/FinderIcons.jsx';
+import {
+  IconFolderOpen, IconOpenWith, IconEye, IconRename, IconCopy, IconCut, IconDelete,
+  IconArchive, IconArchiveExtract, IconSendTo, IconShare, IconInfo, IconNewFolder,
+  IconRefresh, IconPaste, IconUpload, IconTerminal, IconSort,
+} from '../windows/finder/FinderIcons.jsx';
 import { desktopApps, AppIcon } from '../apps/registry.jsx';
 import {
   createItem, uploadTo, uploadDropped, copyToClipboard, cutToClipboard, pasteInto,
@@ -285,25 +290,25 @@ export default function DesktopIcons() {
     const filesOnly = targets.filter((x) => x.type !== 'dir').map((x) => joinPath(cwd, x.name));
     const openIn = openWithItems(path, entry, { siblings: filesOnly });
     openContextMenu(e.clientX, e.clientY, [
-      { label: '打开', action: () => openEntry(entry, cwd) },
-      { label: '打开方式', items: openIn },
-      ...(entry.type !== 'dir' ? [{ label: '预览', action: () => openPreview(filesOnly.length ? filesOnly : [path]) }] : []),
+      { label: '打开', icon: <IconFolderOpen />, action: () => openEntry(entry, cwd) },
+      { label: '打开方式', icon: <IconOpenWith />, items: openIn },
+      ...(entry.type !== 'dir' ? [{ label: '预览', icon: <IconEye />, action: () => openPreview(filesOnly.length ? filesOnly : [path]) }] : []),
       '-',
-      { label: '重命名', action: startRename, disabled: multi },
-      { label: '复制', action: () => copyToClipboard(paths, cwd) },
-      { label: '剪切', action: () => cutToClipboard(paths, cwd) },
-      { label: '删除', danger: true, action: () => doTrash(paths, targets.map((x) => x.name)) },
+      { label: '重命名', icon: <IconRename />, action: startRename, disabled: multi },
+      { label: '复制', icon: <IconCopy />, action: () => copyToClipboard(paths, cwd) },
+      { label: '剪切', icon: <IconCut />, action: () => cutToClipboard(paths, cwd) },
+      { label: '删除', icon: <IconDelete />, danger: true, action: () => doTrash(paths, targets.map((x) => x.name)) },
       '-',
-      { label: '压缩…', action: () => compressItems(paths, cwd) },
-      ...(isArchive(entry) ? [{ label: '解压到…', action: () => extractItem(path, cwd) }] : []),
-      { label: '发送到', items: [
+      { label: '压缩…', icon: <IconArchive />, action: () => compressItems(paths, cwd) },
+      ...(isArchive(entry) ? [{ label: '解压到…', icon: <IconArchiveExtract />, action: () => extractItem(path, cwd) }] : []),
+      { label: '发送到', icon: <IconSendTo />, items: [
         { label: '下载', disabled: entry.type === 'dir', action: () => downloadItem(path) },
         { label: '打包下载', disabled: paths.length < 2, action: () => downloadItems(paths) },
         { label: '复制路径', action: () => copyPathText(path) },
       ] },
       '-',
-      { label: shareBlockReason(entry) ? `分享…（${shareBlockReason(entry)}）` : '分享…', disabled: !!shareBlockReason(entry), action: () => shareItem(path, entry.name, entry) },
-      { label: '属性', action: () => openWindow('info', { path }) },
+      { label: shareBlockReason(entry) ? `分享…（${shareBlockReason(entry)}）` : '分享…', icon: <IconShare />, disabled: !!shareBlockReason(entry), action: () => shareItem(path, entry.name, entry) },
+      { label: '属性', icon: <IconInfo />, action: () => openWindow('info', { path }) },
     ]);
   }
 
@@ -313,7 +318,7 @@ export default function DesktopIcons() {
     const cb = getState().clipboard;
     const sort = s.desktopSort;
     openContextMenu(e.clientX, e.clientY, [
-      { label: '查看', items: [
+      { label: '查看', icon: <IconEye />, items: [
         ...ICON_TIER_ORDER.map((k) => ({
           label: ICON_TIERS[k].label,
           checked: tierKey === k,
@@ -322,7 +327,7 @@ export default function DesktopIcons() {
         '-',
         { label: '显示隐藏文件', checked: s.desktopShowHidden, action: () => setDesktopShowHidden(!s.desktopShowHidden) },
       ] },
-      { label: '排序方式', items: [
+      { label: '排序方式', icon: <IconSort />, items: [
         { label: '名称', checked: sort.key === 'name', action: () => setDesktopSort({ ...sort, key: 'name' }) },
         { label: '大小', checked: sort.key === 'size', action: () => setDesktopSort({ ...sort, key: 'size' }) },
         { label: '修改时间', checked: sort.key === 'mtime', action: () => setDesktopSort({ ...sort, key: 'mtime' }) },
@@ -333,23 +338,24 @@ export default function DesktopIcons() {
         '-',
         { label: '文件夹优先', checked: sort.dirsFirst, action: () => setDesktopSort({ ...sort, dirsFirst: !sort.dirsFirst }) },
       ] },
-      { label: '刷新', action: () => load() },
+      { label: '刷新', icon: <IconRefresh />, action: () => load() },
       // 只有真的藏过插件图标时才出现（常态不干扰）；列表为空时整项不渲染
-      ...(s.desktopAppsHidden.length ? [{ label: '恢复桌面应用图标', action: restoreDesktopApps }] : []),
+      ...(s.desktopAppsHidden.length ? [{ label: '恢复桌面应用图标', icon: <IconRefresh />, action: restoreDesktopApps }] : []),
       '-',
       {
         label: cb ? (cb.mode === 'copy' ? '粘贴项目' : '移动项目到此处') : '粘贴',
+        icon: <IconPaste />,
         disabled: !cb,
         action: () => pasteInto(cwd),
       },
-      { label: '新建', items: [
+      { label: '新建', icon: <IconNewFolder />, items: [
         { label: '文件夹', action: () => doCreate('dir') },
         { label: '文本文档', action: () => doCreate('file') },
       ] },
-      { label: '上传文件…', action: () => uploadTo(cwd, false) },
-      { label: '上传文件夹…', action: () => uploadTo(cwd, true) },
+      { label: '上传文件…', icon: <IconUpload />, action: () => uploadTo(cwd, false) },
+      { label: '上传文件夹…', icon: <IconUpload />, action: () => uploadTo(cwd, true) },
       '-',
-      { label: '剪贴板', items: [
+      { label: '剪贴板', icon: <IconPaste />, items: [
         {
           label: cb ? `剪贴板：${cb.mode === 'cut' ? '剪切' : '复制'} ${cb.paths?.length ?? 0} 项` : '剪贴板：空',
           disabled: true,
@@ -357,7 +363,7 @@ export default function DesktopIcons() {
         '-',
         { label: '清空剪贴板', disabled: !cb, action: () => setClipboard(null) },
       ] },
-      { label: '在终端中打开', action: () => openWindow('terminal', { cwd }) },
+      { label: '在终端中打开', icon: <IconTerminal />, action: () => openWindow('terminal', { cwd }) },
     ]);
   }
 

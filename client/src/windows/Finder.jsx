@@ -20,7 +20,8 @@ import { fmSize } from './finder/fmFormat.js';
 import {
   IconDownload, IconCut, IconCopy, IconPaste, IconRename, IconDelete, IconInfo, IconShare,
   IconUpload, IconRefresh, IconSearchEmpty, IconClock, IconBin, IconFolderOutline,
-  FolderIcon, TxtIcon,
+  IconFolderOpen, IconTerminal, IconTrashX, IconRestoreItem, IconEye, IconEyeOff, IconSort,
+  IconOpenWith, IconArchive, IconArchiveExtract, IconNewFolder, FolderIcon, TxtIcon,
 } from './finder/FinderIcons.jsx';
 
 export default function Finder({ win }) {
@@ -451,12 +452,12 @@ export default function Finder({ win }) {
     // 右键未选中项时菜单作用于该单项（上面的 setSel 是异步的，这里按“右键后应有的选择”算）
     const one = sel.has(entry.name) ? sel.size === 1 : true;
     const items = isTrash ? [
-      { label: '放回原处', icon: <IconRefresh />, action: restoreSelected, disabled: !sel.size },
+      { label: '放回原处', icon: <IconRestoreItem />, action: restoreSelected, disabled: !sel.size },
       { label: '彻底删除…', icon: <IconDelete />, danger: true, action: deleteForeverSelected, disabled: !sel.size },
       '-',
-      { label: '清空回收站…', icon: <IconBin />, danger: true, action: emptyTrash },
+      { label: '清空回收站…', icon: <IconTrashX />, danger: true, action: emptyTrash },
     ] : [
-      { label: '打开', hint: 'Enter', action: () => openEntry(entry) },
+      { label: '打开', icon: <IconFolderOpen />, hint: 'Enter', action: () => openEntry(entry) },
       { label: '下载', icon: <IconDownload />, action: () => act('download') },
       { label: shareBlockReason(entry) ? `分享…（${shareBlockReason(entry)}）` : '分享…', icon: <IconShare />, disabled: !!shareBlockReason(entry), action: () => shareDialog({ path: paths, name: entry.name, entry }) },
       '-',
@@ -478,12 +479,12 @@ export default function Finder({ win }) {
     const onePath = one ? (one.path || joinPath(cwd, one.name)) : '';
     const none = sels.length === 0;
     return [
-      ...(one && one.type !== 'dir' ? [{ label: '预览', action: () => openPreview([onePath]) }] : []),
+      ...(one && one.type !== 'dir' ? [{ label: '预览', icon: <IconEye />, action: () => openPreview([onePath]) }] : []),
       // 文件 = 用编辑器打开 / 用预览打开，目录 = 在终端中打开（§1.5，与桌面右键同一份）
-      { label: '打开方式', disabled: !one, items: one ? openWithItems(onePath, one) : [] },
-      { label: '压缩…', disabled: none, action: () => compressDialog(paths) },
-      ...(one && isArchive(one) ? [{ label: '解压到…', action: () => extractDialog(one) }] : []),
-      { label: '复制路径', disabled: none, action: () => copyPathText(paths) },
+      { label: '打开方式', icon: <IconOpenWith />, disabled: !one, items: one ? openWithItems(onePath, one) : [] },
+      { label: '压缩…', icon: <IconArchive />, disabled: none, action: () => compressDialog(paths) },
+      ...(one && isArchive(one) ? [{ label: '解压到…', icon: <IconArchiveExtract />, action: () => extractDialog(one) }] : []),
+      { label: '复制路径', icon: <IconCopy />, disabled: none, action: () => copyPathText(paths) },
       '-',
       { label: '属性', icon: <IconInfo />, disabled: !one, action: () => one && openWindow('info', { path: onePath }) },
     ];
@@ -497,7 +498,7 @@ export default function Finder({ win }) {
       { label: '清空回收站…', icon: <IconBin />, danger: true, action: emptyTrash },
       { label: '刷新', icon: <IconRefresh />, action: () => act('refresh') },
     ] : [
-      { label: '新建', items: [
+      { label: '新建', icon: <IconNewFolder />, items: [
         { label: '文件夹', icon: <FolderIcon size={16} />, action: () => newItem('dir') },
         { label: '文本文档', icon: <TxtIcon size={16} />, action: () => newItem('file') },
       ] },
@@ -510,13 +511,13 @@ export default function Finder({ win }) {
       { label: '上传文件…', icon: <IconUpload />, action: () => pickUpload(false) },
       { label: '上传文件夹…', icon: <IconUpload />, action: () => pickUpload(true) },
       '-',
-      { label: '查看', items: [
-        { label: '显示隐藏文件', checked: showHidden, action: () => act('toggleHidden') },
+      { label: '查看', icon: <IconEye />, items: [
+        { label: '显示隐藏文件', icon: <IconEyeOff />, checked: showHidden, action: () => act('toggleHidden') },
       ] },
-      { label: '排序方式', items: sortItems() },
+      { label: '排序方式', icon: <IconSort />, items: sortItems() },
       { label: '刷新', icon: <IconRefresh />, action: () => act('refresh') },
       '-',
-      { label: '在终端中打开', action: () => openWindow('terminal', { cwd }) },
+      { label: '在终端中打开', icon: <IconTerminal />, action: () => openWindow('terminal', { cwd }) },
     ], { x: e.clientX, y: e.clientY });
   }
 
@@ -586,6 +587,19 @@ export default function Finder({ win }) {
     </div>
   );
   // 状态栏选中合计大小：文件夹不计入，含文件夹时用「—」
+  // 工具栏「分享」：只对单个可分享的文件生效（多选 / 文件夹 / 软链接禁用，并在 title 里说明原因）
+  const selEntries = (entries || []).filter((e) => sel.has(e.name));
+  const shareEntry = selEntries.length === 1 ? selEntries[0] : null;
+  const shareReason = shareEntry
+    ? shareBlockReason(shareEntry)
+    : (selEntries.length > 1 ? '多选不支持分享，请选中单个文件' : '分享（需选中一个文件）');
+  const canShare = !!shareEntry && !shareReason;
+  const shareSelected = () => {
+    if (!canShare) return;
+    const p = shareEntry.path || joinPath(cwd, shareEntry.name);
+    shareDialog({ path: p, name: shareEntry.name, entry: shareEntry });
+  };
+
   const selSizeText = (() => {
     const sels = entries?.filter((e) => sel.has(e.name)) || [];
     if (!sels.length) return null;
@@ -623,6 +637,9 @@ export default function Finder({ win }) {
         upStats={uploadStats()}
         openMenu={openMenu}
         itemActions={isTrash ? [] : selActionItems()}
+        onShare={shareSelected}
+        shareDisabled={!canShare}
+        shareTitle={shareReason}
       />
 
       <div className="finder-main">

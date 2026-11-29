@@ -5,6 +5,9 @@ import '@xterm/xterm/css/xterm.css';
 import { useStore, bus, getState, nextId, openContextMenu } from '../store.js';
 import { IconChevron } from '../icons.jsx';
 import WindowMenu from './WindowMenu.jsx';
+import {
+  IconPlus, IconClose, IconEraser, IconRefresh,
+} from './finder/FinderIcons.jsx';
 import { copyTermSelection, pasteFromClipboard, pasteTextToTerm } from './termClipboard.js';
 
 const utf8ToB64 = (s) => btoa(unescape(encodeURIComponent(s)));
@@ -259,13 +262,13 @@ export default function TerminalWindow({ win }) {
   }, [win.id]);
 
   const tabMenu = [
-    { label: '新建标签页', hint: 'Ctrl+Shift+T', action: () => act('newTab') },
-    { label: '关闭当前标签', hint: 'Ctrl+W', action: () => act('closeTab') },
+    { label: '新建标签页', icon: <IconPlus />, hint: 'Ctrl+Shift+T', action: () => act('newTab') },
+    { label: '关闭当前标签', icon: <IconClose />, hint: 'Ctrl+W', action: () => act('closeTab') },
     '-',
-    { label: '清屏', action: () => act('clear') },
-    { label: '重置终端', action: () => act('clear', 'reset') },
+    { label: '清屏', icon: <IconEraser />, action: () => act('clear') },
+    { label: '重置终端', icon: <IconRefresh />, action: () => act('clear', 'reset') },
     '-',
-    { label: '关闭窗口', action: () => act('closeWin') },
+    { label: '关闭窗口', icon: <IconClose />, action: () => act('closeWin') },
   ];
 
   return (

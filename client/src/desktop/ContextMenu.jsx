@@ -293,7 +293,8 @@ export default function ContextMenu() {
                     else pick(item);
                   }}
                 >
-                  <span className="di-check">{item.checked ? '✓' : ''}</span>
+                  {/* 图标列：复用既有的 .di-check 勾选列。没有图标也不额外加槽（保持 28px 缩进） */}
+                  <span className="di-check" aria-hidden="true">{item.checked ? '✓' : (item.icon || null)}</span>
                   {item.label}
                   {item.hint && <span className="di-hint">{item.hint}</span>}
                 </button>

@@ -9,7 +9,7 @@ import { changePasswordFlow, logoutFlow } from './account.js';
 import StartMenu from './StartMenu.jsx';
 import { appForWindow, AppIcon, TASKBAR_APPS } from '../apps/registry.jsx';
 import { IconBell, IconWindows, IconDisk, IconTransfer } from '../icons.jsx';
-import { IconSun, IconMoon, FolderIcon, TrashFolderIcon } from '../windows/finder/FinderIcons.jsx';
+import { IconSun, IconMoon, FolderIcon, TrashFolderIcon, IconRestore, IconMin, IconMax, IconClose } from '../windows/finder/FinderIcons.jsx';
 
 // 任务栏（阶段 C 改版，对齐可交互原型 index.html 第 286-294 / 516-524 行）：
 //   左：每个窗口一个按钮（20px 应用图标 + 名称），单个窗口时就是原型的那一颗；
@@ -79,11 +79,11 @@ export default function Taskbar() {
   // 窗口按钮右键 = 跳转列表（Win11 任务栏同款四项）
   function jumpList(w, e) {
     openContextMenu(e.clientX, e.clientY, [
-      { label: '还原', disabled: !w.minimized, action: () => focusWindow(w.id) },
-      { label: '最小化', disabled: w.minimized, action: () => minimizeWindow(w.id) },
-      { label: w.rect.max ? '向下还原' : '最大化', action: () => toggleMaxWindow(w.id) },
+      { label: '还原', icon: <IconRestore />, disabled: !w.minimized, action: () => focusWindow(w.id) },
+      { label: '最小化', icon: <IconMin />, disabled: w.minimized, action: () => minimizeWindow(w.id) },
+      { label: w.rect.max ? '向下还原' : '最大化', icon: w.rect.max ? <IconRestore /> : <IconMax />, action: () => toggleMaxWindow(w.id) },
       '-',
-      { label: '关闭窗口', danger: true, action: () => closeWindow(w.id) },
+      { label: '关闭窗口', icon: <IconClose />, danger: true, action: () => closeWindow(w.id) },
     ]);
   }
 

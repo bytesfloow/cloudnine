@@ -99,6 +99,72 @@ export const IconBin = ({ size = 16 }) => (
   <L size={size}><G sw={1.3}><path d="M3 4.5h10M6.2 4.5V3h3.6v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" /></G></L>
 );
 
+/* ---------------- 16×16 线型 · 第二批（菜单/工具栏补齐用） ----------------
+   与第一批同一套规格：16 视框、stroke currentColor、圆头圆角、1.4 为主。
+   命名按语义（folder-open / archive / select-all …），便于在菜单表里直接引用。 */
+
+export const IconFolderOpen = ({ size = 16 }) => (
+  <L size={size}><G><path d="M2 5.4A1.4 1.4 0 0 1 3.4 4h3l1.4 1.4h4.8A1.4 1.4 0 0 1 14 6.8v1" /><path d="M2.2 12.4 3.6 8h10l-1.5 4.4a1.2 1.2 0 0 1-1.1.8H3.3a1.1 1.1 0 0 1-1.1-1.3z" /></G></L>
+);
+export const IconArchive = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.4" y="2.8" width="11.2" height="3.2" rx="1" /><path d="M3.6 6v6.4A1.6 1.6 0 0 0 5.2 14h5.6a1.6 1.6 0 0 0 1.6-1.6V6" /><path d="M6.6 8.4h2.8M6.6 10.8h2.8" /></G></L>
+);
+export const IconArchiveExtract = ({ size = 16 }) => (
+  <L size={size}><G><path d="M3.4 8.6h9.2v4A1.4 1.4 0 0 1 11.2 14H4.8a1.4 1.4 0 0 1-1.4-1.4z" /><path d="M8 10.6V2.4M5.6 4.8 8 2.4l2.4 2.4" /></G></L>
+);
+export const IconOpenWith = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.4" y="2.4" width="6.4" height="6.4" rx="1.4" /><path d="M9.4 2.4h4.2v4.2M13.2 2.8 8.8 7.2" /><path d="M2.6 12.6h6.4" /></G></L>
+);
+export const IconEye = ({ size = 16 }) => (
+  <L size={size}><G><path d="M1.4 8S3.7 4.2 8 4.2 14.6 8 14.6 8 12.3 11.8 8 11.8 1.4 8 1.4 8z" /><circle cx="8" cy="8" r="2" /></G></L>
+);
+export const IconEyeOff = ({ size = 16 }) => (
+  <L size={size}><G><path d="M6.3 4.5A6.7 6.7 0 0 1 8 4.2c4.3 0 6.6 3.8 6.6 3.8a12.6 12.6 0 0 1-2.2 2.7" /><path d="M4.2 5.4A12.7 12.7 0 0 0 1.4 8S3.7 11.8 8 11.8c1 0 1.9-.2 2.7-.6" /><path d="M2.6 2.6 13.4 13.4" /></G></L>
+);
+export const IconSort = ({ size = 16 }) => (
+  <L size={size}><G><path d="M2.6 4.2h6.2M2.6 8h4.6M2.6 11.8h3" /><path d="M12 3.6v8.8M9.9 10.3 12 12.4l2.1-2.1" /></G></L>
+);
+export const IconSelectAll = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2" /><path d="M5 8.2 7 10.2 11 5.8" /></G></L>
+);
+export const IconSelectNone = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2" /><path d="M5.4 8h5.2" /></G></L>
+);
+export const IconClipboardClear = ({ size = 16 }) => (
+  <L size={size}><G><rect x="3.4" y="2.8" width="9.2" height="10.8" rx="1.6" /><rect x="6" y="1.8" width="4" height="2" rx=".9" /><path d="M6.2 8.4 9.8 12M9.8 8.4 6.2 12" /></G></L>
+);
+export const IconTerminal = ({ size = 16 }) => (
+  <L size={size}><G><rect x="2.2" y="3.2" width="11.6" height="9.6" rx="1.6" /><path d="M5 6.8 7.2 8.6 5 10.4M8.6 10.6h3" /></G></L>
+);
+export const IconEditor = ({ size = 16 }) => (
+  <L size={size}><G><path d="M9.4 2.6H4.6A1.6 1.6 0 0 0 3 4.2v7.6a1.6 1.6 0 0 0 1.6 1.6h6.8a1.6 1.6 0 0 0 1.6-1.6V6z" /><path d="M9.4 2.8v2.4a1 1 0 0 0 1 1h2.4" /><path d="M5.4 8.4h4M5.4 10.8h2.6" /></G></L>
+);
+export const IconNewFolder = ({ size = 16 }) => (
+  <L size={size}><G><path d="M2 5.4A1.4 1.4 0 0 1 3.4 4h3l1.4 1.4h4.8A1.4 1.4 0 0 1 14 6.8v5.8a1.4 1.4 0 0 1-1.4 1.4H3.4A1.4 1.4 0 0 1 2 12.6z" /><path d="M8 8.2v4.2M5.9 10.3h4.2" /></G></L>
+);
+export const IconTrashX = ({ size = 16 }) => (
+  <L size={size}><G><path d="M3 4.4h10M6.2 4.4V3h3.6v1.4M4.4 4.4l.7 8.3A1.3 1.3 0 0 0 6.4 14h3.2a1.3 1.3 0 0 0 1.3-1.1l.7-8.5" /><path d="M6.7 7.6l2.6 2.6M9.3 7.6 6.7 10.2" /></G></L>
+);
+// 「放回原处 / 从回收站还原」：与窗口的 IconRestore（最大化还原）不是一回事，单独命名。
+export const IconRestoreItem = ({ size = 16 }) => (
+  <L size={size}><G><path d="M13.1 8.4A5.2 5.2 0 1 1 11.6 4.4" /><path d="M13.4 1.8v3.2h-3.2" /></G></L>
+);
+export const IconSendTo = ({ size = 16 }) => (
+  <L size={size}><G><path d="M2.4 9.6v2.6A1.4 1.4 0 0 0 3.8 13.6h8.4a1.4 1.4 0 0 0 1.4-1.4V9.6" /><path d="M8 2.6v7M5.6 7 8 9.4 10.4 7" /></G></L>
+);
+export const IconSave = ({ size = 16 }) => (
+  <L size={size}><G><path d="M3 3h7.6L13 5.4v7.2A1.4 1.4 0 0 1 11.6 14H4.4A1.4 1.4 0 0 1 3 12.6z" /><path d="M5.4 3v3h4.6V3M5.2 13v-3.6h5.6V13" /></G></L>
+);
+export const IconSaveAs = ({ size = 16 }) => (
+  <L size={size}><G><path d="M3 3h7.6L13 5.4v3.2" /><path d="M3 3v9.6A1.4 1.4 0 0 0 4.4 14h3.6" /><path d="M5.4 3v3h4.6V3M11.4 10.6v3.2M9.8 12.2h3.2" /></G></L>
+);
+export const IconEraser = ({ size = 16 }) => (
+  // 斜面橡皮：旋转的圆角块 + 分色带 + 桌面线（比纯菱形更容易在 16px 认出「清屏/擦除」）
+  <L size={size}><G><g transform="rotate(-45 8 7.2)"><rect x="4.4" y="4.6" width="7.2" height="5.2" rx="1.1" /><path d="M4.4 7.2h7.2" /></g><path d="M3.4 13.4h9.2" /></G></L>
+);
+export const IconPalette = ({ size = 16 }) => (
+  <L size={size}><G><path d="M8 2.4a5.6 5.6 0 1 0 0 11.2c.9 0 1.3-.7 1-1.5-.3-.9.2-1.7 1.2-1.7h1c1.1 0 1.9-.8 1.9-2C14.7 5.2 11.7 2.4 8 2.4z" /><circle cx="5.6" cy="6.6" r=".7" fill="currentColor" stroke="none" /><circle cx="8.2" cy="5.3" r=".7" fill="currentColor" stroke="none" /><circle cx="10.6" cy="6.8" r=".7" fill="currentColor" stroke="none" /></G></L>
+);
 /* ---------------- 48×48 彩色文件图标 ---------------- */
 
 const FOLDER_BACK_TOP = '#D4A85A', FOLDER_BACK_BOTTOM = '#A87830';

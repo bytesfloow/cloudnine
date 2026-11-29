@@ -5,7 +5,8 @@ import {
 } from '../store.js';
 import { api } from '../api.js';
 import { pluginAppById } from '../apps/registry.jsx';
-import { IconPlugin, IconRefresh, IconUpload, IconInfo, IconDoc, IconEye } from '../icons.jsx';
+import { IconPlugin, IconRefresh, IconUpload, IconInfo, IconDoc } from '../icons.jsx';
+import { IconPalette } from './finder/FinderIcons.jsx';
 
 /* ============================================================================
    设置窗口（系统设置）
@@ -26,7 +27,7 @@ import { IconPlugin, IconRefresh, IconUpload, IconInfo, IconDoc, IconEye } from 
 
 const SECTIONS = [
   { key: 'plugins', label: '插件', Icon: IconPlugin },
-  { key: 'appearance', label: '外观', Icon: IconEye },
+  { key: 'appearance', label: '外观', Icon: IconPalette }, // 眼睛是「查看」语义，外观用调色板
   { key: 'about', label: '关于', Icon: IconInfo },
 ];
 

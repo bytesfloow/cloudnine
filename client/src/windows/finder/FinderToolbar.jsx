@@ -2,7 +2,9 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   IconBack, IconFwd, IconPlus, IconUpload, IconDownload, IconCut, IconCopy, IconPaste,
   IconRename, IconDelete, IconViewGrid, IconViewList, IconMore, IconSearch, IconClose,
-  IconRefresh, IconChevDown, FolderIcon, TxtIcon, FileTypeIcon,
+  IconRefresh, IconChevDown, IconShare, FolderIcon, TxtIcon, FileTypeIcon,
+  IconSort, IconEye, IconEyeOff, IconSelectAll, IconSelectNone, IconClipboardClear,
+  IconFolderOutline, IconRestoreItem, IconTrashX,
 } from './FinderIcons.jsx';
 
 // 文件资源管理器 · 工具栏（阶段 A 单行设计；阶段 B 补齐三段降级 + 面包屑折叠）
@@ -23,7 +25,7 @@ const mi = (label, action, extra = {}) => ({ label, action, ...extra });
 
 // 第三段降级的收纳优先级（查看先让位，剪切/上传最后）。
 // 新建 / 删除 / 更多 / 后退 / 前进 永不收纳：主操作、危险操作与「收进来的东西去哪看」。
-const DROP_ORDER = ['查看', '重命名', '下载', '粘贴', '复制', '剪切', '上传'];
+const DROP_ORDER = ['查看', '分享', '重命名', '下载', '粘贴', '复制', '剪切', '上传'];
 
 function Btn({ cmd, label, icon, onClick, disabled, title, primary, isIcon, chev, cls = '', labelCls = '', style }) {
   const c = ['tb-btn'];
@@ -57,7 +59,7 @@ export default function FinderToolbar({
   selCount, clipboard, view, showHidden, sortItems,
   query, setQuery, runSearch, searchMode,
   upStats = { activeCount: 0, totalProgress: 0 },
-  openMenu, itemActions = [],
+  openMenu, itemActions = [], onShare = () => {}, shareDisabled = true, shareTitle = '',
 }) {
   const hasSel = selCount > 0;
   const cb = clipboard;
@@ -129,9 +131,9 @@ export default function FinderToolbar({
     mi('图标', () => act('viewIcon'), { checked: view === 'icon', icon: <IconViewGrid /> }),
     mi('列表', () => act('viewList'), { checked: view === 'list', icon: <IconViewList /> }),
     '-',
-    mi('排序方式', () => {}, { items: sortItems() }),
+    mi('排序方式', () => {}, { icon: <IconSort />, items: sortItems() }),
     '-',
-    mi('显示隐藏文件', () => act('toggleHidden'), { checked: !!showHidden }),
+    mi('显示隐藏文件', () => act('toggleHidden'), { icon: <IconEyeOff />, checked: !!showHidden }),
     mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
   ];
 
@@ -159,8 +161,8 @@ export default function FinderToolbar({
     // 右键菜单按设计稿裁到 7 项后，这些真实能力归到「更多」，一条不丢
     ...itemActions,
     ...(itemActions.length ? ['-'] : []),
-    mi('排序方式', () => {}, { items: sortItems() }),
-    mi('视图', () => {}, { items: [
+    mi('排序方式', () => {}, { icon: <IconSort />, items: sortItems() }),
+    mi('视图', () => {}, { icon: <IconEye />, items: [
       mi('图标', () => act('viewIcon'), { checked: view === 'icon' }),
       mi('列表', () => act('viewList'), { checked: view === 'list' }),
       '-',
@@ -168,31 +170,31 @@ export default function FinderToolbar({
     ] }),
     mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
     '-',
-    mi('全选', () => act('selectAll'), { hint: 'Ctrl+A' }),
-    mi('取消选择', () => act('clearSel'), { disabled: !hasSel }),
+    mi('全选', () => act('selectAll'), { icon: <IconSelectAll />, hint: 'Ctrl+A' }),
+    mi('取消选择', () => act('clearSel'), { icon: <IconSelectNone />, disabled: !hasSel }),
     '-',
     mi('粘贴为副本', () => act('pasteCopy'), { disabled: !cb || cb.mode !== 'copy', icon: <IconPaste /> }),
-    mi('清空剪贴板', () => act('clearClipboard'), { disabled: !cb }),
-    mi('前往文件夹', onStartPathEdit, { hint: 'Ctrl+L' }),
+    mi('清空剪贴板', () => act('clearClipboard'), { icon: <IconClipboardClear />, disabled: !cb }),
+    mi('前往文件夹', onStartPathEdit, { icon: <IconFolderOutline />, hint: 'Ctrl+L' }),
   ];
 
   const trashMoreItems = () => [
-    mi('放回原处', () => act('restore'), { disabled: !hasSel, icon: <IconRefresh /> }),
+    mi('放回原处', () => act('restore'), { disabled: !hasSel, icon: <IconRestoreItem /> }),
     mi('彻底删除', onDeleteForever, { disabled: !hasSel, icon: <IconDelete /> }),
-    mi('清空回收站', () => act('emptyTrash'), { icon: <IconDelete /> }),
+    mi('清空回收站', () => act('emptyTrash'), { icon: <IconTrashX /> }),
     '-',
-    mi('视图', () => {}, { items: [
+    mi('视图', () => {}, { icon: <IconEye />, items: [
       mi('图标', () => act('viewIcon'), { checked: view === 'icon' }),
       mi('列表', () => act('viewList'), { checked: view === 'list' }),
       '-',
       mi('显示隐藏文件', () => act('toggleHidden'), { checked: !!showHidden }),
     ] }),
-    mi('排序方式', () => {}, { items: sortItems() }),
+    mi('排序方式', () => {}, { icon: <IconSort />, items: sortItems() }),
     mi('刷新', () => act('refresh'), { hint: 'F5', icon: <IconRefresh /> }),
     '-',
-    mi('全选', () => act('selectAll'), { hint: 'Ctrl+A' }),
-    mi('取消选择', () => act('clearSel'), { disabled: !hasSel }),
-    mi('前往文件夹', onStartPathEdit, { hint: 'Ctrl+L' }),
+    mi('全选', () => act('selectAll'), { icon: <IconSelectAll />, hint: 'Ctrl+A' }),
+    mi('取消选择', () => act('clearSel'), { icon: <IconSelectNone />, disabled: !hasSel }),
+    mi('前往文件夹', onStartPathEdit, { icon: <IconFolderOutline />, hint: 'Ctrl+L' }),
   ];
 
   const foldMenuItems = () => hiddenCrumbs.map((c) => mi(c.label, () => onCrumb(c.dir)));
@@ -301,9 +303,9 @@ export default function FinderToolbar({
         <Btn cmd="前进" title="前进（Alt+→）" isIcon icon={<IconFwd />} disabled={hIdx >= history.length - 1} onClick={fwd} />
         {breadcrumb}
         <span className="tb-sep" aria-hidden="true" />
-        <Btn cmd="还原" label="还原" title="放回原处" primary disabled={!hasSel} icon={<IconRefresh />} onClick={() => act('restore')} />
+        <Btn cmd="还原" label="还原" title="放回原处" primary disabled={!hasSel} icon={<IconRestoreItem />} onClick={() => act('restore')} />
         <Btn cmd="彻底删除" label="彻底删除" title="彻底删除选中的项目" disabled={!hasSel} icon={<IconDelete />} onClick={onDeleteForever} />
-        <Btn cmd="清空回收站" label="清空回收站" title="清空回收站" icon={<IconDelete />} onClick={() => act('emptyTrash')} />
+        <Btn cmd="清空回收站" label="清空回收站" title="清空回收站" icon={<IconTrashX />} onClick={() => act('emptyTrash')} />
         <span className="tb-sep" aria-hidden="true" />
         <Btn cmd="查看" label="查看" title="查看（图标 / 列表 / 排序 / 显示隐藏文件 / 刷新）" labelCls="tb-lab-opt"
           chev
@@ -332,10 +334,12 @@ export default function FinderToolbar({
           disabled={isTrash} onClick={() => act('uploadFile')} />
       ) : null}
       <span className="tb-sep" aria-hidden="true" />
-      {/* 设计稿这里放了「分享」：项目只有单个文件的分享弹窗，没有工具栏级分享能力，
-          按裁定不打入工具栏。空位用一块与点击区等宽的间距吸掉（不是假按钮、也不留空洞），
-          右侧控件才能与参考图逐像素对位（新建 x=624 vs 设计 622）。 */}
-      <span className="tb-gap" aria-hidden="true" />
+      {/* 设计稿的「分享」位：能力确实存在（单个文件的分享弹窗，shareItem），之前只是没接入工具栏。
+          现在放真按钮，空档归零；多选 / 文件夹 / 软链接时禁用，title 里给出原因。 */}
+      {!dropped.has('分享') ? (
+        <Btn cmd="分享" title={shareDisabled ? (shareTitle || '分享（需选中单个文件）') : '分享…'} isIcon icon={<IconShare />}
+          disabled={shareDisabled} onClick={onShare} />
+      ) : null}
       {!dropped.has('下载') ? (
         <Btn cmd="下载" title="下载（打包，需选 2 项以上）" isIcon icon={<IconDownload />} disabled={selCount < 2} onClick={() => act('download')} />
       ) : null}

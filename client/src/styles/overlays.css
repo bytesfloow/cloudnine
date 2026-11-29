@@ -12,7 +12,9 @@
 .dropdown-item:disabled { color: var(--text-3); cursor: default; pointer-events: none; } /* 不接事件：让 hover 落到面板上，菜单高亮才能跟着指针走（禁用项本身不高亮） */
 .dropdown-item.danger { color: var(--danger-text); }
 .dropdown-item.danger:hover:not(:disabled) { background: var(--danger); color: var(--on-danger); }
-.di-check { width: 14px; display: inline-block; flex: none; }
+.di-check { width: 14px; height: 16px; display: grid; place-items: center; flex: none; }
+/* 图标列复用既有的 14px 勾选列（不新增空槽、不改 28px 文字缩进、不改 27px 行高）：
+   16px 的 svg 在 14px 盒里居中，左右各溢出 1px，正好落进 4px gap，肉眼不重叠。 */
 
 .context-menu {
   position: fixed; min-width: 210px; z-index: 12000;
