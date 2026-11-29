@@ -84,8 +84,7 @@
 .tb-more-count { font-variant-numeric: tabular-nums; color: rgba(244, 241, 236, .72); }
 .win-more { width: 260px; max-height: min(52vh, 420px); overflow-y: auto; }
 .win-more-item { display: flex; align-items: center; gap: 7px; }
-.win-more-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
-.win-more-dot.minimized { background: var(--text-2); }
+.win-more-ico { width: 16px; height: 16px; display: grid; place-items: center; flex: none; opacity: .95; }
 .win-more-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .win-more-state { font-size: 11px; color: var(--text-2); flex: none; }
 
@@ -147,7 +146,17 @@
 
 .popover-header { font-weight: 700; padding: 6px 10px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .popover-empty { color: var(--text-2); text-align: center; padding: 18px 0; }
+.notif-empty { display: flex; align-items: center; justify-content: center; gap: 8px; }
+/* 空态的图标也走 grid 盒，避免 inline span 的 line-box 把面板顶高 2px（改前 53 → 改后必须还是 53） */
+.notif-empty .notif-ic { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
+/* 通知行：类型图标 16px 内联在标题行首（不占独立列），正文宽度与改前完全一致，
+   因此换行位置、行高、面板高度都不变（只把标题行变成 flex 行，图标 16 ≤ 原行高 17） */
 .notif-row { padding: 7px 10px; border-radius: var(--radius-ctl); font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; }
+.notif-row b { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.notif-row .notif-ic { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--text-2); }
+.notif-row.n-error .notif-ic { color: var(--danger-text); }
+.notif-row.n-success .notif-ic { color: var(--ok); }
+.notif-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .notif-row:hover { background: var(--hover); }
 .notif-row.n-actionable { cursor: pointer; }
 .notif-row.n-error b { color: var(--danger-text); }
@@ -165,6 +174,9 @@
   position: absolute; bottom: calc(100% + 8px); right: 0; width: 300px; max-height: min(60vh, 520px); overflow-y: auto;
   z-index: 10001;
   background: var(--menu-bg);
+  /* 弹层里是普通菜单表面（不是任务栏），必须显式取正文色：
+     否则会继承任务栏的浅色前景，亮色主题下变成「白底浅字」 */
+  color: var(--text);
   border: 1px solid var(--line); border-radius: var(--radius-menu); box-shadow: var(--shadow-menu); padding: 6px;
   animation: tb-pop .12s ease-out;
 }

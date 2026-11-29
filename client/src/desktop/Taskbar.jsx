@@ -9,7 +9,11 @@ import { changePasswordFlow, logoutFlow } from './account.js';
 import StartMenu from './StartMenu.jsx';
 import { appForWindow, AppIcon, TASKBAR_APPS } from '../apps/registry.jsx';
 import { IconBell, IconWindows, IconDisk, IconTransfer } from '../icons.jsx';
-import { IconSun, IconMoon, FolderIcon, TrashFolderIcon, IconRestore, IconMin, IconMax, IconClose } from '../windows/finder/FinderIcons.jsx';
+import {
+  IconSun, IconMoon, FolderIcon, TrashFolderIcon, IconRestore, IconMin, IconMax, IconClose,
+  IconShowDesktop, IconKey, IconGear16, IconLogout, IconMore, IconBellOff, IconCheckCircle,
+  IconAlert, IconInfo,
+} from '../windows/finder/FinderIcons.jsx';
 
 // 任务栏（阶段 C 改版，对齐可交互原型 index.html 第 286-294 / 516-524 行）：
 //   左：每个窗口一个按钮（20px 应用图标 + 名称），单个窗口时就是原型的那一颗；
@@ -104,6 +108,7 @@ export default function Taskbar() {
     openContextMenu(e.clientX, e.clientY, [
       {
         label: allMin ? '还原所有窗口' : '最小化全部窗口',
+        icon: <IconShowDesktop />,
         disabled: s.windows.length === 0,
         action: toggleShowDesktop,
       },
@@ -189,7 +194,7 @@ export default function Taskbar() {
               data-count={overflowWins.length}
               onClick={(e) => { e.stopPropagation(); openPopover(s.popover?.kind === 'wins' ? null : 'wins'); }}
             >
-              更多 <span className="tb-more-count">{overflowWins.length}</span>
+              <IconMore size={13} />更多 <span className="tb-more-count">{overflowWins.length}</span>
             </button>
             {s.popover?.kind === 'wins' && (
               <div className="tb-popover win-more" onClick={(e) => e.stopPropagation()}>
@@ -201,7 +206,9 @@ export default function Taskbar() {
                     className={`dropdown-item win-more-item${w.id === s.focusId && !w.minimized ? ' active' : ''}`}
                     onClick={() => { closePopover(); toggleWindow(w.id); }}
                   >
-                    <span className={`win-more-dot${w.minimized ? ' minimized' : ''}`} />
+                    <span className="win-more-ico" aria-hidden="true">
+                      <AppIcon app={appForWindow(w, s.plugins)} size={16} />
+                    </span>
                     <span className="win-more-title">{w.title}</span>
                     <span className="win-more-state">{w.rect.max ? '最大化' : w.snap ? '半屏' : w.minimized ? '已最小化' : ''}</span>
                   </button>
@@ -292,10 +299,10 @@ function SystemBar({ stats, s }) {
         onClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           openContextMenu(rect.left, rect.top - 6, [
-            { label: '修改密码…', action: () => { closePopover(); changePasswordFlow(); } },
-            { label: '设置…', action: () => { closePopover(); openWindow('settings'); } },
+            { label: '修改密码…', icon: <IconKey />, action: () => { closePopover(); changePasswordFlow(); } },
+            { label: '设置…', icon: <IconGear16 />, action: () => { closePopover(); openWindow('settings'); } },
             '-',
-            { label: '退出登录…', danger: true, action: () => { closePopover(); logoutFlow(); } },
+            { label: '退出登录…', icon: <IconLogout />, danger: true, action: () => { closePopover(); logoutFlow(); } },
           ]);
         }}
       >
@@ -339,20 +346,31 @@ function TrayPopover({ kind, className = '', title, wide = false, button, childr
   );
 }
 
+// 通知行的类型图标：成功 / 错误 / 信息（其余类型按信息处理），图标位固定 16px，
+// 行结构与行高不变（正文仍在 .notif-body 里，纵向排列）
+const notifIcon = (type) => (type === 'success' ? <IconCheckCircle />
+  : type === 'error' ? <IconAlert /> : <IconInfo />);
+
 function NotificationsPanel({ close }) {
   const s = useStore();
   return (
     <div className="notif-popover">
-      {s.notifications.length === 0 && <div className="popover-empty">暂无通知</div>}
+      {s.notifications.length === 0 && (
+        <div className="popover-empty notif-empty">
+          <span className="notif-ic" aria-hidden="true"><IconBellOff /></span>暂无通知
+        </div>
+      )}
       {s.notifications.slice().reverse().map((n) => (
         <div
           key={n.id}
           className={`notif-row n-${n.type}${n.onClick ? ' n-actionable' : ''}`}
           onClick={n.onClick ? () => { close(); activateNotification(n.id); } : undefined}
         >
-          <b>{n.title}</b>
-          {n.body && <span>{n.body}</span>}
-          {n.actionLabel && <em className="notif-action">{n.actionLabel} ›</em>}
+          <div className="notif-body">
+            <b><span className="notif-ic" aria-hidden="true">{notifIcon(n.type)}</span>{n.title}</b>
+            {n.body && <span>{n.body}</span>}
+            {n.actionLabel && <em className="notif-action">{n.actionLabel} ›</em>}
+          </div>
         </div>
       ))}
     </div>

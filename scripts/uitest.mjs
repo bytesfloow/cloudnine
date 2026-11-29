@@ -738,8 +738,9 @@ try {
   await shot('桌面右键菜单');
 
   // 悬浮展开 + 兄弟项切换只保留一条链
-  check('悬浮「新建」展开子菜单', await ctxHover(0, '新建')
-    && JSON.stringify(await ctxLabels(1)) === JSON.stringify(['文件夹', '文本文档']),
+  // 旧断言：新建▸ 2 项。R2a 有意扩到 4 项（与文件管理器一致），断言随之更新
+  check('悬浮「新建」展开子菜单（4 项：文件夹 / 文本文档 / Markdown / JSON）', await ctxHover(0, '新建')
+    && JSON.stringify(await ctxLabels(1)) === JSON.stringify(['文件夹', '文本文档', 'Markdown 文档', 'JSON 文档']),
     (await ctxLabels(1)).join(','));
   await ctxHover(0, '剪贴板');
   const clipLabels = await ctxLabels(1);
@@ -2930,6 +2931,7 @@ try {
       return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
     }));
     check('跳转列表 4 项全部有 16×16 图标', jump.length === 4 && jumpIcons.every((x) => x === '16x16'), JSON.stringify(jumpIcons));
+
     await page.evaluate(() => {
       [...document.querySelectorAll('.context-menu .dropdown-item')].find((b) => b.innerText.trim() === '最小化')?.click();
     });
@@ -2939,6 +2941,160 @@ try {
     await page.evaluate((idx) => document.querySelectorAll('.tb-win')[idx]?.click(), last);
     await sleep(300);
 
+    // ================= R2a：任务栏 / 托盘图标 =================
+    section('任务栏 / 托盘图标（空白右键 / 账户 / 溢出 / 通知）');
+    await page.keyboard.press('Escape');
+    await sleep(200);
+
+    // ① 任务栏空白右键：一项，带图标
+    await page.evaluate(() => {
+      const tb = document.querySelector('.taskbar');
+      const r = tb.getBoundingClientRect();
+      tb.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + 8 }));
+    });
+    await sleep(300);
+    const tbBlank = await page.evaluate(() => {
+      const items = [...document.querySelectorAll('.context-menu .dropdown-item')];
+      return {
+        labels: items.map((b) => b.dataset.label || b.innerText.trim()),
+        icons: items.map((b) => {
+          const svg = b.querySelector('.di-check svg');
+          return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+        }),
+      };
+    });
+    check('任务栏空白右键 1 项且带 16×16 图标',
+      tbBlank.labels.length === 1 && tbBlank.icons.every((x) => x === '16x16')
+      && /最小化全部窗口|还原所有窗口/.test(tbBlank.labels[0]), JSON.stringify(tbBlank));
+    await page.keyboard.press('Escape');
+    await sleep(200);
+
+    // ② 账户菜单 3 项：key / gear / logout
+    await page.evaluate(() => document.querySelector('.tray-clock').click());
+    await sleep(300);
+    await page.evaluate(() => document.querySelector('.tray-account').click());
+    await sleep(300);
+    const acct = await page.evaluate(() => {
+      const items = [...document.querySelectorAll('.context-menu .dropdown-item')];
+      return {
+        labels: items.map((b) => b.dataset.label),
+        icons: items.map((b) => {
+          const svg = b.querySelector('.di-check svg');
+          return svg ? `${svg.getAttribute('width')}x${svg.getAttribute('height')}` : null;
+        }),
+      };
+    });
+    check('账户菜单 3 项全部有 16×16 图标（修改密码 / 设置 / 退出登录）',
+      JSON.stringify(acct.labels) === JSON.stringify(['修改密码…', '设置…', '退出登录…'])
+      && acct.icons.every((x) => x === '16x16'), JSON.stringify(acct));
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    await page.keyboard.press('Escape');
+    await sleep(200);
+
+    // ④ 通知面板：空态图标 + 三种类型行图标 + 面板/行高不因图标变形
+    // 先等现有通知自然过期，拿到干净的空态
+    await page.waitForFunction(() => document.querySelectorAll('.notification').length === 0, { timeout: 9000 }).catch(() => {});
+    await page.evaluate(() => document.querySelector('.tray-clock').click());
+    await sleep(300);
+    const emptyNotif = await page.evaluate(() => {
+      const pop = document.querySelector('.notif-popover');
+      const r = pop.getBoundingClientRect();
+      return {
+        w: Math.round(r.width), h: Math.round(r.height),
+        hasText: /暂无通知/.test(pop.innerText),
+        hasSvg: !!pop.querySelector('.notif-empty .notif-ic svg'),
+      };
+    });
+    check('通知空态：「暂无通知」带图标', emptyNotif.hasText && emptyNotif.hasSvg, JSON.stringify(emptyNotif));
+    await page.keyboard.press('Escape');
+    await sleep(200);
+
+    // 造 info + success：先聚焦文件管理器窗口（pasteTarget 只在 finder 焦点/桌面时接管），再粘贴
+    await page.evaluate(() => {
+      document.querySelector('.tb-app[aria-label="文件资源管理器"]')?.click();
+    });
+    await sleep(900);
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['# r2a\n'], `r2a-${Date.now()}.md`, { type: 'text/markdown' }));
+      document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    await page.waitForFunction(() => {
+      const ts = [...document.querySelectorAll('.notification')].map((n) => n.className);
+      return ts.some((c) => /n-info/.test(c)) && ts.some((c) => /n-success/.test(c));
+    }, { timeout: 8000 }).catch(() => {});
+    await page.evaluate(() => document.querySelector('.tray-clock').click());
+    await sleep(300);
+    const kindRows = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.notif-popover .notif-row')];
+      const pick = (k) => rows.find((r) => r.classList.contains(`n-${k}`));
+      const info = pick('info');
+      const succ = pick('success');
+      const measure = (row) => {
+        if (!row) return null;
+        const h0 = Math.round(row.getBoundingClientRect().height);
+        const ic = row.querySelector('.notif-ic');
+        if (ic) ic.style.display = 'none';
+        const h1 = Math.round(row.getBoundingClientRect().height);
+        if (ic) ic.style.display = '';
+        return { withIcon: h0, withoutIcon: h1, svg: !!row.querySelector('.notif-ic svg') };
+      };
+      return { info: measure(info), success: measure(succ), count: rows.length };
+    });
+    check('通知行（info / success）都带 16px 类型图标',
+      !!kindRows.info?.svg && !!kindRows.success?.svg, JSON.stringify(kindRows));
+    check('通知行加图标后行高不变（图标 16px ≤ 文本行高）',
+      !!kindRows.info && kindRows.info.withIcon === kindRows.info.withoutIcon
+      && kindRows.success.withIcon === kindRows.success.withoutIcon, JSON.stringify(kindRows));
+    await page.keyboard.press('Escape');
+    await sleep(200);
+
+    // 造 error：在回收站视图里粘贴上传 → 纯客户端校验错误「无法粘贴上传」（不产生 HTTP 错误噪音）
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    await page.evaluate(() => {
+      const f = [...document.querySelectorAll('[data-win-id]')].find((w) => w.classList.contains('finder-win'));
+      if (!f) return;
+      // 先让这个 finder 窗口拿到焦点（pasteTarget 只看 focusId 的窗口类型）
+      f.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      const trash = [...f.querySelectorAll('.sb-item')].find((b) => b.textContent.includes('回收站'));
+      trash?.click();
+    });
+    await sleep(1000);
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['x'], `r2a-err-${Date.now()}.txt`, { type: 'text/plain' }));
+      document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    await page.waitForFunction(() => [...document.querySelectorAll('.notification')].some((n) => /n-error/.test(n.className)), { timeout: 8000 }).catch(() => {});
+    await page.evaluate(() => document.querySelector('.tray-clock').click());
+    await sleep(300);
+    const errRow = await page.evaluate(() => {
+      const row = [...document.querySelectorAll('.notif-popover .notif-row')].find((r) => r.classList.contains('n-error'));
+      if (!row) return null;
+      const h0 = Math.round(row.getBoundingClientRect().height);
+      const ic = row.querySelector('.notif-ic');
+      if (ic) ic.style.display = 'none';
+      const h1 = Math.round(row.getBoundingClientRect().height);
+      if (ic) ic.style.display = '';
+      const pop = document.querySelector('.notif-popover').getBoundingClientRect();
+      return { svg: !!row.querySelector('.notif-ic svg'), withIcon: h0, withoutIcon: h1, panelW: Math.round(pop.width) };
+    });
+    check('通知行（error）带 16px 类型图标且行高不变',
+      !!errRow && errRow.svg && errRow.withIcon === errRow.withoutIcon, JSON.stringify(errRow));
+    // 回到普通目录并把焦点还给原来的非 finder 窗口：
+    // 后续窗口几何用例依赖「.window.focused .window-titlebar」存在（finder 用的是 .finder-titlebar）
+    await page.evaluate(() => {
+      const f = [...document.querySelectorAll('[data-win-id]')].find((w) => w.classList.contains('finder-win'));
+      [...f.querySelectorAll('.sb-item')].find((b) => b.textContent.includes('主目录'))?.click();
+    });
+    await sleep(300);
+    await page.evaluate((idx) => document.querySelectorAll('.tb-win')[idx]?.click(), last);
+    await sleep(400);
+    await shot('R2a-通知面板');
+    await page.keyboard.press('Escape');
+    await sleep(200);
     // R12：窗口能拖到 y = 0；最大化顶到屏幕最上沿、底部不压住任务栏
     const winGeom = () => page.evaluate(() => {
       const w = document.querySelector('.window.focused');
@@ -5003,6 +5159,7 @@ try {
 
   // ---------- 6. 控制台错误 ----------
   section('运行时健康');
+
   const realErrors = consoleErrors.filter((e) => !/favicon|404 \(Not Found\)|DevTools/i.test(e));
   check('浏览器控制台无 JS 错误', realErrors.length === 0, realErrors.slice(0, 3).join(' | '));
 
