@@ -28,12 +28,13 @@ const MAX_ICONS = 400;
 // 每组内部是 2 列卡片，列宽由 rail 宽度均分（CSS 的 repeat(2, minmax(0,1fr))），
 // 卡片的图标容器固定、名称单行省略，任何宽度下都不会横向溢出或被裁。
 
-// 三档图标大小：卡片宽度固定（rail 就 220），档位只缩放图标字形、容器与名称字号。
-// medium 是默认档，数值即原型 rail 的 40×40 容器（图标 36）。
+// 三档图标大小：卡片宽度固定（rail 220 / 2 列 → 卡片 96），档位只控制
+// 「图标字形尺寸 + 名称字号」，卡片位置与列数不受影响。
+// medium 是默认档：字形 40 = 原型 rail 的 40×40 图标容器。
 const ICON_TIERS = {
-  large: { label: '大图标', icon: 48, box: 52, labelSize: 12.5 },
-  medium: { label: '中等图标', icon: 36, box: 40, labelSize: 12 },
-  small: { label: '小图标', icon: 30, box: 34, labelSize: 11.5 },
+  large: { label: '大图标', icon: 48, box: 48, labelSize: 12.5 },
+  medium: { label: '中等图标', icon: 40, box: 40, labelSize: 12 },
+  small: { label: '小图标', icon: 32, box: 32, labelSize: 11.5 },
 };
 const ICON_TIER_ORDER = ['large', 'medium', 'small'];
 
@@ -619,6 +620,19 @@ export default function DesktopIcons() {
                     // 所以双击的第二次点击不会再开一个窗口。文件 / 文件夹卡片仍是双击才打开。
                     launchRailApp(app);
                   }}
+                  // 「传输」入口同时是拖放目标：把系统文件拖到它上面 = 上传到主目录
+                  //（改版前这个职责挂在任务栏的固定项「传输」上，入口搬家后行为跟着搬）
+                  onDragOver={app.windowType === 'transfers'
+                    ? (e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; }
+                    : undefined}
+                  onDrop={app.windowType === 'transfers'
+                    ? (e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const files = [...(e.dataTransfer.files || [])];
+                      if (files.length) uploadDropped(cwd, files);
+                    }
+                    : undefined}
                 >
                   <span className="desk-ico di-icon-wrap" style={icoStyle}>{railAppIcon(app)}</span>
                   <span className="nm di-label" style={labelStyle}>{app.name}</span>

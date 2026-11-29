@@ -34,9 +34,11 @@ const dv = loadDesktopView();
 
 // ---------- 外壳几何 ----------
 // 顶部全局菜单栏已删除（docs §7 R11 / R12）：窗口可以拖到 y = 0，最大化后顶到屏幕最上沿。
-// 底部是通栏任务栏；SHELL_BOTTOM_H 必须与 styles/base.css 的 --taskbar-h 保持一致。
+// 底部是通栏任务栏；SHELL_BOTTOM_H 必须与任务栏的实际高度一致。
+// 阶段 C：桌面层任务栏按设计稿抬到 48px（styles/desktop.css 在 .desktop 上覆盖 --taskbar-h），
+// 所以这里跟着走 48 —— 否则最大化窗口 / 吸附预览会压住任务栏 8px。
 export const SHELL_TOP_H = 0;
-export const SHELL_BOTTOM_H = 40;
+export const SHELL_BOTTOM_H = 48;
 // 拖动 / 恢复几何时，标题栏至少要露出这么多（标题栏 39px + 1px 余量），不能被任务栏吃掉
 export const TITLEBAR_MIN_VISIBLE = 44;
 // Aero Snap 触发区宽度（docs §5.2：Win 系默认 8px）

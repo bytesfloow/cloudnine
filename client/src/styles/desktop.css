@@ -53,12 +53,8 @@
   --desk-wall-scrim: rgba(2, 8, 18, .2);
 }
 
-/* 窗口最大化 / 半屏吸附：WindowFrame 用的是 store.js 的 SHELL_BOTTOM_H = 40
-   （任务栏 40px 时代的常量），而桌面层任务栏现在是 48。
-   不补这一条，最大化窗口的下沿会被任务栏压住 8px（内容被遮）。
-   真正的收口应该发生在 WindowFrame.jsx / store.js（另一块改动），这里先兜住视觉。 */
-.desktop .window.maximized,
-.desktop .window.snapped { height: calc(100vh - var(--taskbar-h)) !important; }
+/* 窗口最大化 / 半屏吸附的高度由 store.js 的 SHELL_BOTTOM_H 决定（已跟随任务栏 48px），
+   这里不再需要额外覆盖 —— 窗口下沿本来就停在任务栏上沿。 */
 
 /* ============ 壁纸 ============ */
 /* 深蓝渐变底 + 底部 42% 光晕层（::after，blur 8px 化成云雾） + 高处星点。
