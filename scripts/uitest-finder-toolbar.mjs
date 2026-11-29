@@ -610,6 +610,16 @@ async function main() {
     JSON.stringify(wide.filter((c) => c.iconPx !== 16).map((c) => `${c.cmd}:${c.iconPx}`)));
   check('「新建」是唯一主操作（强调色填充）', wide.filter((c) => c.primary).map((c) => c.cmd).join(',') === '新建',
     wide.filter((c) => c.primary).map((c) => c.cmd).join(','));
+  // P3-4 回归：「新建」白字在设计稿 #2F6BFF 上只有 4.49:1，这里同色系加深到 ≥4.5
+  const newBtnContrast = await page.evaluate(() => {
+    const b = document.querySelector('.finder-toolbar [data-cmd="新建"]');
+    const l = b?.querySelector('.tb-label');
+    if (!b || !l) return null;
+    return { color: getComputedStyle(l).color, bg: getComputedStyle(b).backgroundColor };
+  });
+  check('「新建」白字对比度 ≥4.5（同色系加深，有意偏离设计稿 4.49）',
+    !!newBtnContrast && contrast(newBtnContrast.color, newBtnContrast.bg) >= 4.5,
+    newBtnContrast ? `${contrast(newBtnContrast.color, newBtnContrast.bg).toFixed(2)}:1（${newBtnContrast.color} on ${newBtnContrast.bg}）` : '未找到「新建」标签');
   const pasteBtn = await page.evaluate(() => {
     const b = document.querySelector('.finder-toolbar [data-cmd="粘贴"]');
     return { isSingle: !!(b && b.classList.contains('tb-btn')), splitCount: document.querySelectorAll('.cmd-split').length };
@@ -825,6 +835,18 @@ async function main() {
   })));
   check('侧边栏「快速访问」条目带线型图标', side.length >= 3 && side.every((s) => s.hasIcon), JSON.stringify(side.map((s) => s.label)));
   check('侧边栏含「回收站」条目', side.some((s) => s.label === '回收站'), JSON.stringify(side.map((s) => s.label)));
+  // P2-6 回归：分组名对比度（设计稿 #8A847A on #E8E4DC 只有 2.92:1）
+  const sideHead = await page.evaluate(() => {
+    const h = document.querySelector('.finder-sidebar .side-h');
+    const sb = document.querySelector('.finder-sidebar');
+    if (!h || !sb) return null;
+    return { text: h.textContent.trim(), color: getComputedStyle(h).color, bg: getComputedStyle(sb).backgroundColor, fs: getComputedStyle(h).fontSize };
+  });
+  check('侧栏分组名对比度 ≥4.5（有意偏离设计稿的 2.92:1）',
+    !!sideHead && contrast(sideHead.color, sideHead.bg) >= 4.5,
+    sideHead ? `${sideHead.text} ${contrast(sideHead.color, sideHead.bg).toFixed(2)}:1（${sideHead.color} on ${sideHead.bg}）` : '未找到 .side-h');
+  check('侧栏分组名仍为 12px 同色系（只换色阶，不换字重/大小）',
+    !!sideHead && sideHead.fs === '12px', JSON.stringify(sideHead));
   await shot('light-1440-sidebar');
 
   // ---------- ⑦ 图标视图几何（阶段 B） ----------

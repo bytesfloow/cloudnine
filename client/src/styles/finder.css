@@ -29,6 +29,11 @@
   --fm-stroke: #DDD8CF; --fm-stroke-2: #C9C3B8; --fm-win-line: rgba(20,16,10,.12);
   --fm-text: #1C1915; --fm-text-2: #5E594F; --fm-text-3: #8A847A; --fm-text-dis: #B0AAA0;
   --fm-accent: #2F6BFF; --fm-accent-hover: #1F5AE8; --fm-accent-press: #1849C9; --fm-on-accent: #FFF; --fm-accent-soft: #E8EEFF;
+  /* 实心强调按钮（新建 / 空态主按钮）专用底：与 --fm-accent 同色系，只深 4%——
+     设计稿的白字在 #2F6BFF 上只有 4.49:1（WCAG AA 要 4.5），这里提到 4.79:1。
+     这是对设计稿的**有意偏离**（同样的偏离也用于侧栏分组名，见 .side-h）。
+     其余用到 --fm-accent 的地方（选中描边 / 焦点环 / 链接）仍与设计稿逐值一致。 */
+  --fm-accent-solid: #2C66FA;
   --fm-danger: #C43C2C; --fm-danger-hover: #A83326; --fm-danger-soft: #F8E8E5;
   --fm-ok: #2A8A4A;
   --fm-sel: #E8EEFF; --fm-sel-line: #2F6BFF;
@@ -46,6 +51,7 @@
   --fm-stroke: #3A3630; --fm-stroke-2: #524D45; --fm-win-line: rgba(255,255,255,.08);
   --fm-text: #F3F0EA; --fm-text-2: #B4AFA6; --fm-text-3: #8A847A; --fm-text-dis: #6A655C;
   --fm-accent: #5B8AFF; --fm-accent-hover: #7AA0FF; --fm-accent-press: #3D74F0; --fm-on-accent: #0B1020; --fm-accent-soft: #1C2C56;
+  --fm-accent-solid: var(--fm-accent); /* 暗色白字换成深字，本身已有 5.9:1，不需加深 */
   --fm-danger: #E06A5C; --fm-danger-hover: #F08A7C; --fm-danger-soft: #3A2420;
   --fm-ok: #5BB56F;
   --fm-sel: #1C2C56; --fm-sel-line: #5B8AFF;
@@ -129,7 +135,7 @@
 /* 主操作「新建」：强调色填充 */
 .finder-toolbar .tb-new {
   height: 32px; padding: 0 10px 0 12px; border: 0; border-radius: var(--fm-r-sm);
-  background: var(--fm-accent); color: var(--fm-on-accent); font-weight: 500;
+  background: var(--fm-accent-solid); color: var(--fm-on-accent); font-weight: 500;
   display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap;
 }
 .finder-toolbar .tb-new:hover:not(:disabled) { background: var(--fm-accent-hover); }
@@ -210,7 +216,9 @@
   width: 220px; flex: none; display: flex; flex-direction: column; padding: 12px 10px;
   border-right: 1px solid var(--fm-stroke); background: var(--fm-sidebar);
 }
-.side-h { font-size: var(--fm-fs-12); line-height: var(--fm-lh-12); color: var(--fm-text-3); font-weight: 500; letter-spacing: .04em; padding: 4px 10px 8px; }
+.side-h { font-size: var(--fm-fs-12); line-height: var(--fm-lh-12); color: var(--fm-text-2); font-weight: 500; letter-spacing: .04em; padding: 4px 10px 8px; }
+/* 分组名用 --fm-text-2 而不是 --fm-text-3：设计稿 #8A847A on #E8E4DC 只有 2.92:1（暗色 4.22），
+   12px 正文要 4.5:1。同色系降一阶到 #5E594F = 5.49:1（暗色 7.18:1）—— 对设计稿的有意偏离。 */
 .side-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .sb-item {
   display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px;
