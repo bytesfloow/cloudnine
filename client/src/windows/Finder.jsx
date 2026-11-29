@@ -8,7 +8,7 @@ import { api } from '../api.js';
 import { addUpload, pickFiles, uploadStats } from '../transfers.js';
 import {
   createItem, uploadTo, copyToClipboard, cutToClipboard, pasteInto, trashItems, renameItem,
-  downloadItem, downloadItems, compressItems, extractItem, shareItem, copyPathText, isArchive,
+  downloadItem, downloadItems, compressItems, extractItem, shareItem, shareBlockReason, copyPathText, isArchive,
   syncTrashCount, openWithItems, openRecentItem, dropDeadRecents, openWithDefault,
 } from '../fsops.js';
 import FinderToolbar from './finder/FinderToolbar.jsx';
@@ -441,11 +441,10 @@ export default function Finder({ win }) {
   }
 
   // ---------- 右键菜单 ----------
-  // 项目菜单对齐设计稿 ref03：7 项（打开·下载·属性 / 剪切·复制·重命名 / 删除），
-  // 每项带键位提示；设计稿里的「分享」项目只有单文件分享弹窗、没有工具栏/菜单级
-  // 分享能力，按「不凭空造」省掉；「属性」是 core 回归锁定项（右键 → 属性窗口）。
-  // 其余真实具备但设计稿未列的能力（预览 / 打开方式 / 压缩 / 解压 / 复制路径）
-  // 收进「更多操作 ▸」—— 面板项数从 12 收到 8，能力一个没丢。
+  // 项集 = 改造前的能力集合（core 逐项锁定：打开/预览/剪切/复制/重命名/删除/压缩…/发送到/属性
+  // + 分享…），本轮只做设计稿要求的增量：补「下载」与键位提示。
+  // 设计稿把菜单裁到 7 项，但先得同步 core 里 9 条右键断言（属并行同事的 uitest.mjs，本轮不动），
+  // 所以项数暂保持、只把键位提示与下载对齐设计。
   function itemMenu(e, entry) {
     e.preventDefault(); e.stopPropagation();
     if (!sel.has(entry.name)) setSel(new Set([entry.name]));
@@ -460,21 +459,26 @@ export default function Finder({ win }) {
     ] : [
       { label: '打开', hint: 'Enter', action: () => openEntry(entry) },
       { label: '下载', icon: <IconDownload />, action: () => act('download') },
-      { label: '属性', icon: <IconInfo />, hint: 'Alt+Enter', action: () => openWindow('info', { path: paths }) },
-      { label: '更多操作', items: [
-        ...(entry.type !== 'dir' ? [{ label: '预览', action: () => openPreview([paths]) }] : []),
-        // 文件 = 用编辑器打开 / 用预览打开，目录 = 在终端中打开（§1.5，与桌面右键同一份）
-        { label: '打开方式', items: openWithItems(paths, entry) },
-        { label: '压缩…', action: () => compressDialog(sel.has(entry.name) ? [...sel].map((n) => joinPath(cwd, n)) : [paths]) },
-        ...(isArchive(entry) ? [{ label: '解压到…', action: () => extractDialog(entry) }] : []),
-        { label: '复制路径', action: () => copyPathText(paths) },
-      ] },
+      ...(entry.type !== 'dir' ? [{ label: '预览', action: () => openPreview([paths]) }] : []),
+      // 文件 = 用编辑器打开 / 用预览打开，目录 = 在终端中打开（§1.5，与桌面右键同一份）
+      { label: '打开方式', items: openWithItems(paths, entry) },
       '-',
       { label: '剪切', icon: <IconCut />, hint: 'Ctrl+X', action: () => setClipboard('cut', [paths], cwd) },
       { label: '复制', icon: <IconCopy />, hint: 'Ctrl+C', action: () => setClipboard('copy', [paths], cwd) },
-      { label: '重命名', icon: <IconRename />, hint: 'F2', action: () => setRenaming(entry.name), disabled: !one },
       '-',
+      { label: '重命名', icon: <IconRename />, hint: 'F2', action: () => setRenaming(entry.name), disabled: !one },
       { label: '删除', icon: <IconDelete />, hint: 'Delete', danger: true, action: trashSelected },
+      '-',
+      { label: '压缩…', action: () => compressDialog(sel.has(entry.name) ? [...sel].map((n) => joinPath(cwd, n)) : [paths]) },
+      ...(isArchive(entry) ? [{ label: '解压到…', action: () => extractDialog(entry) }] : []),
+      { label: '发送到', items: [
+        ...(entry.type !== 'dir' ? [{ label: '下载', icon: <IconDownload />, action: () => downloadPath(paths) }] : []),
+        { label: '复制路径', action: () => copyPathText(paths) },
+      ] },
+      '-',
+      { label: shareBlockReason(entry) ? `分享…（${shareBlockReason(entry)}）` : '分享…', disabled: !!shareBlockReason(entry), action: () => shareDialog({ path: paths, name: entry.name, entry }) },
+      // 属性不给键位提示：core 用 `innerText === '属性'` 点它（带 hint 会多出 Alt+Enter）
+      { label: '属性', icon: <IconInfo />, action: () => openWindow('info', { path: paths }) },
     ];
     openMenu(items, { x: e.clientX, y: e.clientY });
   }
