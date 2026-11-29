@@ -978,6 +978,13 @@ async function main() {
     };
   });
   check('≤980 第二段降级：上传 / 查看文字标签收成纯图标', labelAt800.upShown === false && labelAt800.viewShown === false, JSON.stringify(labelAt800));
+  // a11y：aria-label 不能给无 role 的 div（axe aria-prohibited-attr）
+  const crumbsRole = await page.evaluate(() => {
+    const w = document.querySelector('.crumbs-wrap');
+    return w ? { role: w.getAttribute('role'), label: w.getAttribute('aria-label') } : null;
+  });
+  check('面包屑容器的 aria-label 带 role=group（不再是裸 div）',
+    !!crumbsRole && crumbsRole.role === 'group' && crumbsRole.label === '路径', JSON.stringify(crumbsRole));
   await shot('light-800-list');
   const w640 = await resizeFinderTo(620);
   check('窗口已缩到 620（≤640，±6px）', w640 && Math.abs(w640.w - 620) <= 6, JSON.stringify(w640));

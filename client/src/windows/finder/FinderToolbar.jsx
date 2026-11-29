@@ -194,7 +194,7 @@ export default function FinderToolbar({
   const foldMenuItems = () => hiddenCrumbs.map((c) => mi(c.label, () => onCrumb(c.dir)));
 
   const breadcrumb = (
-    <div className={`crumbs-wrap${pathEditing ? ' editing' : ''}`} aria-label="路径">
+    <div className={`crumbs-wrap${pathEditing ? ' editing' : ''}`} role="group" aria-label="路径">
       {pathEditing ? (
         <input
           className="addr-input"
