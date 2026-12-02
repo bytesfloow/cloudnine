@@ -398,15 +398,53 @@ async function main() {
       .then(() => true).catch(() => false);
     check('桌面出现 plugin:json 图标', jsonIcon);
     // 桌面磁贴共用一个图标槽：插件（外链 <img>）与系统项 / 文件夹 / 文件的
-    // 图标盒底边、标签首行 top 必须同一条线（三者任一不齐都会在截图上错开）
+    // **可见底边**、标签首行 top 必须同一条线，图标↔标签间距 6–8px，
+    // 且可见高度差 ≤10%（插件图标自带 94% 内边距，靠 desktop.css 的尺寸表补偿）
     const align = await page.evaluate(() => {
+      const ink = (icon) => {
+        if (!icon) return null;
+        let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+        if (icon.tagName.toLowerCase() === 'svg') {
+          for (const n of icon.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon,image,text,use')) {
+            if (n.closest('defs')) continue;
+            let bb; try { bb = n.getBBox(); } catch { continue; }
+            if (!bb || (!bb.width && !bb.height)) continue;
+            const cs = getComputedStyle(n);
+            const sw = cs.stroke && cs.stroke !== 'none' ? parseFloat(cs.strokeWidth) || 0 : 0;
+            const m = n.getScreenCTM();
+            for (const [x, y] of [[bb.x - sw / 2, bb.y - sw / 2], [bb.x + bb.width + sw / 2, bb.y - sw / 2],
+              [bb.x - sw / 2, bb.y + bb.height + sw / 2], [bb.x + bb.width + sw / 2, bb.y + bb.height + sw / 2]]) {
+              const px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f;
+              l = Math.min(l, px); t = Math.min(t, py); r = Math.max(r, px); b = Math.max(b, py);
+            }
+          }
+        } else {
+          const nw = icon.naturalWidth, nh = icon.naturalHeight;
+          const c = document.createElement('canvas'); c.width = nw; c.height = nh;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(icon, 0, 0);
+          const d = ctx.getImageData(0, 0, nw, nh).data;
+          let x0 = nw, y0 = nh, x1 = -1, y1 = -1;
+          for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
+            if (d[(y * nw + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+          }
+          const r0 = icon.getBoundingClientRect();
+          l = r0.left + (x0 / nw) * r0.width; t = r0.top + (y0 / nh) * r0.height;
+          r = r0.left + ((x1 + 1) / nw) * r0.width; b = r0.top + ((y1 + 1) / nh) * r0.height;
+        }
+        return { w: +(r - l).toFixed(2), h: +(b - t).toFixed(2), b: +b.toFixed(2) };
+      };
       const tiles = [...document.querySelectorAll('.desktop-grid > .desktop-icon')];
       const of = (el) => {
         if (!el) return null;
         const w = el.querySelector('.di-icon-wrap').getBoundingClientRect();
-        const i = el.querySelector('.di-icon-wrap svg, .di-icon-wrap img')?.getBoundingClientRect();
+        const v = ink(el.querySelector('.di-icon-art svg, .di-icon-art img'));
         const l = el.querySelector('.di-label').getBoundingClientRect();
-        return { w: Math.round(w.width), h: Math.round(w.height), b: +w.bottom.toFixed(1), ib: i ? +i.bottom.toFixed(1) : null, lt: +l.top.toFixed(1) };
+        return {
+          w: Math.round(w.width), h: Math.round(w.height),
+          iw: v?.w ?? null, ih: v?.h ?? null, ib: v?.b ?? null,
+          lt: +l.top.toFixed(1), gap: v ? +(l.top - v.b).toFixed(1) : null,
+        };
       };
       return {
         sys: of(tiles.find((el) => el.classList.contains('desktop-sysicon'))),
@@ -417,9 +455,13 @@ async function main() {
     });
     const items = [align.sys, align.app, align.dir, align.file].filter(Boolean);
     const spread = (k) => (items.length ? Math.max(...items.map((x) => x[k])) - Math.min(...items.map((x) => x[k])) : 999);
-    check('图标槽对齐：系统项 / 插件 / 文件夹 / 文件同为 52×52，图标底边与标签首行差值 ≤1px',
+    const hs = items.map((x) => x.ih).filter((x) => x != null);
+    check('图标槽对齐：系统项 / 插件 / 文件夹 / 文件的图标槽都是 52×52，可见底边与标签首行差值 ≤1px',
       items.length === 4 && items.every((x) => x.w === 52 && x.h === 52)
-      && spread('b') <= 1 && spread('ib') <= 1 && spread('lt') <= 1,
+      && spread('ib') <= 1 && spread('lt') <= 1,
+      JSON.stringify(align));
+    check('图标槽对齐：插件 / 文件夹 / 文件的可见高度差 ≤10%，图标↔标签间距 6–8px',
+      hs.length >= 2 && Math.max(...hs) / Math.min(...hs) <= 1.1 && items.every((x) => x.gap >= 6 && x.gap <= 8),
       JSON.stringify(align));
     await shot('桌面-JSON工具图标');
 

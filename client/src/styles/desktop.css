@@ -117,8 +117,10 @@
   column-gap: 6px; row-gap: 0; align-content: start; justify-content: start;
   padding-bottom: 4px;
 }
+/* gap 是「图标槽底边 → 标签首行 top」的净间距：槽里图标的**可见底边**正好在
+   槽底（见下面的尺寸表），所以三档、所有画法都是同一个 7px 呼吸感。 */
 .desktop-icon {
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
   width: calc(var(--di-cell-w, 102px) - 8px); padding: 6px 2px; border-radius: var(--radius-menu); cursor: default;
   touch-action: none; user-select: none; -webkit-user-select: none;
   justify-self: center;
@@ -128,18 +130,57 @@
 .desktop-icon.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .desktop-icon.drop-target { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); }
 /* 图标槽：所有磁贴类型共用同一个固定方框（宽高 = 档位图标尺寸）。
-   图标水平居中、底边贴槽底；标签区从槽底往下排，不随图标画法变化。
+   图标水平居中、**可见底边**贴槽底；标签区从槽底往下排，不随图标画法变化。
    槽本身是定位上下文：回收站徽标锚在槽的右上角，不再挂在整张卡片上。 */
 .di-icon-wrap {
   position: relative; flex: none;
   width: var(--di-icon-size, 52px); height: var(--di-icon-size, 52px);
   display: flex; align-items: flex-end; justify-content: center;
 }
-/* 投影只包住图标本体：徽标是槽的兄弟节点，不跟着吃 drop-shadow */
-.di-icon-art { display: flex; align-items: flex-end; justify-content: center; filter: drop-shadow(0 3px 6px var(--desk-icon-shadow)); }
+/* 图标本体：按下面的尺寸表放大到「同一个可见框」，再把可见底边压到槽底。
+   --di-k：元素边长 / 槽边长；--di-m：把元素往下推的量 / 槽边长。
+   两者都是常量，不量 DOM、不裁 viewBox：同一类图标任何档位、任何时刻都一样大。
+   放大后元素会比槽大一圈，超出的部分是透明留白（所以槽不留 overflow:hidden）。 */
+.di-icon-art {
+  flex: none;
+  display: flex; align-items: flex-end; justify-content: center;
+  filter: drop-shadow(0 3px 6px var(--desk-icon-shadow));
+  /* 补偿盒比槽大、四周是透明留白：别让它抢了隔壁磁贴 / 本磁贴标签的点击 */
+  pointer-events: none;
+}
 .di-icon-art.no-shadow { filter: none; }
-/* 内联 SVG 默认按基线排，会多出一截行盒下沉；改成块级后槽高就是唯一高度 */
-.di-icon-art > svg, .di-icon-art > img { display: block; flex: none; }
+/* 内联 SVG 默认按基线排、<img> 是块级；统一撑成尺寸表算出的方盒 */
+.di-icon-art > svg, .di-icon-art > img {
+  --di-k: 1; --di-m: 0;
+  display: block; flex: none;
+  width: calc(var(--di-icon-size, 52px) * var(--di-k));
+  height: calc(var(--di-icon-size, 52px) * var(--di-k));
+  margin-bottom: calc(var(--di-icon-size, 52px) * var(--di-m) * -1);
+}
+/* ============ 图标尺寸表 ============
+   目标：同一档位下，所有画法的**可见外接框**一样大——高统一到 0.808 个槽
+   （宽受槽宽 1.0 约束，超宽画法按比例让高），宽高比原样保留、不拉伸。
+   公式（每个画法只需两个实测常量：可见占比 ink_w/ink_h、底部留白 bot）：
+     k = min(1 / ink_w, 0.808 / ink_h)        m = bot × k
+   每行的注释就是该画法在外框里的实测可见框（占外框比例）与底部留白；后面的
+   「可见」是中等档（槽 52px）的实际像素，供审查对照。新增画法：量出这三项 →
+   填一行 → 在 FinderIcons.fileIconShape 里挂上（uitest-desktop 有尺寸表守卫）。 */
+/* 文件夹（含主目录）：可见 75%×56%，底留白 16.7% → 可见 52×39 */
+.di-icon-art[data-shape="folder"] > svg { --di-k: 1.3333; --di-m: 0.2222; }
+/* 回收站：可见 62.9%×66.5%，底留白 14.0% → 可见 39.8×42 */
+.di-icon-art[data-shape="trash"] > svg { --di-k: 1.2158; --di-m: 0.1697; }
+/* 纸张文件（md/txt/pdf/code/video/audio/json/skill…）：63.5%×83.3%，底留白 7.3% → 可见 32×42 */
+.di-icon-art[data-shape="page"] > svg { --di-k: 0.9697; --di-m: 0.0707; }
+/* 压缩包：56.3%×69.4%，底留白 15.6% → 可见 29.3×42 */
+.di-icon-art[data-shape="zip"] > svg { --di-k: 1.1646; --di-m: 0.1819; }
+/* 图片文件（横版画法）：77.1%×63.5%，底留白 16.7% → 可见 40.4×41.8 */
+.di-icon-art[data-shape="img"] > svg { --di-k: 1.2716; --di-m: 0.2119; }
+/* 插件文件（.plug）：41.7%×71.3%，底留白 17.5% → 可见 21.7×42 */
+.di-icon-art[data-shape="plug"] > svg { --di-k: 1.1340; --di-m: 0.1985; }
+/* 插件自带图（64 视框圆角方块）：93.8%×93.8%，底留白 3.1% → 可见 42×42 */
+.di-icon-art[data-shape="app"] > img { --di-k: 0.8619; --di-m: 0.0269; }
+/* 插件没有 icon 时回退的四宫格字形（48 视框）：66.7%×66.7%，底留白 16.7% → 可见 42×42 */
+.di-icon-art[data-shape="app"] > svg { --di-k: 1.2120; --di-m: 0.2020; }
 .desktop-badge {
   position: absolute; top: -2px; right: -4px; min-width: 16px; height: 16px;
   border-radius: 8px; background: var(--desk-accent); color: #fff; font-size: 10px;

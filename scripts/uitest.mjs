@@ -1498,14 +1498,15 @@ try {
     const icon = document.querySelector('.desktop-icon[data-entry]');
     const grid = document.querySelector('.desktop-grid');
     const r = icon.getBoundingClientRect();
-    const svg = icon.querySelector('.di-icon-wrap svg')?.getBoundingClientRect();
+    // 图标槽（.di-icon-wrap）随档位 52/64/32 变化；图标本体按尺寸表放大，宽度不等于槽
+    const slot = icon.querySelector('.di-icon-wrap')?.getBoundingClientRect();
     const cs = getComputedStyle(grid);
     const cols = cs.gridTemplateColumns.split(' ').filter(Boolean);
     return {
       cell: Math.round(parseFloat(cols[0])),
       cells: cols.length,
       card: Math.round(r.width),
-      svg: svg ? Math.round(svg.width) : 0,
+      slot: slot ? Math.round(slot.width) : 0,
       row: [...document.querySelectorAll('.desktop-grid > .desktop-icon')]
         .filter((el) => Math.round(el.getBoundingClientRect().top) === Math.round(r.top)).length,
       autoRows: cs.gridAutoRows,
@@ -1527,16 +1528,16 @@ try {
     return { svg: !!it?.querySelector('.di-check svg'), text: it?.querySelector('.di-check')?.innerText.trim() };
   });
   check('默认档为「中等图标」且带勾选图标（SVG）', midChecked.svg === true && midChecked.text === '', JSON.stringify(midChecked));
-  check('默认档：格子宽 102 / 行高 88 / 卡片 94 / 字形 52（main 上的旧行为）',
+  check('默认档：格子宽 102 / 行高 88 / 卡片 94 / 图标槽 52（main 上的旧行为）',
     sizeMedium.cell === 102 && parseFloat(sizeMedium.autoRows) === 88 && sizeMedium.card === 94
-    && sizeMedium.svg === 52 && sizeMedium.stored === 'medium',
+    && sizeMedium.slot === 52 && sizeMedium.stored === 'medium',
     JSON.stringify(sizeMedium));
   await ctxClick(1, '大图标');
   await sleep(600);
   const sizeLarge = await sizeState();
-  check('「大图标」：格子宽 136 / 行高 116 / 卡片 128 / 字形 64，列数变少',
+  check('「大图标」：格子宽 136 / 行高 116 / 卡片 128 / 图标槽 64，列数变少',
     sizeLarge.cell === 136 && parseFloat(sizeLarge.autoRows) === 116 && sizeLarge.card === 128
-    && sizeLarge.svg === 64 && sizeLarge.cells < sizeMedium.cells && sizeLarge.stored === 'large',
+    && sizeLarge.slot === 64 && sizeLarge.cells < sizeMedium.cells && sizeLarge.stored === 'large',
     `中 ${JSON.stringify(sizeMedium)} / 大 ${JSON.stringify(sizeLarge)}`);
   await shot('桌面大图标');
 
@@ -1545,9 +1546,9 @@ try {
   await ctxClick(1, '小图标');
   await sleep(600);
   const sizeSmall = await sizeState();
-  check('「小图标」：格子宽 86 / 行高 68 / 卡片 78 / 字形 32，列数变多',
+  check('「小图标」：格子宽 86 / 行高 68 / 卡片 78 / 图标槽 32，列数变多',
     sizeSmall.cell === 86 && parseFloat(sizeSmall.autoRows) === 68 && sizeSmall.card === 78
-    && sizeSmall.svg === 32 && sizeSmall.cells > sizeMedium.cells && sizeSmall.stored === 'small',
+    && sizeSmall.slot === 32 && sizeSmall.cells > sizeMedium.cells && sizeSmall.stored === 'small',
     `中 ${JSON.stringify(sizeMedium)} / 小 ${JSON.stringify(sizeSmall)}`);
   await shot('桌面小图标');
 
@@ -1556,7 +1557,7 @@ try {
   await sleep(1800);
   const sizeReloaded = await sizeState();
   check('三档图标大小写入 localStorage，刷新后保持',
-    sizeReloaded.stored === 'small' && sizeReloaded.cell === sizeSmall.cell && sizeReloaded.svg === sizeSmall.svg,
+    sizeReloaded.stored === 'small' && sizeReloaded.cell === sizeSmall.cell && sizeReloaded.slot === sizeSmall.slot,
     `刷新前 ${JSON.stringify(sizeSmall)} → 刷新后 ${JSON.stringify(sizeReloaded)}`);
   await ctxOpenBlank();
   await ctxClick(0, '查看');
