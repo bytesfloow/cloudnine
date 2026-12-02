@@ -18,6 +18,7 @@ import {
   IconAppMinus, IconEditor,
 } from '../windows/finder/FinderIcons.jsx';
 import { desktopApps, AppIcon } from '../apps/registry.jsx';
+import IconSlot from './IconSlot.jsx';
 import {
   createItem, uploadTo, uploadDropped, copyToClipboard, cutToClipboard, pasteInto,
   trashItems, renameItem, downloadItem, downloadItems, compressItems, extractItem,
@@ -40,10 +41,12 @@ const MAX_ICONS = 400;
 // 三档图标大小：图标绘制尺寸与格子尺寸必须一起变，
 // 否则大图标会顶到相邻标签、小图标又会留下大片空白。
 // medium 是默认档，数值与改造前的 102×88 / 52px 一致，默认观感不变。
+// icon 同时是「图标槽」的宽高（文件 / 插件 / 系统项共用，见 IconSlot.jsx）；
+// labelH 是标签行的固定高度，单行 + 省略号，不让字形行高参与磁贴布局。
 const ICON_TIERS = {
-  large: { label: '大图标', icon: 64, sys: 60, cellW: 136, cellH: 116, labelSize: 12.5 },
-  medium: { label: '中等图标', icon: 52, sys: 48, cellW: 102, cellH: 88, labelSize: 11.5 },
-  small: { label: '小图标', icon: 32, sys: 32, cellW: 86, cellH: 68, labelSize: 11 },
+  large: { label: '大图标', icon: 64, cellW: 136, cellH: 116, labelSize: 12.5, labelH: 17 },
+  medium: { label: '中等图标', icon: 52, cellW: 102, cellH: 88, labelSize: 11.5, labelH: 16 },
+  small: { label: '小图标', icon: 32, cellW: 86, cellH: 68, labelSize: 11, labelH: 15 },
 };
 const ICON_TIER_ORDER = ['large', 'medium', 'small'];
 
@@ -530,6 +533,8 @@ export default function DesktopIcons() {
             '--di-cell-w': `${tier.cellW}px`,
             '--di-cell-h': `${tier.cellH}px`,
             '--di-label-size': `${tier.labelSize}px`,
+            '--di-icon-size': `${tier.icon}px`,
+            '--di-label-h': `${tier.labelH}px`,
           }}
         >
           {sysItems.map((it) => (
@@ -545,11 +550,11 @@ export default function DesktopIcons() {
               onDragLeave={it.trash ? () => setDropTarget((t) => (t === it.key ? null : t)) : undefined}
               onDrop={it.trash ? onDropOnTrash : undefined}
             >
-              <span className="di-icon-wrap">
-                <it.Icon size={tier.sys} />
-              </span>
+              <IconSlot iconKey={`sys:${it.key}`} size={tier.icon}
+                badge={it.trash && s.trashCount > 0 ? s.trashCount : null}>
+                <it.Icon size={tier.icon} />
+              </IconSlot>
               <span className="di-label">{it.label}</span>
-              {it.trash && s.trashCount > 0 && <span className="desktop-badge">{s.trashCount}</span>}
             </div>
           ))}
 
@@ -573,7 +578,9 @@ export default function DesktopIcons() {
               onDoubleClick={(e) => { e.stopPropagation(); openApp(app); }}
               onContextMenu={(e) => appMenu(e, app)}
             >
-              <span className="di-icon-wrap"><AppIcon app={app} size={tier.icon} /></span>
+              <IconSlot iconKey={`app:${app.id}:${app.iconUrl || ''}`} size={tier.icon}>
+                <AppIcon app={app} size={tier.icon} />
+              </IconSlot>
               <span className="di-label">{app.name}</span>
             </div>
           ))}
@@ -601,9 +608,9 @@ export default function DesktopIcons() {
                 onDrop={(e) => onDropOnFolder(e, entry)}
                 title={entry.name}
               >
-                <span className={`di-icon-wrap${entry.type === 'dir' ? ' no-shadow' : ''}`}>
+                <IconSlot iconKey={fileIconKey(entry)} size={tier.icon} hasShadow={entry.type !== 'dir'}>
                   <FileTypeIcon name={entry.name} type={entry.type} size={tier.icon} />
-                </span>
+                </IconSlot>
                 {renaming === entry.name ? (
                   <RenameInput value={entry.name} onSubmit={(v) => submitRename(entry.name, v)} onCancel={() => setRenaming(null)} />
                 ) : (
@@ -632,6 +639,13 @@ export default function DesktopIcons() {
 function extOf(name) {
   const i = name.lastIndexOf('.');
   return i > 0 ? name.slice(i + 1).toLowerCase() : '';
+}
+
+// 图标底边测量结果的缓存键：同一种画法才复用（目录按主目录/普通目录区分，
+// 文件按扩展名区分；改名换了图标或图标尺寸变了都会重新量）。
+function fileIconKey(entry) {
+  if (entry.type === 'dir') return entry.name === '主目录' ? 'dir:home' : 'dir:folder';
+  return `file:${extOf(entry.name)}`;
 }
 
 function RenameInput({ value, onSubmit, onCancel }) {
