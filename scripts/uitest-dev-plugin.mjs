@@ -148,6 +148,8 @@ async function startEnv() {
   const filesRoot = join(tmpRoot, 'files');
   mkdirSync(join(dataDir, 'plugins'), { recursive: true });
   mkdirSync(filesRoot, { recursive: true });
+  // 一个文件夹 + 一个文件：桌面磁贴对齐用例要同时量到系统项 / 插件 / 文件夹 / 文件
+  mkdirSync(join(filesRoot, 'docs'), { recursive: true });
   writeFileSync(join(filesRoot, 'readme.txt'), 'cloudnine dev plugin uitest\n');
 
   installPlugin('json');
@@ -395,6 +397,30 @@ async function main() {
     const jsonIcon = await page.waitForSelector('.desktop-appicon[data-app="plugin:json"]', { timeout: 20000 })
       .then(() => true).catch(() => false);
     check('桌面出现 plugin:json 图标', jsonIcon);
+    // 桌面磁贴共用一个图标槽：插件（外链 <img>）与系统项 / 文件夹 / 文件的
+    // 图标盒底边、标签首行 top 必须同一条线（三者任一不齐都会在截图上错开）
+    const align = await page.evaluate(() => {
+      const tiles = [...document.querySelectorAll('.desktop-grid > .desktop-icon')];
+      const of = (el) => {
+        if (!el) return null;
+        const w = el.querySelector('.di-icon-wrap').getBoundingClientRect();
+        const i = el.querySelector('.di-icon-wrap svg, .di-icon-wrap img')?.getBoundingClientRect();
+        const l = el.querySelector('.di-label').getBoundingClientRect();
+        return { w: Math.round(w.width), h: Math.round(w.height), b: +w.bottom.toFixed(1), ib: i ? +i.bottom.toFixed(1) : null, lt: +l.top.toFixed(1) };
+      };
+      return {
+        sys: of(tiles.find((el) => el.classList.contains('desktop-sysicon'))),
+        app: of(tiles.find((el) => el.classList.contains('desktop-appicon'))),
+        dir: of(tiles.find((el) => el.dataset.entry === 'docs')),
+        file: of(tiles.find((el) => /\.md$|\.txt$/.test(el.dataset.entry || ''))),
+      };
+    });
+    const items = [align.sys, align.app, align.dir, align.file].filter(Boolean);
+    const spread = (k) => (items.length ? Math.max(...items.map((x) => x[k])) - Math.min(...items.map((x) => x[k])) : 999);
+    check('图标槽对齐：系统项 / 插件 / 文件夹 / 文件同为 52×52，图标底边与标签首行差值 ≤1px',
+      items.length === 4 && items.every((x) => x.w === 52 && x.h === 52)
+      && spread('b') <= 1 && spread('ib') <= 1 && spread('lt') <= 1,
+      JSON.stringify(align));
     await shot('桌面-JSON工具图标');
 
     await openPlugin('json');

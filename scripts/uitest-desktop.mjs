@@ -272,20 +272,61 @@ try {
       .find((b) => b.dataset.label === l)?.click(), label);
     await sleep(500);
   };
+  // 图标槽对齐：同一档位下，系统项 / 文件夹 / 文件的「图标盒底边」与
+  // 「标签首行 top」必须同一条线（类型、画法都不参与磁贴高度）。
+  const slotAlign = () => page.evaluate(() => {
+    const tiles = [...document.querySelectorAll('.desktop-grid > .desktop-icon')];
+    const of = (el) => {
+      if (!el) return null;
+      const w = el.querySelector('.di-icon-wrap').getBoundingClientRect();
+      const i = el.querySelector('.di-icon-wrap svg, .di-icon-wrap img')?.getBoundingClientRect();
+      const l = el.querySelector('.di-label').getBoundingClientRect();
+      return {
+        name: el.querySelector('.di-label')?.textContent || '',
+        wrapW: Math.round(w.width), wrapH: Math.round(w.height),
+        wrapB: +w.bottom.toFixed(1), iconB: i ? +i.bottom.toFixed(1) : null,
+        labelT: +l.top.toFixed(1), labelH: Math.round(l.height),
+      };
+    };
+    return {
+      sys: of(tiles.find((el) => el.classList.contains('desktop-sysicon'))),
+      dir: of(tiles.find((el) => el.dataset.entry === 'docs')),
+      file: of(tiles.find((el) => /\.md$/.test(el.dataset.entry || ''))),
+    };
+  });
+  const alignOk = (a, size) => {
+    const items = [a?.sys, a?.dir, a?.file].filter(Boolean);
+    if (items.length !== 3 || items.some((x) => x.wrapW !== size || x.wrapH !== size)) return false;
+    const spread = (k) => Math.max(...items.map((x) => x[k])) - Math.min(...items.map((x) => x[k]));
+    return spread('wrapB') <= 1 && spread('iconB') <= 1 && spread('labelT') <= 1
+      && new Set(items.map((x) => x.labelH)).size === 1;
+  };
+  const alignDetail = (a) => [a?.sys, a?.dir, a?.file]
+    .map((x) => x && `${x.name}:盒底${x.wrapB}/图标底${x.iconB}/标签顶${x.labelT}`).join(' | ');
+
   const medium = await tierState();
   check('中等图标：格子 102×88 / 卡片 94 / 字形 52', medium.cellW === 102 && medium.cellH === 88
     && medium.cardW === 94 && medium.svg === 52, JSON.stringify(medium));
+  const alignMedium = await slotAlign();
+  check('中等图标：系统项 / 文件夹 / 文件的图标槽 52×52，图标底边与标签首行同线（差值 ≤1px）',
+    alignOk(alignMedium, 52), alignDetail(alignMedium));
   await setTier('大图标');
   const large = await tierState();
   check('大图标：格子 136×116 / 卡片 128 / 字形 64，列数减少',
     large.cellW === 136 && large.cellH === 116 && large.cardW === 128 && large.svg === 64 && large.cols < medium.cols,
     `中 ${JSON.stringify(medium)} / 大 ${JSON.stringify(large)}`);
+  const alignLarge = await slotAlign();
+  check('大图标：系统项 / 文件夹 / 文件的图标槽 64×64，图标底边与标签首行同线（差值 ≤1px）',
+    alignOk(alignLarge, 64), alignDetail(alignLarge));
   await shot('桌面-大图标');
   await setTier('小图标');
   const small = await tierState();
   check('小图标：格子 86×68 / 卡片 78 / 字形 32，列数增加',
     small.cellW === 86 && small.cellH === 68 && small.cardW === 78 && small.svg === 32 && small.cols > medium.cols,
     `中 ${JSON.stringify(medium)} / 小 ${JSON.stringify(small)}`);
+  const alignSmall = await slotAlign();
+  check('小图标：系统项 / 文件夹 / 文件的图标槽 32×32，图标底边与标签首行同线（差值 ≤1px）',
+    alignOk(alignSmall, 32), alignDetail(alignSmall));
   await shot('桌面-小图标');
   await setTier('中等图标');
 
@@ -304,7 +345,7 @@ try {
   check('卡片：纵向排列、padding 6/2、宽 = 格子 - 8（94）',
     cardStyle.flexDir === 'column' && cardStyle.padding === '6px 2px 6px 2px' && cardStyle.w === 94,
     JSON.stringify(cardStyle));
-  check('图标容器随档位：字形宽 52（中等档，容器高度含行盒公差）', cardStyle.icoW === 52 && cardStyle.icoH >= 52, JSON.stringify(cardStyle));
+  check('图标槽随档位固定为 52×52（不再含内联 SVG 的行盒下沉）', cardStyle.icoW === 52 && cardStyle.icoH === 52, JSON.stringify(cardStyle));
 
   // ======================= 2. 名称单行省略 =======================
   section('名称单行省略（不得折行撑高）');
