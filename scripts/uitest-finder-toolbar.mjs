@@ -180,6 +180,9 @@ async function prepareEnv() {
   writeFileSync(join(filesRoot, '图片.png'), Buffer.alloc(256, 0x64));
   writeFileSync(join(filesRoot, '归档.zip'), Buffer.alloc(512, 0x65));
   writeFileSync(join(filesRoot, '说明.md'), '# 说明\n');
+  // 图标视图对齐夹具：插件（PlugIcon）与未知类型（.bin → PageIcon）各一份，
+  // 加上文件夹 / 图片 / 文档，四种以上画法同屏可比可见底边。
+  writeFileSync(join(filesRoot, '插件.plug'), 'plugin\n');
   const deep = join(filesRoot, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j');
   mkdirSync(deep, { recursive: true });
   writeFileSync(join(deep, 'deep.txt'), 'deep\n');
@@ -414,15 +417,34 @@ async function main() {
     const is = item ? getComputedStyle(item) : null;
     const ns = nm ? getComputedStyle(nm) : null;
     const ics = ico ? getComputedStyle(ico) : null;
+    // 盒子高与「选定块上下留白」：分别取一行名称 / 两行名称的磁贴。
+    // 上留白 = 图标盒顶 － 磁贴顶，下留白 = 磁贴底 － 名称底（含 1px 边框）。
+    const items = [...document.querySelectorAll('.v-icons .item')];
+    const nmH = (el) => el?.querySelector('.nm')?.getBoundingClientRect().height || 0;
+    const one = items.find((el) => nmH(el) <= 20) || null;
+    const two = items.find((el) => nmH(el) > 20) || null;
+    const boxH = (el) => (el ? Math.round(el.getBoundingClientRect().height) : 0);
+    const gaps = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const b = el.querySelector('.ico-box').getBoundingClientRect();
+      const n = el.querySelector('.nm').getBoundingClientRect();
+      return { top: +(b.top - r.top).toFixed(1), bottom: +(r.bottom - n.bottom).toFixed(1), nmH: Math.round(n.height) };
+    };
     return {
       cols: gs.gridTemplateColumns.split(' ').filter(Boolean),
       gap: gs.gap,
       padding: gs.padding,
       justify: gs.justifyContent,
+      itemsAlign: gs.alignItems,
       itemMinH: is ? is.minHeight : '',
       itemGap: is ? is.gap : '',
       itemPadding: is ? is.padding : '',
       itemAlign: is ? is.alignItems : '',
+      itemH: boxH(one),
+      itemH2: boxH(two),
+      gap1: gaps(one),
+      gap2: gaps(two),
       icoW: ics ? Math.round(ico.getBoundingClientRect().width) : 0,
       icoH: ics ? Math.round(ico.getBoundingClientRect().height) : 0,
       nmW: ns ? Math.round(nm.getBoundingClientRect().width) : 0,
@@ -431,6 +453,47 @@ async function main() {
       nmTextAlign: ns ? ns.textAlign : '',
       nmFontSize: ns ? ns.fontSize : '',
     };
+  });
+
+  // 图标视图对齐：图标与桌面磁贴共用同一张静态尺寸表（components/IconSlot.jsx +
+  // styles/icon-slot.css），量的是**可见外接框**（逐元素 getBBox + 半个描边），
+  // 不是元素盒——元素盒故意比槽大、底部是透明留白。
+  // 口径：同一行里各画法的可见底边同线（≤1px）、四类可见高度差 ≤10%、标签 top 不漂。
+  const iconInkInfo = () => page.evaluate(() => {
+    const ink = (svg) => {
+      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+      for (const n of svg.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon,image,text,use')) {
+        if (n.closest('defs')) continue;
+        let bb; try { bb = n.getBBox(); } catch { continue; }
+        if (!bb || (!bb.width && !bb.height)) continue;
+        const cs = getComputedStyle(n);
+        const sw = cs.stroke && cs.stroke !== 'none' ? parseFloat(cs.strokeWidth) || 0 : 0;
+        const m = n.getScreenCTM();
+        const pts = [[bb.x - sw / 2, bb.y - sw / 2], [bb.x + bb.width + sw / 2, bb.y - sw / 2],
+          [bb.x - sw / 2, bb.y + bb.height + sw / 2], [bb.x + bb.width + sw / 2, bb.y + bb.height + sw / 2]];
+        for (const [x, y] of pts) {
+          const px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f;
+          l = Math.min(l, px); t = Math.min(t, py); r = Math.max(r, px); b = Math.max(b, py);
+        }
+      }
+      return Number.isFinite(l) ? { w: +(r - l).toFixed(2), h: +(b - t).toFixed(2), b: +b.toFixed(2) } : null;
+    };
+    const items = [];
+    for (const el of document.querySelectorAll('.v-icons .item')) {
+      const ico = el.querySelector('.ico-box');
+      const art = el.querySelector('.ico-box .di-icon-art');
+      const svg = el.querySelector('.ico-box svg');
+      const nm = el.querySelector('.nm');
+      if (!ico || !svg || !nm) continue;
+      const v = ink(svg);
+      if (!v) continue;
+      items.push({
+        name: el.dataset.name, shape: art?.dataset.shape || null,
+        rowTop: Math.round(ico.getBoundingClientRect().top),
+        inkW: v.w, inkH: v.h, inkB: v.b, labelT: +nm.getBoundingClientRect().top.toFixed(1),
+      });
+    }
+    return { items };
   });
 
   const listMetrics = () => page.evaluate(() => {
@@ -911,8 +974,37 @@ async function main() {
   check('图标 item 纵向居中（align-items center）', ig?.itemAlign === 'center', ig?.itemAlign);
   check('图标 item gap 8px', ig?.itemGap === '8px', ig?.itemGap);
   check('图标 item padding 12px 8px 10px', ig?.itemPadding === '12px 8px 10px', ig?.itemPadding);
-  check('图标 item min-height 120px', ig?.itemMinH === '120px', ig?.itemMinH);
+  // R6：磁贴不再留死底：盒子按内容高（边框1+padding12+图标盒56+gap8+名称+padding10+边框1），
+  // 旧 min-height:120 会让一行名称下方多出 12px（名称到底边 11 → 23）。
+  check('图标 item 按内容高（min-height auto，一行 108 / 两行 128）',
+    ig?.itemMinH === 'auto' && ig?.itemsAlign === 'start' && ig?.itemH === 108 && ig?.itemH2 === 128,
+    `${ig?.itemMinH} / align ${ig?.itemsAlign} · 一行 ${ig?.itemH} · 两行 ${ig?.itemH2}`);
+  check('选定块上下留白差 ≤2px，且一行 / 两行的上留白一致',
+    !!ig?.gap1 && !!ig?.gap2 && Math.abs(ig.gap1.top - ig.gap1.bottom) <= 2
+      && Math.abs(ig.gap2.top - ig.gap2.bottom) <= 2 && Math.abs(ig.gap1.top - ig.gap2.top) <= 1,
+    `一行 上${ig?.gap1?.top}/下${ig?.gap1?.bottom} · 两行 上${ig?.gap2?.top}/下${ig?.gap2?.bottom}`);
   check('ico-box 56×56', ig?.icoW === 56 && ig?.icoH === 56, `${ig?.icoW}×${ig?.icoH}`);
+  // R5：图标槽（与桌面磁贴共用 IconSlot + 同一张静态尺寸表）就位后，
+  // 同一行里各画法按尺寸表放大到同一个可见框：底边同线、四类可见高差 ≤10%，
+  // 标签行（固定 56px 图标盒下方）位置不随类型变。
+  const ia = await iconInkInfo();
+  const pick = (n) => ia?.items.find((x) => x.name === n) || null;
+  const four = ['docs', '说明.md', '图片.png', '插件.plug'].map(pick);
+  const rowOf = (x) => ia?.items.filter((y) => y.rowTop === x?.rowTop) || [];
+  const spreadOf = (list, k) => Math.max(...list.map((y) => y[k])) - Math.min(...list.map((y) => y[k]));
+  const rowTops = [...new Set((ia?.items || []).map((x) => x.rowTop))];
+  const maxInkB = Math.max(...rowTops.map((r) => spreadOf(ia.items.filter((x) => x.rowTop === r), 'inkB')));
+  const maxLabel = Math.max(...rowTops.map((r) => spreadOf(ia.items.filter((x) => x.rowTop === r), 'labelT')));
+  const rowHeights = four.filter(Boolean).map((x) => x.inkH);
+  const hRatio = rowHeights.length ? Math.max(...rowHeights) / Math.min(...rowHeights) : Infinity;
+  const inkDetail = (four.filter(Boolean)[0] ? rowOf(four.find(Boolean)) : [])
+    .map((x) => `${x.name}(${x.shape}):可见${x.inkW}×${x.inkH} 底${x.inkB} 标签顶${x.labelT}`).join(' | ');
+  check('图标视图：同一行图标可见底边同线（文件夹/文档/图片/插件，差 ≤1px）',
+    four.every(Boolean) && maxInkB <= 1,
+    `四类就位 ${four.filter(Boolean).length}/4 · 同行底边最大差 ${maxInkB.toFixed(2)}px · ${inkDetail}`);
+  check('图标视图：四类可见外接框高度差 ≤10%，标签 top 不随类型漂移（差 ≤1px）',
+    four.every(Boolean) && hRatio <= 1.1 && maxLabel <= 1,
+    `可见高 ${four.filter(Boolean).map((x) => x.inkH).join('/')} · 高比 ${hRatio.toFixed(3)} · 标签 top 差 ${maxLabel}px · ${inkDetail}`);
   check('名称宽 112px', ig?.nmW === 112, String(ig?.nmW));
   check('名称最多两行（max-height 40 / line-height 20）', ig?.nmMaxH === '40px' && ig?.nmLineH === '20px', `${ig?.nmMaxH} / ${ig?.nmLineH}`);
   check('名称居中（text-align center，阶段 A 遗留修复）', ig?.nmTextAlign === 'center', ig?.nmTextAlign);

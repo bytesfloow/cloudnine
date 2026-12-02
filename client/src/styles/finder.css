@@ -284,15 +284,25 @@
   flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
   display: grid; grid-template-columns: repeat(auto-fill, 124px); gap: 8px 4px;
   padding: 16px 12px; justify-content: start; align-content: start;
+  /* 磁贴按自己的内容高：默认的 stretch 会把一行名称的磁贴拉到与两行名称一样高，
+     又在下方留出一截死底（原来 min-height:120 是同一个毛病）。start 只影响行内
+     纵向尺寸，列宽仍是 124；图标照旧从行顶排，一行/两行混排底边不变。 */
+  align-items: start;
 }
 .v-icons .item {
   display: flex; flex-direction: column; align-items: center; gap: 8px;
-  padding: 12px 8px 10px; text-align: center; min-height: 120px;
+  /* 按内容高：边框 1 + 12 + 图标盒 56 + gap 8 + 名称（一行 20 / 两行 40）+ 10 + 边框 1
+     = 108 / 128。选定块上下留白 = 13 / 11（差 2px）；旧 min-height:120 会在
+     一行名称下方多出 12px（名称到底边从 11 变 23），那就是看到的那截“死底”。 */
+  padding: 12px 8px 10px; text-align: center;
   border: 1px solid transparent; border-radius: 10px; cursor: default;
 }
 .v-icons .item:hover { background: var(--fm-hover); }
 .v-icons .item.selected, .v-icons .item[aria-selected="true"] { background: var(--fm-sel); border-color: var(--fm-sel-line); }
-.v-icons .ico-box { width: 56px; height: 56px; display: grid; place-items: center; }
+/* 图标槽：.ico-box 是固定 56×56 的定位框（标签行位置不随类型变），槽边长靠
+   --di-icon-size 交给桌面磁贴同一张尺寸表（icon-slot.css）：各画法按尺寸表放大到
+   同一个可见框，可见底边压在槽底，所以同排图标高度接近、底边同线。 */
+.v-icons .ico-box { width: 56px; height: 56px; --di-icon-size: 56px; display: grid; place-items: center; }
 .v-icons .nm {
   display: block; width: 112px; max-height: 40px; overflow: hidden;
   font-size: var(--fm-fs-13); line-height: 20px; overflow-wrap: break-word; word-break: normal;
