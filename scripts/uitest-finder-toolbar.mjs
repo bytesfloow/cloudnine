@@ -417,15 +417,34 @@ async function main() {
     const is = item ? getComputedStyle(item) : null;
     const ns = nm ? getComputedStyle(nm) : null;
     const ics = ico ? getComputedStyle(ico) : null;
+    // 盒子高与「选定块上下留白」：分别取一行名称 / 两行名称的磁贴。
+    // 上留白 = 图标盒顶 － 磁贴顶，下留白 = 磁贴底 － 名称底（含 1px 边框）。
+    const items = [...document.querySelectorAll('.v-icons .item')];
+    const nmH = (el) => el?.querySelector('.nm')?.getBoundingClientRect().height || 0;
+    const one = items.find((el) => nmH(el) <= 20) || null;
+    const two = items.find((el) => nmH(el) > 20) || null;
+    const boxH = (el) => (el ? Math.round(el.getBoundingClientRect().height) : 0);
+    const gaps = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const b = el.querySelector('.ico-box').getBoundingClientRect();
+      const n = el.querySelector('.nm').getBoundingClientRect();
+      return { top: +(b.top - r.top).toFixed(1), bottom: +(r.bottom - n.bottom).toFixed(1), nmH: Math.round(n.height) };
+    };
     return {
       cols: gs.gridTemplateColumns.split(' ').filter(Boolean),
       gap: gs.gap,
       padding: gs.padding,
       justify: gs.justifyContent,
+      itemsAlign: gs.alignItems,
       itemMinH: is ? is.minHeight : '',
       itemGap: is ? is.gap : '',
       itemPadding: is ? is.padding : '',
       itemAlign: is ? is.alignItems : '',
+      itemH: boxH(one),
+      itemH2: boxH(two),
+      gap1: gaps(one),
+      gap2: gaps(two),
       icoW: ics ? Math.round(ico.getBoundingClientRect().width) : 0,
       icoH: ics ? Math.round(ico.getBoundingClientRect().height) : 0,
       nmW: ns ? Math.round(nm.getBoundingClientRect().width) : 0,
@@ -955,7 +974,15 @@ async function main() {
   check('图标 item 纵向居中（align-items center）', ig?.itemAlign === 'center', ig?.itemAlign);
   check('图标 item gap 8px', ig?.itemGap === '8px', ig?.itemGap);
   check('图标 item padding 12px 8px 10px', ig?.itemPadding === '12px 8px 10px', ig?.itemPadding);
-  check('图标 item min-height 120px', ig?.itemMinH === '120px', ig?.itemMinH);
+  // R6：磁贴不再留死底：盒子按内容高（边框1+padding12+图标盒56+gap8+名称+padding10+边框1），
+  // 旧 min-height:120 会让一行名称下方多出 12px（名称到底边 11 → 23）。
+  check('图标 item 按内容高（min-height auto，一行 108 / 两行 128）',
+    ig?.itemMinH === 'auto' && ig?.itemsAlign === 'start' && ig?.itemH === 108 && ig?.itemH2 === 128,
+    `${ig?.itemMinH} / align ${ig?.itemsAlign} · 一行 ${ig?.itemH} · 两行 ${ig?.itemH2}`);
+  check('选定块上下留白差 ≤2px，且一行 / 两行的上留白一致',
+    !!ig?.gap1 && !!ig?.gap2 && Math.abs(ig.gap1.top - ig.gap1.bottom) <= 2
+      && Math.abs(ig.gap2.top - ig.gap2.bottom) <= 2 && Math.abs(ig.gap1.top - ig.gap2.top) <= 1,
+    `一行 上${ig?.gap1?.top}/下${ig?.gap1?.bottom} · 两行 上${ig?.gap2?.top}/下${ig?.gap2?.bottom}`);
   check('ico-box 56×56', ig?.icoW === 56 && ig?.icoH === 56, `${ig?.icoW}×${ig?.icoH}`);
   // R5：图标槽（与桌面磁贴共用 IconSlot + 同一张静态尺寸表）就位后，
   // 同一行里各画法按尺寸表放大到同一个可见框：底边同线、四类可见高差 ≤10%，

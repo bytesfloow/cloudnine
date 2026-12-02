@@ -6,7 +6,8 @@ import IconSlot from '../../components/IconSlot.jsx';
 
 // 文件资源管理器 · 图标视图（阶段 B，严格按原型 .v-icons）
 //   grid-template-columns: repeat(auto-fill, 124px)；gap: 8px 4px；padding: 16px 12px；justify-content: start
-//   .item 纵向居中、gap 8、padding 12/8/10、min-height 120；.ico-box 56×56；
+//   .item 纵向排列、gap 8、padding 12/8/10（按内容高：一行 108 / 两行 128，不留死底）；
+//   .ico-box 56×56；
 //   名称宽 112、最多两行（max-height 40 / line-height 20）、居中、长名省略（扩展名不断词）。
 //   图标与桌面磁贴共用 IconSlot + 同一张静态尺寸表（components/IconSlot.jsx +
 //   styles/icon-slot.css）：槽就是 .ico-box 的 56×56，按画法放大到「同一个可见框」
