@@ -7,7 +7,7 @@ import {
 import { api } from '../api.js';
 // 桌面图标与文件窗口同源：都用 FinderIcons 里那套 48×48 彩色图标（阶段 A 起它是唯一真源），
 // 不再用 icons.jsx 里旧的 FileIcon / 实心桶 —— 同一个文件夹在桌面和文件窗口长得必须一样。
-import { FileTypeIcon, HomeFolderIcon, TrashFolderIcon } from '../windows/finder/FinderIcons.jsx';
+import { FileTypeIcon, fileIconShape, HomeFolderIcon, TrashFolderIcon } from '../windows/finder/FinderIcons.jsx';
 import {
   IconFolderOpen, IconOpenWith, IconEye, IconRename, IconCopy, IconCut, IconDelete,
   IconArchive, IconArchiveExtract, IconSendTo, IconShare, IconInfo, IconNewFolder,
@@ -550,7 +550,7 @@ export default function DesktopIcons() {
               onDragLeave={it.trash ? () => setDropTarget((t) => (t === it.key ? null : t)) : undefined}
               onDrop={it.trash ? onDropOnTrash : undefined}
             >
-              <IconSlot iconKey={`sys:${it.key}`} size={tier.icon}
+              <IconSlot shape={it.trash ? 'trash' : 'folder'}
                 badge={it.trash && s.trashCount > 0 ? s.trashCount : null}>
                 <it.Icon size={tier.icon} />
               </IconSlot>
@@ -578,7 +578,7 @@ export default function DesktopIcons() {
               onDoubleClick={(e) => { e.stopPropagation(); openApp(app); }}
               onContextMenu={(e) => appMenu(e, app)}
             >
-              <IconSlot iconKey={`app:${app.id}:${app.iconUrl || ''}`} size={tier.icon}>
+              <IconSlot shape="app">
                 <AppIcon app={app} size={tier.icon} />
               </IconSlot>
               <span className="di-label">{app.name}</span>
@@ -608,7 +608,7 @@ export default function DesktopIcons() {
                 onDrop={(e) => onDropOnFolder(e, entry)}
                 title={entry.name}
               >
-                <IconSlot iconKey={fileIconKey(entry)} size={tier.icon} hasShadow={entry.type !== 'dir'}>
+                <IconSlot shape={fileIconShape(entry.name, entry.type)} hasShadow={entry.type !== 'dir'}>
                   <FileTypeIcon name={entry.name} type={entry.type} size={tier.icon} />
                 </IconSlot>
                 {renaming === entry.name ? (
@@ -639,13 +639,6 @@ export default function DesktopIcons() {
 function extOf(name) {
   const i = name.lastIndexOf('.');
   return i > 0 ? name.slice(i + 1).toLowerCase() : '';
-}
-
-// 图标底边测量结果的缓存键：同一种画法才复用（目录按主目录/普通目录区分，
-// 文件按扩展名区分；改名换了图标或图标尺寸变了都会重新量）。
-function fileIconKey(entry) {
-  if (entry.type === 'dir') return entry.name === '主目录' ? 'dir:home' : 'dir:folder';
-  return `file:${extOf(entry.name)}`;
 }
 
 function RenameInput({ value, onSubmit, onCancel }) {

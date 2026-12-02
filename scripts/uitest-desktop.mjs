@@ -247,13 +247,13 @@ try {
     const grid = document.querySelector('.desktop-grid');
     const cs = getComputedStyle(grid);
     const icon = document.querySelector('.desktop-icon[data-entry]');
-    const svg = icon?.querySelector('.di-icon-wrap svg');
+    const slot = icon?.querySelector('.di-icon-wrap');
     return {
       cellW: Math.round(parseFloat(cs.gridTemplateColumns.split(' ')[0])),
       cellH: Math.round(parseFloat(cs.gridAutoRows)),
       cols: cs.gridTemplateColumns.split(' ').filter(Boolean).length,
       cardW: icon ? Math.round(icon.getBoundingClientRect().width) : 0,
-      svg: svg ? Math.round(svg.getBoundingClientRect().width) : 0,
+      slot: slot ? Math.round(slot.getBoundingClientRect().width) : 0,
       labelFs: icon ? getComputedStyle(icon.querySelector('.di-label')).fontSize : '',
     };
   });
@@ -272,61 +272,120 @@ try {
       .find((b) => b.dataset.label === l)?.click(), label);
     await sleep(500);
   };
-  // 图标槽对齐：同一档位下，系统项 / 文件夹 / 文件的「图标盒底边」与
-  // 「标签首行 top」必须同一条线（类型、画法都不参与磁贴高度）。
+
+  /* 磁贴的「可见外接框」：真实绘制边界，不是元素盒。
+     SVG：逐个可绘制子元素取 getBBox（把描边向外扩半个线宽）后映射到屏幕；
+     插件 <img>：把图绘进 canvas，扫不透明像素的包围盒再按显示框换算。
+     元素盒（.di-icon-art）故意比槽大、底部是透明留白，量它等于量空白。 */
   const slotAlign = () => page.evaluate(() => {
+    const ink = (icon) => {
+      if (!icon) return null;
+      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+      if (icon.tagName.toLowerCase() === 'svg') {
+        for (const n of icon.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon,image,text,use')) {
+          if (n.closest('defs')) continue;
+          let bb; try { bb = n.getBBox(); } catch { continue; }
+          if (!bb || (!bb.width && !bb.height)) continue;
+          const cs = getComputedStyle(n);
+          const sw = cs.stroke && cs.stroke !== 'none' ? parseFloat(cs.strokeWidth) || 0 : 0;
+          const m = n.getScreenCTM();
+          const pts = [[bb.x - sw / 2, bb.y - sw / 2], [bb.x + bb.width + sw / 2, bb.y - sw / 2],
+            [bb.x - sw / 2, bb.y + bb.height + sw / 2], [bb.x + bb.width + sw / 2, bb.y + bb.height + sw / 2]];
+          for (const [x, y] of pts) {
+            const px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f;
+            l = Math.min(l, px); t = Math.min(t, py); r = Math.max(r, px); b = Math.max(b, py);
+          }
+        }
+      } else {
+        const nw = icon.naturalWidth, nh = icon.naturalHeight;
+        const c = document.createElement('canvas'); c.width = nw; c.height = nh;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(icon, 0, 0);
+        const d = ctx.getImageData(0, 0, nw, nh).data;
+        let x0 = nw, y0 = nh, x1 = -1, y1 = -1;
+        for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
+          if (d[(y * nw + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        }
+        const r0 = icon.getBoundingClientRect();
+        l = r0.left + (x0 / nw) * r0.width; t = r0.top + (y0 / nh) * r0.height;
+        r = r0.left + ((x1 + 1) / nw) * r0.width; b = r0.top + ((y1 + 1) / nh) * r0.height;
+      }
+      return { w: +(r - l).toFixed(2), h: +(b - t).toFixed(2), b: +b.toFixed(2) };
+    };
     const tiles = [...document.querySelectorAll('.desktop-grid > .desktop-icon')];
     const of = (el) => {
       if (!el) return null;
-      const w = el.querySelector('.di-icon-wrap').getBoundingClientRect();
-      const i = el.querySelector('.di-icon-wrap svg, .di-icon-wrap img')?.getBoundingClientRect();
-      const l = el.querySelector('.di-label').getBoundingClientRect();
+      const wrap = el.querySelector('.di-icon-wrap').getBoundingClientRect();
+      const art = el.querySelector('.di-icon-art');
+      const icon = el.querySelector('.di-icon-art svg, .di-icon-art img');
+      const label = el.querySelector('.di-label').getBoundingClientRect();
+      const v = ink(icon);
       return {
         name: el.querySelector('.di-label')?.textContent || '',
-        wrapW: Math.round(w.width), wrapH: Math.round(w.height),
-        wrapB: +w.bottom.toFixed(1), iconB: i ? +i.bottom.toFixed(1) : null,
-        labelT: +l.top.toFixed(1), labelH: Math.round(l.height),
+        shape: art?.dataset.shape || null,
+        slotW: Math.round(wrap.width), slotH: Math.round(wrap.height),
+        slotB: +wrap.bottom.toFixed(1),
+        inkW: v?.w ?? null, inkH: v?.h ?? null, inkB: v?.b ?? null,
+        labelT: +label.top.toFixed(1), labelH: Math.round(label.height),
       };
     };
     return {
       sys: of(tiles.find((el) => el.classList.contains('desktop-sysicon'))),
+      app: of(tiles.find((el) => el.classList.contains('desktop-appicon'))),
       dir: of(tiles.find((el) => el.dataset.entry === 'docs')),
       file: of(tiles.find((el) => /\.md$/.test(el.dataset.entry || ''))),
     };
   });
+  const itemsOf = (a) => [a?.sys, a?.dir, a?.file, a?.app].filter(Boolean);
+  const spread = (items, k) => Math.max(...items.map((x) => x[k])) - Math.min(...items.map((x) => x[k]));
   const alignOk = (a, size) => {
-    const items = [a?.sys, a?.dir, a?.file].filter(Boolean);
-    if (items.length !== 3 || items.some((x) => x.wrapW !== size || x.wrapH !== size)) return false;
-    const spread = (k) => Math.max(...items.map((x) => x[k])) - Math.min(...items.map((x) => x[k]));
-    return spread('wrapB') <= 1 && spread('iconB') <= 1 && spread('labelT') <= 1
-      && new Set(items.map((x) => x.labelH)).size === 1;
+    const items = itemsOf(a);
+    if (items.length < 3 || items.some((x) => x.slotW !== size || x.slotH !== size)) return false;
+    if (items.some((x) => x.inkB == null)) return false;
+    const heights = items.map((x) => x.inkH);
+    return spread(items, 'inkB') <= 1 && spread(items, 'labelT') <= 1
+      && new Set(items.map((x) => x.labelH)).size === 1
+      && spread(items, 'slotB') <= 1
+      && items.every((x) => x.labelT - x.inkB >= 6 && x.labelT - x.inkB <= 8)
+      && Math.max(...heights) / Math.min(...heights) <= 1.1;
   };
-  const alignDetail = (a) => [a?.sys, a?.dir, a?.file]
-    .map((x) => x && `${x.name}:盒底${x.wrapB}/图标底${x.iconB}/标签顶${x.labelT}`).join(' | ');
+  const alignDetail = (a) => itemsOf(a)
+    .map((x) => `${x.name}(${x.shape}): 可见${x.inkW}×${x.inkH} 底${x.inkB} 标签顶${x.labelT} 间距${(x.labelT - x.inkB).toFixed(1)}`)
+    .join(' | ');
+  // 尺寸表守卫：可见尺寸 / 槽 的比值必须与 desktop.css 的「图标尺寸表」一致（±0.015 槽）
+  const TABLE = { folder: [1.0, 0.75], page: [0.616, 0.808], app: [0.808, 0.808], trash: [0.765, 0.808] };
+  const tableOk = (a, size) => itemsOf(a).every((x) => {
+    const e = TABLE[x.shape];
+    return e && Math.abs(x.inkW / size - e[0]) <= 0.015 && Math.abs(x.inkH / size - e[1]) <= 0.015;
+  });
 
   const medium = await tierState();
-  check('中等图标：格子 102×88 / 卡片 94 / 字形 52', medium.cellW === 102 && medium.cellH === 88
-    && medium.cardW === 94 && medium.svg === 52, JSON.stringify(medium));
+  check('中等图标：格子 102×88 / 卡片 94 / 图标槽 52', medium.cellW === 102 && medium.cellH === 88
+    && medium.cardW === 94 && medium.slot === 52, JSON.stringify(medium));
   const alignMedium = await slotAlign();
-  check('中等图标：系统项 / 文件夹 / 文件的图标槽 52×52，图标底边与标签首行同线（差值 ≤1px）',
+  check('中等图标：系统项 / 文件夹 / 插件 / 文件的图标槽 52×52，可见底边与标签首行同线（≤1px）、图标-标签间距 6–8px、可见高差 ≤10%',
     alignOk(alignMedium, 52), alignDetail(alignMedium));
+  check('中等图标：可见尺寸符合尺寸表（文件夹 52×39 / 纸张 32×42 / 插件 42×42）',
+    tableOk(alignMedium, 52), alignDetail(alignMedium));
   await setTier('大图标');
   const large = await tierState();
-  check('大图标：格子 136×116 / 卡片 128 / 字形 64，列数减少',
-    large.cellW === 136 && large.cellH === 116 && large.cardW === 128 && large.svg === 64 && large.cols < medium.cols,
+  check('大图标：格子 136×116 / 卡片 128 / 图标槽 64，列数减少',
+    large.cellW === 136 && large.cellH === 116 && large.cardW === 128 && large.slot === 64 && large.cols < medium.cols,
     `中 ${JSON.stringify(medium)} / 大 ${JSON.stringify(large)}`);
   const alignLarge = await slotAlign();
-  check('大图标：系统项 / 文件夹 / 文件的图标槽 64×64，图标底边与标签首行同线（差值 ≤1px）',
+  check('大图标：图标槽 64×64，可见底边与标签首行同线（≤1px）、间距 6–8px、可见高差 ≤10%',
     alignOk(alignLarge, 64), alignDetail(alignLarge));
+  check('大图标：可见尺寸符合尺寸表（同比放大 64/52）', tableOk(alignLarge, 64), alignDetail(alignLarge));
   await shot('桌面-大图标');
   await setTier('小图标');
   const small = await tierState();
-  check('小图标：格子 86×68 / 卡片 78 / 字形 32，列数增加',
-    small.cellW === 86 && small.cellH === 68 && small.cardW === 78 && small.svg === 32 && small.cols > medium.cols,
+  check('小图标：格子 86×68 / 卡片 78 / 图标槽 32，列数增加',
+    small.cellW === 86 && small.cellH === 68 && small.cardW === 78 && small.slot === 32 && small.cols > medium.cols,
     `中 ${JSON.stringify(medium)} / 小 ${JSON.stringify(small)}`);
   const alignSmall = await slotAlign();
-  check('小图标：系统项 / 文件夹 / 文件的图标槽 32×32，图标底边与标签首行同线（差值 ≤1px）',
+  check('小图标：图标槽 32×32，可见底边与标签首行同线（≤1px）、间距 6–8px、可见高差 ≤10%',
     alignOk(alignSmall, 32), alignDetail(alignSmall));
+  check('小图标：可见尺寸符合尺寸表（同比缩小 32/52）', tableOk(alignSmall, 32), alignDetail(alignSmall));
   await shot('桌面-小图标');
   await setTier('中等图标');
 
@@ -342,10 +401,11 @@ try {
       w: Math.round(card.getBoundingClientRect().width),
     };
   });
-  check('卡片：纵向排列、padding 6/2、宽 = 格子 - 8（94）',
-    cardStyle.flexDir === 'column' && cardStyle.padding === '6px 2px 6px 2px' && cardStyle.w === 94,
+  check('卡片：纵向排列、padding 6/2、宽 = 格子 - 8（94）、图标槽↔标签 gap 7px',
+    cardStyle.flexDir === 'column' && cardStyle.padding === '6px 2px 6px 2px' && cardStyle.w === 94
+    && cardStyle.gap === '7px',
     JSON.stringify(cardStyle));
-  check('图标槽随档位固定为 52×52（不再含内联 SVG 的行盒下沉）', cardStyle.icoW === 52 && cardStyle.icoH === 52, JSON.stringify(cardStyle));
+  check('图标槽随档位固定为 52×52（图标按尺寸表放大后仍落在同一个槽里）', cardStyle.icoW === 52 && cardStyle.icoH === 52, JSON.stringify(cardStyle));
 
   // ======================= 2. 名称单行省略 =======================
   section('名称单行省略（不得折行撑高）');

@@ -517,6 +517,20 @@ export function DirIcon({ name, size = 48 }) {
   return <FolderIcon size={size} />;
 }
 
+/* 图标「画法」键：桌面磁贴的图标槽按它查尺寸表（client/src/styles/desktop.css）。
+   只区分**可见外接框不同**的几种画法，颜色/角标不同但外框相同的（md、pdf、
+   代码、视频……都是 PageBase 那张纸）算同一行。下面 FileTypeIcon 的分发必须与
+   这里一一对应：dirs → folder/trash，.plug → plug，.zip → zip，图片 → img，
+   其余文件 → page。新增画法时两处一起改。 */
+export function fileIconShape(name, type) {
+  if (type === 'dir') return 'folder';
+  const ext = extname(name);
+  if (ext === 'plug') return 'plug';
+  if (ext === 'zip' || ext === 'gz' || ext === 'tar' || ext === '7z' || ext === 'rar') return 'zip';
+  if (fileCat(name, type) === 'image') return 'img';
+  return 'page';
+}
+
 // 文件 → 设计稿的 SYM 映射 + 补全的类型（video/audio/json）
 export function FileTypeIcon({ name, type, size = 48, special }) {
   if (type === 'dir') {
