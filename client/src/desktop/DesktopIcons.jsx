@@ -18,7 +18,7 @@ import {
   IconAppMinus, IconEditor,
 } from '../windows/finder/FinderIcons.jsx';
 import { desktopApps, AppIcon } from '../apps/registry.jsx';
-import IconSlot from './IconSlot.jsx';
+import IconSlot from '../components/IconSlot.jsx';
 import {
   createItem, uploadTo, uploadDropped, copyToClipboard, cutToClipboard, pasteInto,
   trashItems, renameItem, downloadItem, downloadItems, compressItems, extractItem,

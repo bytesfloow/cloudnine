@@ -292,7 +292,10 @@
 }
 .v-icons .item:hover { background: var(--fm-hover); }
 .v-icons .item.selected, .v-icons .item[aria-selected="true"] { background: var(--fm-sel); border-color: var(--fm-sel-line); }
-.v-icons .ico-box { width: 56px; height: 56px; display: grid; place-items: center; }
+/* 图标槽：.ico-box 是固定 56×56 的定位框（标签行位置不随类型变），槽边长靠
+   --di-icon-size 交给桌面磁贴同一张尺寸表（icon-slot.css）：各画法按尺寸表放大到
+   同一个可见框，可见底边压在槽底，所以同排图标高度接近、底边同线。 */
+.v-icons .ico-box { width: 56px; height: 56px; --di-icon-size: 56px; display: grid; place-items: center; }
 .v-icons .nm {
   display: block; width: 112px; max-height: 40px; overflow: hidden;
   font-size: var(--fm-fs-13); line-height: 20px; overflow-wrap: break-word; word-break: normal;
