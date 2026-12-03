@@ -96,6 +96,10 @@ export default function WindowFrame({ win, focused, children }) {
     // 否则刚还原的窗口还在 y ≤ 8 的顶边带上，会立刻又弹出最大化预览。
     let armed = !special;
 
+    // 从最大化 / 吸附拖出时的「真正还原几何」，跨过 beginMoveFromSpecial 保留下来：
+    // 若本次拖拽又落在某个吸附区，applySnap 要拿它当 restoreRect，而不是拖拽起步瞬间的临时 rect
+    const specialRestore = special ? win.restoreRect : null;
+
     const clampX = (v) => Math.min(Math.max(v, -(ww - 120)), window.innerWidth - 120);
     const clampY = (v) => Math.min(Math.max(v, SHELL_TOP_H), window.innerHeight - SHELL_BOTTOM_H - TITLEBAR_MIN_VISIBLE);
 
@@ -145,7 +149,7 @@ export default function WindowFrame({ win, focused, children }) {
       // 吸附 / 最大化只在这里提交，拖动途中不落库
       if (committed) {
         el._drag = null;
-        applySnap(win.id, committed);
+        applySnap(win.id, committed, specialRestore ? { restoreRect: specialRestore } : undefined);
       } else if (el._drag) {
         commitRect(win.id, { x: el._drag.x, y: el._drag.y });
         el._drag = null;

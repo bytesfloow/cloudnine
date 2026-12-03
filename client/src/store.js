@@ -561,11 +561,14 @@ export function snapTargetRect(side) {
 
 // 提交吸附（只在 pointerup 调用）：side 为 'left' | 'right' | 'max'。
 // 吸附 / 最大化都不落几何库（见 commitRect），否则下次开窗会带着半屏尺寸。
-export function applySnap(id, side) {
+// opts.restoreRect：从最大化 / 吸附拖出后再吸附时，调用方把「拖出前」那份还原几何
+// 传回来——beginMoveFromSpecial 已经把窗口换成拖拽起步的临时 rect，若在这里重新
+// 快照，还原会把窗口送回一个用户从未见过的、可能半截在屏外的坐标。
+export function applySnap(id, side, opts = {}) {
   setState((s) => ({
     windows: s.windows.map((w) => {
       if (w.id !== id) return w;
-      const restoreRect = restoreRectOf(w);
+      const restoreRect = opts.restoreRect || restoreRectOf(w);
       if (side === 'max') return { ...w, restoreRect, snap: null, rect: { ...w.rect, max: true } };
       const r = snapTargetRect(side);
       if (!r) return w;
