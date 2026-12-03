@@ -352,8 +352,8 @@ async function main() {
     await dblclickAt(box.x, box.y);
     await page.waitForSelector('.window .plugin-window iframe.plugin-frame', { timeout: 15000 }).catch(() => {});
   };
-  // 首帧启动通道把插件页放进 blob:（base 指回服务端 entryUrl），frame.url() 不再是 /pa/。
-  // 用 base 认插件，仍然验证 dev 代理下的 /pa entryUrl 是真正被加载的入口。
+  // 插件页直接就是服务端 entryUrl（/pa/...，首帧载荷走 cn:hello/cn:boot，不再有 blob 外壳）。
+  // 仍然用 <base> 兜一层：万一将来又包了一层文档，这段认帧逻辑不用重写。
   const frameHref = (f) => f.evaluate(() => document.querySelector('base')?.href || location.href).catch(() => '');
   const frameOf = async (id) => {
     for (let i = 0; i < 80; i++) {
@@ -478,8 +478,9 @@ async function main() {
       return f ? { src: f.getAttribute('src'), sandbox: f.getAttribute('sandbox') } : null;
     });
     const jsonBase = jsonFrame ? await frameHref(jsonFrame) : '';
-    check('iframe 启动页 base 指向服务端 entryUrl（/pa/<32hex>/json/index.html）',
-      /^blob:/.test(jsonAttrs?.src || '') && /\/pa\/[0-9a-f]{32}\/json\/index\.html$/.test(jsonBase), `${jsonAttrs?.src} ${jsonBase}`);
+    check('iframe 直接加载服务端 entryUrl（/pa/<32hex>/json/index.html，不再经 blob:）',
+      /^\/pa\/[0-9a-f]{32}\/json\/index\.html$/.test(jsonAttrs?.src || '')
+      && /\/pa\/[0-9a-f]{32}\/json\/index\.html$/.test(jsonBase), `${jsonAttrs?.src} ${jsonBase}`);
     check('iframe 仍是沙箱（allow-scripts allow-forms，无 allow-same-origin）',
       jsonAttrs?.sandbox === 'allow-scripts allow-forms', jsonAttrs?.sandbox);
 

@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore, setWindowTitle, closeWindow, notify, bus, basename, extname, markWindowDirty, isWindowDirty } from '../store.js';
 import { api } from '../api.js';
 import { IconPlugin } from '../icons.jsx';
 import { IconRefresh } from './finder/FinderIcons.jsx';
-import { readThemeVars, createBootPageUrl } from '../pluginBoot.js';
+import { readThemeVars } from '../pluginBoot.js';
 
 /* ============================================================================
    插件宿主窗口（PluginHost）
@@ -38,6 +38,13 @@ import { readThemeVars, createBootPageUrl } from '../pluginBoot.js';
 const CALL_TIMEOUT = 8000;
 // iframe 加载后 10 秒还没 cn:ready：认定插件页面没接 SDK / 脚本挂了，给「重新加载」面板
 const READY_TIMEOUT = 10000;
+// 首帧遮罩的硬上限：插件再怎么慢 / 不回消息，窗口也不会永久空白
+const COVER_MAX_MS = 4000;
+// 只回 cn:ready、不回 cn:painted 的旧版 SDK：ready 之后再留一帧渲染时间才撤遮罩
+const COVER_AFTER_READY_MS = 450;
+// 首帧载荷的预算：卡住的文件/storage 预读到点就降级，交给插件自己读
+const FILE_BOOT_MS = 2200;
+const STORAGE_BOOT_MS = 1500;
 
 // 协议错误：只有宿主自己判定的错误才带 code，其余异常统一回 FAILED
 class CallError extends Error {
@@ -218,8 +225,8 @@ function checkTextBytes(v, field, maxBytes, apiName) {
 
 // 文件关联的入参：props.fileRel（相对 FILE_ROOT 的路径，与 fs.* 接口同一口径）
 // → cn:init 里的 file 对象，三种字段都只做展示/分流，读写一律用 rel。
-// 正文只放进 __CN_BOOT__（首帧），不再走 postMessage —— 8MB 的文件复制一份进消息
-// 既慢又占内存，SDK 收到 init 时会保留启动载荷里的正文。
+// 正文只走 cn:boot 首帧载荷（不再塞进 8MB 的 blob 页面）：SDK 收到 init 时会保留
+// 启动载荷里的正文，并优先后续都走宿主真实调用。
 function filePayloadOf(fileRel) {
   if (typeof fileRel !== 'string' || !fileRel) return null;
   const name = basename(fileRel);
@@ -227,17 +234,31 @@ function filePayloadOf(fileRel) {
   return { rel: fileRel, name, ext: ext ? `.${ext}` : '' };
 }
 
-// 首帧启动载荷：文件正文 + storage 快照 + 主题，一次性塞进插件 HTML（见 pluginBoot.js）。
-// 文件读取口径与插件 fs.readText 一致：≤8MB 整份读，超过只读前 2MB。
-async function preparePluginBoot(plugin, fileRel) {
+// 单阶段超时：载荷只负责「让插件少跑一次往返」，绝不能变成窗口的空窗期限。
+// 任何一步卡住 → 该字段降级，插件仍按老路径自己读（内容正确，只是多一次往返）。
+function settleWithin(promise, ms, fallback) {
+  let timer = null;
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    new Promise((resolve) => { timer = setTimeout(() => resolve(fallback), ms); }),
+  ]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
+// 首帧启动载荷：文件正文 + storage 快照，通过 postMessage 应答插件的 cn:hello。
+// 文件读取口径与插件 fs.readText 一致：≤8MB 整份读，超过只带元数据（lazy）。
+// 预算（FILE_BOOT_MS / STORAGE_BOOT_MS）封顶：最坏情况下插件拿到「只有文件标识」的
+// 载荷，自己再读一次正文 —— 慢，但绝不会空白，也绝不会拿到错的文件。
+async function prepareBootPayload(plugin, fileRel) {
   const pluginId = plugin.id;
-  const entryUrl = plugin.entryUrl;
   const perms = plugin.permissions || [];
+  // 「只有标识」的版本：超时 / 读失败时插件还能按 fileRel 自己读
+  const bare = fileRel
+    ? { rel: fileRel, name: basename(fileRel), ext: extname(fileRel) ? `.${extname(fileRel)}` : '' }
+    : null;
+  const degraded = bare ? { ...bare, lazy: true } : null;
 
   const fileP = (async () => {
-    if (!fileRel || !perms.includes('fs.read')) return null;
-    const name = basename(fileRel);
-    const ext = extname(name);
+    if (!bare || !perms.includes('fs.read')) return bare;
     let size = 0;
     let mtimeMs = 0;
     try {
@@ -249,40 +270,35 @@ async function preparePluginBoot(plugin, fileRel) {
     if (size > READ_MAX_BYTES) maxKB = PEEK_KB;
     else if (size > 0) maxKB = Math.min(READ_MAX_KB, Math.ceil(size / 1024) + 1);
 
-    // 大文件只带元数据：正文交给插件按原有 fs.readText 路径读（guard 会盖到读完）
+    // 大文件只带元数据：正文交给插件按原有 fs.readText 路径读（遮罩盖到读完）
     if (size > LAZY_BOOT_BYTES) {
-      return { rel: fileRel, name, ext: ext ? `.${ext}` : '', size, mtimeMs, readKB: maxKB, lazy: true };
+      return { ...bare, size, mtimeMs, readKB: maxKB, lazy: true };
     }
-    try {
-      const r = await api.read(fileRel, maxKB);
-      return {
-        rel: fileRel,
-        name,
-        ext: ext ? `.${ext}` : '',
-        text: typeof r?.content === 'string' ? r.content : '',
-        encoding: r?.encoding || 'utf-8',
-        truncated: !!r?.truncated,
-        size: Number(r?.size) || size,
-        mtimeMs: Number(r?.mtimeMs) || mtimeMs,
-        readKB: maxKB,
-      };
-    } catch {
-      return size > 0 ? { rel: fileRel, name, ext: ext ? `.${ext}` : '', size, mtimeMs, readKB: maxKB, lazy: true } : null;
+    const r = await api.read(fileRel, maxKB);
+    if (!r || typeof r.content !== 'string') {
+      return { ...degraded, size: Number(r?.size) || size, mtimeMs: Number(r?.mtimeMs) || mtimeMs, readKB: maxKB };
     }
-  })();
+    return {
+      ...bare,
+      text: r.content,
+      encoding: r.encoding || 'utf-8',
+      truncated: !!r.truncated,
+      size: Number(r.size) || size,
+      mtimeMs: Number(r.mtimeMs) || mtimeMs,
+      readKB: maxKB,
+    };
+  })().catch(() => degraded);
 
   const storageP = perms.includes('storage')
-    ? api.pluginStorage(pluginId).catch(() => null)
+    ? api.pluginStorage(pluginId)
     : Promise.resolve(null);
 
-  const htmlP = fetch(entryUrl, { credentials: 'same-origin', cache: 'no-cache' }).then((r) => {
-    if (!r.ok) throw new Error(`插件入口加载失败（HTTP ${r.status}）`);
-    return r.text();
-  });
-
-  const [file, storage, html] = await Promise.all([fileP, storageP, htmlP]);
-  const boot = { v: 1, pluginId, locale: 'zh-CN', theme: readThemeVars(), file, storage, lazy: !!file?.lazy };
-  return { src: createBootPageUrl(html, entryUrl, boot), file };
+  // 并行等，总预算 = max(文件, storage)：串行相加会把两个坏请求叠成一个长空白
+  const [file, storage] = await Promise.all([
+    settleWithin(fileP, FILE_BOOT_MS, degraded),
+    settleWithin(storageP, STORAGE_BOOT_MS, null),
+  ]);
+  return { v: 1, pluginId, locale: 'zh-CN', file, storage, lazy: !!file?.lazy };
 }
 
 export default function PluginWindow({ win }) {
@@ -295,13 +311,16 @@ export default function PluginWindow({ win }) {
 
   const frameRef = useRef(null);
   const readyTimer = useRef(null);
+  const coverTimer = useRef(null);
   const readySeen = useRef(false);
-  const bootUrlRef = useRef('');
+  const payloadRef = useRef(null);   // Promise<首帧载荷>，按窗口缓存一份
+  const bootSent = useRef(false);
   const [nonce, setNonce] = useState(0);   // 「重新加载」= 换 key 重建 iframe
-  const [boot, setBoot] = useState(null);  // {src, file}：首帧页面就绪前的 src=null（只露窗口底色）
+  const [painted, setPainted] = useState(false); // 插件已把首帧画上屏 → 撤遮罩
   const [failed, setFailed] = useState('');
 
   const clearReadyTimer = () => { if (readyTimer.current) { clearTimeout(readyTimer.current); readyTimer.current = null; } };
+  const clearCoverTimer = () => { if (coverTimer.current) { clearTimeout(coverTimer.current); coverTimer.current = null; } };
 
   // iframe 加载后 10 秒还没 cn:ready → 错误面板（含 load 事件都没来的 404 场景）
   const armReadyTimer = () => {
@@ -312,44 +331,31 @@ export default function PluginWindow({ win }) {
     }, READY_TIMEOUT);
   };
 
-  useEffect(() => clearReadyTimer, []);
+  useEffect(() => () => { clearReadyTimer(); clearCoverTimer(); }, []);
 
   // 窗口消失（被关 / 被卸载）时清掉脏标记：否则 beforeunload 会为一个不存在的窗口拦住刷新
   useEffect(() => () => markWindowDirty(win.id, false), [win.id]);
 
-  // 首帧启动载荷：entryUrl / 文件 / storage / 主题读齐后生成 blob: 页面。
-  // 这段时间窗口只显示与 --win-bg 同色的底，不挂 spinner、不显示插件默认态。
+  // 窗口 / 文件 / 重新加载变化：重置首帧状态，并在后台准备载荷。
+  // ⚠️ 关键：载荷不再阻塞 iframe —— iframe 第一帧就按 entryUrl 挂上（见下），
+  // 遮罩只负责挡住插件的默认态，且有硬上限（COVER_MAX_MS），不存在「等载荷」的空窗。
   useEffect(() => {
     if (!plugin || !entryUrl) return undefined;
-    let cancelled = false;
     readySeen.current = false;
-    setBoot(null);
-    preparePluginBoot(plugin, fileRel).then((next) => {
-      if (cancelled) {
-        if (next.src.startsWith('blob:')) URL.revokeObjectURL(next.src);
-        return;
-      }
-      bootUrlRef.current = next.src.startsWith('blob:') ? next.src : '';
-      setBoot(next);
-    }, () => {
-      // 启动载荷失败（入口 404 / 文件读不了）：退回原来的 iframe src，插件按旧路径自己读
-      if (!cancelled) setBoot({ src: entryUrl, file: null, fallback: true });
-    });
-    return () => {
-      cancelled = true;
-      if (bootUrlRef.current) {
-        URL.revokeObjectURL(bootUrlRef.current);
-        bootUrlRef.current = '';
-      }
-    };
+    bootSent.current = false;
+    payloadRef.current = prepareBootPayload(plugin, fileRel);
+    setPainted(false);
+    clearCoverTimer();
+    coverTimer.current = setTimeout(() => setPainted(true), COVER_MAX_MS);
+    return clearCoverTimer;
   }, [entryUrl, pluginId, fileRel, nonce]);
 
   // iframe 挂载（首次 / 重新加载）就开始计时：入口 404 时不会触发 load，只能靠它兜底
   useEffect(() => {
-    if (failed || !entryUrl || !boot || readySeen.current) return undefined;
+    if (failed || !entryUrl || readySeen.current) return undefined;
     armReadyTimer();
     return clearReadyTimer;
-  }, [nonce, failed, entryUrl, boot]);
+  }, [nonce, failed, entryUrl]);
 
   // 插件已被卸载（或窗口比插件列表先恢复）时不留一个空白 iframe
   useEffect(() => {
@@ -368,6 +374,20 @@ export default function PluginWindow({ win }) {
     // file: 有文件关联时是 {rel,name,ext}，从应用图标启动时是 null（旧行为不变）
     send({ type: 'cn:init', v: 1, pluginId, theme: readThemeVars(), locale: 'zh-CN', file: filePayloadOf(fileRel) });
   }, [pluginId, send, fileRel]);
+
+  // 应答插件的 cn:hello：把文件正文 / storage 快照送到它首轮渲染之前。
+  // 载荷没备好就等它（内部已封顶 FILE_BOOT_MS），但等待只影响插件首轮内容，不影响窗口本身。
+  // 返回 Promise：cn:init 必须排在 cn:boot 之后，否则插件先按「只有路径」渲染，
+  // 首帧就退化成「欢迎页 → 异步读文件 → 正文」的老路径（第一帧会露出欢迎页）。
+  const sendBoot = useCallback(() => {
+    if (!payloadRef.current) payloadRef.current = prepareBootPayload(plugin, fileRel);
+    return payloadRef.current.then((payload) => {
+      if (!frameRef.current) return false;
+      bootSent.current = true;
+      send({ type: 'cn:boot', v: 1, theme: readThemeVars(), ...payload });
+      return true;
+    });
+  }, [plugin, fileRel, send]);
 
   // 主题切换：把新的变量表增量推给插件（协议里的可选 cn:theme）
   useEffect(() => bus.on('theme-changed', () => {
@@ -528,7 +548,9 @@ export default function PluginWindow({ win }) {
   }, [perms, pluginId, plugin, win.id]);
 
   // 收消息：source + origin 双校验（沙箱 iframe 的 origin 一定是 'null'）
-  useEffect(() => {
+  // 用 useLayoutEffect：监听器在 iframe 开始执行脚本之前就挂上，
+  // 插件的 cn:hello 不可能落在「监听器还没挂」的空档里。
+  useLayoutEffect(() => {
     const onMessage = (ev) => {
       const frame = frameRef.current;
       if (!frame || !frame.contentWindow) return;
@@ -537,9 +559,20 @@ export default function PluginWindow({ win }) {
       const d = ev.data;
       if (!d || typeof d !== 'object') return;
 
+      if (d.type === 'cn:hello') {
+        sendBoot(d.v);
+        return;
+      }
+      if (d.type === 'cn:painted') {
+        setPainted(true);
+        return;
+      }
       if (d.type === 'cn:ready') {
         readySeen.current = true;
         clearReadyTimer();
+        // 旧版 SDK 只回 ready、不回 painted：留一帧渲染时间再撤遮罩（硬上限仍然兜底）
+        if (!bootSent.current) return;
+        setTimeout(() => setPainted(true), COVER_AFTER_READY_MS);
         return;
       }
       if (d.type !== 'cn:call') return;
@@ -565,18 +598,26 @@ export default function PluginWindow({ win }) {
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [invoke, send]);
+  }, [invoke, send, sendBoot]);
 
   const onLoad = () => {
-    sendInit();
-    // 启动载荷页面会在 SDK 加载后立即回 cn:ready（早于 iframe load / 插件首轮渲染）；
-    // 已经收到就不要再武装 10 秒兜底，否则 8MB 文档在慢 CPU 上会被误判成「插件没响应」。
-    if (!readySeen.current) armReadyTimer();
+    // 顺序是硬要求：cn:boot 先到（正文直接进首帧），cn:init 只做协议兜底。
+    // boot 已有应答（cn:hello 走过）就直接发 init；否则等载荷（内部封顶 FILE_BOOT_MS）。
+    const bootDone = bootSent.current ? Promise.resolve(true) : sendBoot();
+    return bootDone.then(() => {
+      // init 永远要发：插件据此把 boot 阶段切成正常协议（之后的 fs/storage 调用不再吃快照）
+      sendInit();
+      // SDK 可能在 load 之前就已经回 cn:ready（首帧载荷路径）；那就不要再用 10 秒兜底误判。
+      if (!readySeen.current) armReadyTimer();
+    });
   };
 
   const reload = () => {
     clearReadyTimer();
+    clearCoverTimer();
     readySeen.current = false;
+    bootSent.current = false;
+    setPainted(false);
     setFailed('');
     setNonce((n) => n + 1);
   };
@@ -598,13 +639,13 @@ export default function PluginWindow({ win }) {
 
   return (
     <div className="plugin-window">
-      {boot ? (
+      {entryUrl ? (
         <iframe
           key={nonce}
           ref={frameRef}
           className="plugin-frame"
-          // 正常是注入了 __CN_BOOT__ 的 blob: 页面；启动载荷失败时退回 entryUrl
-          src={boot.src}
+          // 始终直出 /pa 入口：窗口第一帧就有真的插件页面，不存在「等载荷」的空窗
+          src={entryUrl}
           title={plugin?.name || '插件'}
           // ⚠️ 绝不能加 allow-same-origin：加上就等于把宿主的 cookie / DOM 交给插件
           sandbox="allow-scripts allow-forms"
@@ -612,9 +653,10 @@ export default function PluginWindow({ win }) {
           onLoad={onLoad}
           onError={() => setFailed('插件入口页面加载失败（entryUrl 打不开），请检查插件包或重新安装。')}
         />
-      ) : (
-        <div className="plugin-boot" aria-hidden="true" />
-      )}
+      ) : null}
+      {/* 与窗口同色的遮罩：插件首帧渲染（cn:painted）之前盖住它的默认态；
+          最多盖 COVER_MAX_MS，插件再怎么慢也不会让窗口永久空白 */}
+      {entryUrl && !painted ? <div className="plugin-cover" aria-hidden="true" /> : null}
     </div>
   );
 }

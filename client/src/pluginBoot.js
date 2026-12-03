@@ -1,20 +1,26 @@
 /* ============================================================================
-   插件窗口的「首帧启动载荷」（open-with 通道）
+   插件首帧载荷 · 主题变量采集（宿主侧）
    ----------------------------------------------------------------------------
-   问题：插件是独立 HTML，页面先按自己的默认态渲染（Markdown 的「新建」欢迎页、
-   JSON 的欢迎页、待办的空气列表），宿主随后才 postMessage cn:init，插件再去
-   fs.readText / storage.get —— 这一来一回就是用户看到的「先新建、后预览」。
+   历史（67654ec 的 blob 方案，已废弃）：宿主把「这次要打开什么」预读出来，
+   连主题一起注入插件 HTML 的 <head>（window.__CN_BOOT__），再把整页放进 blob: URL
+   加载，用注入的 guard 盖住插件的默认态。
 
-   做法：宿主在创建窗口时就把「这次要打开什么」预读出来，连同主题一起注入插件
-   HTML 的 <head>（window.__CN_BOOT__），再把插件页面放到 blob: URL 里加载。
-   SDK 在插件脚本执行前就能同步拿到文件正文与存储快照，插件的第一次渲染就是
-   目标文件 / 真实列表；injected guard 保证在插件完成首轮渲染前只露窗口底色，
-   不会露出插件的默认空态。
+   为什么不再用 blob（事故复盘）：
+     1) blob 页要先 fetch 一遍入口 HTML 才能生成 —— 窗口在第一帧之前要等
+        stat / read / storage / 入口 HTML 四件事，任何一件卡住窗口就一直是
+        「只有标题、正文空白」，而且没有任何超时兜底（ready 计时器挂在载荷之后）。
+     2) 载荷一律塞在页面里，插件没机会说「我还没画完」；guard 只能靠插件脚本
+        自己撤（或 3s / 15s 的常量定时器），宿主完全失去控制权。
+     3) blob: URL 在沙箱 iframe（opaque origin）里多一层「谁能加载它」的归属问题，
+        控制台真出现「Not allowed to load local resource: blob:…」时很难自证清白。
 
-   边界：
-     - 只注入数据，不改变沙箱属性（仍由 PluginWindow 的 sandbox 决定）。
-     - blob: 页面保持 opaque origin；SDK 与宿主的 postMessage 协议不变。
-     - <base> 指回 /pa 签名入口，插件自己的相对资源照常加载。
+   现在的做法（见 windows/PluginWindow.jsx）：
+     - 窗口第一帧就挂 <iframe src={entryUrl}>，永远是正常的 /pa 入口（没有 blob）。
+     - 载荷改走 postMessage：SDK 一执行就发 cn:hello，宿主答 cn:boot（正文 + storage）。
+     - 宿主在 iframe 上盖一层与窗口同色的遮罩，收到 cn:painted（插件首帧已上屏）才撤；
+       遮罩有 4s 硬上限，插件再慢也不会留下空白窗。
+
+   本文件只负责「把当前主题算成一张 CSS 变量表」，供 cn:boot / cn:init / cn:theme 使用。
    ========================================================================== */
 
 let themeVarNames = null;
@@ -62,57 +68,4 @@ export function readThemeVars() {
     if (v && v.trim()) out[name] = v.trim();
   }
   return out;
-}
-
-const escapeHtmlAttr = (s) => String(s)
-  .replace(/&/g, '&amp;')
-  .replace(/"/g, '&quot;')
-  .replace(/</g, '&lt;')
-  .replace(/>/g, '&gt;');
-
-// JSON 放进 <script>：把 < 转义掉，文件正文里出现 </script> 也不会提前闭合标签。
-const escapeJsonForScript = (value) => JSON.stringify(value)
-  .replace(/</g, '\\u003c')
-  .replace(/\u2028/g, '\\u2028')
-  .replace(/\u2029/g, '\\u2029');
-
-/**
- * 把启动载荷注入插件 HTML 的 <head> 最前面：
- *   <base>          相对资源仍按 /pa 入口解析（blob: 页面没有自己的路径）
- *   __CN_BOOT__     文件正文 / storage 快照 / 主题，SDK 同步读取
- *   guard style     SDK 完成首轮渲染前只显示窗口底色，不显示插件默认态
- */
-export function injectBootPayload(html, entryUrl, boot) {
-  const base = `<base href="${escapeHtmlAttr(new URL(entryUrl, location.href).href)}">`;
-  const data = `<script id="cn-boot-data" type="application/json">${escapeJsonForScript(boot)}</script>`;
-  const bootScript = `<script>(function(){var b;try{b=JSON.parse(document.getElementById('cn-boot-data').textContent)}catch(e){return}`
-    + `window.__CN_BOOT__=b;`
-    + `var r=document.documentElement;r.setAttribute('data-cn-boot','1');r.setAttribute('data-cn-host','1');`
-    + `var t=(b&&b.theme)||{};for(var k in t){if(Object.prototype.hasOwnProperty.call(t,k)){try{r.style.setProperty(k,String(t[k]))}catch(e){}}}`
-    // SDK 正常会在首轮渲染后移除 guard；lazy（大文件）要等插件读完正文，兜底放宽到 15 秒
-    + `setTimeout(function(){try{r.removeAttribute('data-cn-boot')}catch(e){}},b&&b.lazy?15000:3000);`
-    + `})();</script>`;
-  const guard = `<style id="cn-boot-guard">`
-    + `html[data-cn-boot],html[data-cn-boot] body{background:var(--win-bg,var(--bg,#f3f3f3))!important}`
-    + `html[data-cn-boot] body>*{visibility:hidden!important}`
-    + `</style>`;
-  const inject = base + data + bootScript + guard;
-
-  const head = html.search(/<head[^>]*>/i);
-  if (head >= 0) {
-    const end = html.indexOf('>', head);
-    if (end >= 0) return html.slice(0, end + 1) + inject + html.slice(end + 1);
-  }
-  const htmlTag = html.search(/<html[^>]*>/i);
-  if (htmlTag >= 0) {
-    const end = html.indexOf('>', htmlTag);
-    if (end >= 0) return `${html.slice(0, end + 1)}<head>${inject}</head>${html.slice(end + 1)}`;
-  }
-  return `<!doctype html><html><head>${inject}</head><body>${html}</body></html>`;
-}
-
-/** 生成可直接交给 iframe.src 的 blob: URL；调用方负责 revoke。 */
-export function createBootPageUrl(html, entryUrl, boot) {
-  const page = injectBootPayload(html, entryUrl, boot);
-  return URL.createObjectURL(new Blob([page], { type: 'text/html;charset=utf-8' }));
 }

@@ -399,9 +399,9 @@ async function main() {
   check('窗口标题 = 「待办事项」', attrs?.winTitle === '待办事项', attrs?.winTitle);
   check('iframe title = 插件名', attrs?.title === '待办事项', attrs?.title);
   check('iframe sandbox 恰为 "allow-scripts allow-forms"', attrs?.sandbox === 'allow-scripts allow-forms', attrs?.sandbox);
-  check('iframe src 是首帧启动页（blob:），页面 base 指回服务端 entryUrl', /^blob:/.test(attrs?.src || ''), attrs?.src);
+  check('iframe src 直接是服务端 entryUrl（/pa/<token>/todo/index.html，不再经 blob:）', /^\/pa\/[0-9a-f]{32}\/todo\/index\.html$/.test(attrs?.src || ''), attrs?.src);
   const todoBase = frame ? await frameHref(frame) : '';
-  check('插件启动页 base = 服务端 entryUrl（/pa/<token>/todo/index.html）', /\/pa\/[0-9a-f]{32}\/todo\/index\.html$/.test(todoBase), todoBase);
+  check('插件页地址 = 服务端 entryUrl（/pa/<token>/todo/index.html）', /\/pa\/[0-9a-f]{32}\/todo\/index\.html$/.test(todoBase), todoBase);
   check('窗口初始尺寸取 manifest 的 720×560（视口够大时不收敛）',
     Math.abs((attrs?.winW || 0) - 720) <= 1 && Math.abs((attrs?.winH || 0) - 560) <= 1,
     `${attrs?.winW}×${attrs?.winH}`);
