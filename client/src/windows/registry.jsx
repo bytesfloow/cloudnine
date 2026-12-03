@@ -1,12 +1,15 @@
 import React, { Suspense, lazy } from 'react';
 import Finder from './Finder.jsx';
+import PluginWindow from './PluginWindow.jsx';
 import ErrorBoundary from '../ErrorBoundary.jsx';
 import EditorSkeleton from './EditorSkeleton.jsx';
 import { WINDOW_ENTRIES, appByWindowType } from '../apps/registry.jsx';
 
 // 窗口组件映射从应用注册表派生（apps/registry.jsx 里每个应用的 load 字段）。
 // core: true 的类型（finder）是桌面主路径，随主包加载；其余按需分包，减小首屏体积。
-const CORE_COMPONENTS = { finder: Finder };
+// 插件窗口随主包加载：插件双击/文件关联对首帧很敏感，不能再等一次动态 import
+// 的 suspense 转圈（会先露一帧空白/转圈再露插件默认态）。
+const CORE_COMPONENTS = { finder: Finder, plugin: PluginWindow };
 
 const lazyCache = new Map();
 function componentFor(windowType) {
@@ -29,6 +32,8 @@ if (orphans.length) {
 // 其它窗口继续用通用转圈。骨架组件本身不带 CodeMirror 依赖，可以随主包进来。
 function WindowFallback({ windowType }) {
   if (windowType === 'editor') return <EditorSkeleton />;
+  // 插件窗口的启动占位只能是窗口底色：不能是转圈，更不能是插件自己的默认面板
+  if (windowType === 'plugin') return <div className="plugin-boot" aria-hidden="true" />;
   return <div className="finder-loading"><div className="boot-spinner" /></div>;
 }
 

@@ -27,6 +27,13 @@
   var theme = {};
   var locale = null;
   var file = null;
+  // 宿主注入的首帧启动载荷（见 client/src/pluginBoot.js）：插件脚本执行前就能同步拿到
+  // 文件正文 / storage 快照 / 主题，第一次渲染就是目标文件，而不是插件的「新建」欢迎页
+  var boot = null;
+  var bootStorageUsed = false;
+  try {
+    boot = global.__CN_BOOT__ && typeof global.__CN_BOOT__ === 'object' ? global.__CN_BOOT__ : null;
+  } catch (e) { boot = null; }
   var seq = 0;
   var pending = Object.create(null);   // callId -> {ok, fail}
   var waiters = [];                    // 等 init 的回调
@@ -74,14 +81,54 @@
   }
 
   // host 传来的 file 可能是 null（图标启动）/ 缺字段（旧宿主）：一律归一成三字段对象或 null，
-  // 这样插件里不用写 `host.file && host.file.rel` 这种防御代码
+  // 这样插件里不用写 `host.file && host.file.rel` 这种防御代码。
+  // 启动载荷里多了 text / size / truncated 等正文元数据，原样保留。
   function normalizeFile(f) {
     if (!f || typeof f !== 'object' || typeof f.rel !== 'string' || !f.rel) return null;
-    return {
+    var out = {
       rel: f.rel,
       name: typeof f.name === 'string' ? f.name : f.rel.split('/').pop(),
       ext: typeof f.ext === 'string' ? f.ext.toLowerCase() : ''
     };
+    if (typeof f.text === 'string') out.text = f.text;
+    if (typeof f.encoding === 'string') out.encoding = f.encoding;
+    if (typeof f.truncated === 'boolean') out.truncated = f.truncated;
+    if (typeof f.size === 'number') out.size = f.size;
+    if (typeof f.mtimeMs === 'number') out.mtimeMs = f.mtimeMs;
+    if (typeof f.readKB === 'number') out.readKB = f.readKB;
+    if (f.lazy) out.lazy = true;
+    return out;
+  }
+
+  if (boot) {
+    pluginId = typeof boot.pluginId === 'string' ? boot.pluginId : null;
+    theme = boot.theme && typeof boot.theme === 'object' ? boot.theme : {};
+    locale = typeof boot.locale === 'string' ? boot.locale : null;
+    file = normalizeFile(boot.file);
+    // 主题已在注入头脚本里落到 documentElement；这里只更新 SDK 的 getter
+  }
+
+  function dirOf(p) {
+    var s = String(p || '');
+    var i = s.lastIndexOf('/');
+    return i < 0 ? '' : s.slice(0, i);
+  }
+
+  // 启动载荷命中：只用于宿主预读过的那个文件，init 到达后一律走真实宿主调用
+  function bootFileData(p) {
+    if (!boot || booted || !file || typeof file.text !== 'string' || p !== file.rel) return null;
+    return {
+      text: file.text,
+      encoding: file.encoding || 'utf-8',
+      truncated: !!file.truncated,
+      size: typeof file.size === 'number' ? file.size : 0,
+      mtimeMs: typeof file.mtimeMs === 'number' ? file.mtimeMs : 0
+    };
+  }
+
+  // 启动 guard：eager 首帧在微任务后撤；lazy 等第一次读取返回后再撤（见 fs.readText）
+  function clearBootGuard() {
+    try { document.documentElement.removeAttribute('data-cn-boot'); } catch (e) { /* ignore */ }
   }
 
   function emit(name, payload) {
@@ -106,8 +153,19 @@
       }
       pluginId = d.pluginId || pluginId;
       if (d.locale) locale = d.locale;
-      // 文件关联：宿主只告诉“打开的是哪个文件”，内容插件自己用 fs.readText 读
-      file = normalizeFile(d.file);
+      // 文件关联：init 只带 {rel,name,ext}；正文若来自启动载荷，合并时保留 text 等字段
+      var incoming = normalizeFile(d.file);
+      if (incoming) {
+        if (file && file.rel === incoming.rel) {
+          var merged = {};
+          for (var fk in file) merged[fk] = file[fk];
+          for (var ik in incoming) merged[ik] = incoming[ik];
+          incoming = merged;
+        }
+        file = incoming;
+      } else if (!boot) {
+        file = null;
+      }
       applyTheme(d.theme);
       booted = true;
       initTimedOut = false;
@@ -183,6 +241,13 @@
   // storage.get 解包一层 {data}：宿主直接转发 /api/plugins/:id/storage 的响应，
   // 插件作者拿到的是自己存进去的那个值，不用关心服务端包了一层
   function storageGet() {
+    // 首帧已经由宿主预读过 storage：插件启动时同步拿到快照，不会先露空列表 / 默认欢迎页
+    if (boot && !booted && !bootStorageUsed && boot.storage != null) {
+      bootStorageUsed = true;
+      var seed = boot.storage;
+      if (seed && typeof seed === 'object' && Object.prototype.hasOwnProperty.call(seed, 'data')) return Promise.resolve(seed.data);
+      return Promise.resolve(seed);
+    }
     return call('storage.get').then(function (v) {
       if (v && typeof v === 'object' && Object.prototype.hasOwnProperty.call(v, 'data')) return v.data;
       return v;
@@ -220,13 +285,39 @@
       set: function (data) { return call('storage.set', { data: data }); }
     },
     fs: {
-      list: function (p) { return call('fs.list', { path: p }); },
+      list: function (p) {
+        // 插件 statSize() 只关心目标文件所在目录里那一条；先答启动载荷里的真实 size
+        if (boot && !booted && file && typeof file.text === 'string' && String(p || '') === dirOf(file.rel)) {
+          return Promise.resolve({
+            entries: [{
+              name: file.name,
+              dir: false,
+              size: typeof file.size === 'number' ? file.size : 0,
+              mtime: typeof file.mtimeMs === 'number' ? file.mtimeMs : 0
+            }]
+          });
+        }
+        return call('fs.list', { path: p });
+      },
       // opts.maxKB：可显式请求读取上限（宿主透传给 /api/fs/read）；不传 = 默认 512KB。
       // 服务端硬上限 8MB，超过的按 8MB 读，返回值里的 truncated 告诉你是否被截断。
       readText: function (p, opts) {
+        var seed = bootFileData(p);
+        if (seed) return Promise.resolve(seed);
         var params = { path: p };
         if (opts && typeof opts === 'object' && opts.maxKB != null) params.maxKB = Number(opts.maxKB);
-        return call('fs.readText', params);
+        var req = call('fs.readText', params);
+        // lazy 大文件：正文第一次回来后再撤 guard（0ms 定时器在插件 .then 渲染之后、绘制之前）
+        if (boot && boot.lazy && file && p === file.rel) {
+          req = req.then(function (v) {
+            setTimeout(clearBootGuard, 0);
+            return v;
+          }, function (e) {
+            setTimeout(clearBootGuard, 0);
+            throw e;
+          });
+        }
+        return req;
       },
       // 读图片（本地图片预览）：沙箱是 opaque origin，相对路径会被解析成
       // /pa/<token>/<id>/<rel> 而 404，插件也拿不到二进制 —— 所以由宿主代读，
@@ -261,4 +352,15 @@
       close: function () { return call('ui.close'); }
     }
   };
+
+  if (boot) {
+    // 启动载荷已经给出 pluginId / theme / file：ready() 不必等宿主的 cn:init。
+    // 插件在本 SDK 之后同步执行，它的 ready().then(...) 会在微任务里跑完首轮渲染；
+    // 下面的 0ms 定时器在微任务之后才移除 guard —— 首帧只可能是目标文件或窗口底色。
+    readyResolve({ pluginId: pluginId, theme: theme, locale: locale, file: file });
+    // 启动载荷页面已经证明 SDK 在线：先回 cn:ready，宿主不必干等插件把 8MB 文本渲染完。
+    // （插件自己的 ready().then 仍在同一轮微任务里跑，不影响首帧预览。）
+    post({ type: 'cn:ready', v: 1 });
+    if (!boot.lazy) setTimeout(clearBootGuard, 0);
+  }
 })(typeof window !== 'undefined' ? window : this);

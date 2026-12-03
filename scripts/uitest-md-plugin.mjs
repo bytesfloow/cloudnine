@@ -403,7 +403,18 @@ async function main() {
   };
   const key = async (combo) => { await page.keyboard.down('Control'); await page.keyboard.press(combo); await page.keyboard.up('Control'); };
 
+  // 桌面图标层可滚动：测试里图标多、又关过窗口，图标可能被滚到视口上方。
+  // 先 scrollIntoView 再取坐标，避免「点到了桌面空白」把待测行为漏掉。
+  const revealDesktopIcon = async (sel) => {
+    await page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    }, sel);
+    await sleep(60);
+  };
+
   const openFileEntry = async (name) => {
+    await revealDesktopIcon(`.desktop-icon[data-entry="${name}"]`);
     const box = await centerOf(`.desktop-icon[data-entry="${name}"]`);
     if (!box) throw new Error(`桌面上找不到文件图标：${name}`);
     await dblclickAt(box.x, box.y);
@@ -414,6 +425,7 @@ async function main() {
     return f;
   };
   const openPluginApp = async () => {
+    await revealDesktopIcon('.desktop-appicon[data-app="plugin:md"]');
     const box = await centerOf('.desktop-appicon[data-app="plugin:md"]');
     if (!box) throw new Error('桌面上找不到 Markdown 插件图标');
     await dblclickAt(box.x, box.y);
@@ -423,6 +435,58 @@ async function main() {
     await waitFrameReady(f);
     return f;
   };
+
+  // 首次渲染探针：双击前启动，8ms 轮询插件 frame 的 DOM。
+  // 口径：只要欢迎面板（#welcome）在几何/计算样式上可见，就算「先闪了新建空态」；
+  // guard 还在时读 doc-name 不算，因为那是宿主注入的首帧保护层，用户看不到内容。
+  const probePluginFirstPaint = (ms = 1500) => (async () => {
+    const log = [];
+    const started = Date.now();
+    while (Date.now() - started < ms) {
+      const f = page.frames().filter((x) => x !== page.mainFrame()).pop();
+      if (f) {
+        try {
+          const s = await f.evaluate(() => {
+            const welcome = document.getElementById('welcome');
+            const docName = document.getElementById('doc-name');
+            if (!welcome && !docName) return null;
+            const cs = welcome ? getComputedStyle(welcome) : null;
+            return {
+              welcomeVisible: !!(welcome && !welcome.hidden
+                && cs.display !== 'none' && cs.visibility !== 'hidden'
+                && welcome.getBoundingClientRect().width > 0),
+              docName: docName ? docName.textContent.trim() : null,
+              guard: document.documentElement.getAttribute('data-cn-boot') || '',
+            };
+          });
+          if (s) log.push({ t: Date.now() - started, ...s });
+        } catch { /* frame 正在导航 / 已拆除 */ }
+      }
+      await sleep(8);
+    }
+    return log;
+  })();
+
+  // 宿主窗口探针：从窗口出现的第一帧开始记录标题与几何（rAF 粒度）。
+  const probeHostFirstFrames = () => page.evaluate(() => {
+    window.__firstFrameLog = [];
+    const t0 = performance.now();
+    const loop = () => {
+      const w = document.querySelector('.window');
+      if (w) {
+        const title = w.querySelector('.window-title')?.textContent.trim() || '';
+        const r = w.getBoundingClientRect();
+        window.__firstFrameLog.push({
+          t: Math.round(performance.now() - t0),
+          title,
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+        });
+      }
+      if (performance.now() - t0 < 1600) requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
 
   const mdState = (f) => f.evaluate(() => (window.__mdState ? window.__mdState() : null));
   const previewInfo = (f) => f.evaluate(() => {
@@ -566,7 +630,25 @@ async function main() {
 
   // ---------- 4. 文件关联打开 ----------
   section('文件关联打开（双击 note.md → defaultFor）');
+  // 首次渲染探针必须在双击前启动：标题 / 尺寸从窗口出现的第一帧记起，
+  // 插件 DOM 在 8ms 粒度上采样，专门卡「先新建空态、后预览」的回归。
+  await probeHostFirstFrames();
+  const firstPaintP = probePluginFirstPaint(1500);
   frame = await openFileEntry('note.md');
+  const firstPaintLog = await firstPaintP;
+  const firstFrames = await page.evaluate(() => window.__firstFrameLog || []);
+  check('首次渲染即预览：note.md 打开过程中没有任何一帧显示「新建 / 欢迎」面板',
+    firstPaintLog.length > 0 && firstPaintLog.every((s) => !s.welcomeVisible),
+    JSON.stringify(firstPaintLog.slice(0, 6)));
+  check('首次渲染的可见文档名已是 note.md（没有先显示「未打开文件」）',
+    firstPaintLog.some((s) => s.docName === 'note.md')
+    && firstPaintLog.filter((s) => s.guard !== '1').every((s) => s.docName === 'note.md'),
+    JSON.stringify(firstPaintLog.slice(0, 6)));
+  check('窗口标题 / 尺寸第一帧就是目标文件（没有先显示插件名 / 默认几何）',
+    firstFrames.length > 0 && firstFrames[0].title === 'note.md'
+    && firstFrames.every((x) => x.title === 'note.md')
+    && firstFrames[0].w === 1040 && firstFrames[0].h === 680,
+    JSON.stringify(firstFrames.slice(0, 4)));
   check('双击 note.md 直接用本插件打开（不是内置编辑器）', !!frame);
   const opened = frame ? await frame.evaluate(() => ({
     doc: window.__mdState().doc,
@@ -1272,7 +1354,15 @@ async function main() {
 
   // ---------- 13b. 超 8MB：只读预览 ----------
   section('超 8MB：只读预览（truncated 降级）');
+  await probeHostFirstFrames();
+  const hugePaintP = probePluginFirstPaint(2500);
   frame = await openFileEntry('huge.md');
+  const hugePaintLog = await hugePaintP;
+  const hugeFirstFrames = await page.evaluate(() => window.__firstFrameLog || []);
+  check('大文件（>8MB）首帧也不闪「新建 / 欢迎」面板，标题仍是 huge.md',
+    hugePaintLog.length > 0 && hugePaintLog.every((s) => !s.welcomeVisible)
+    && hugeFirstFrames.length > 0 && hugeFirstFrames.every((x) => x.title === 'huge.md'),
+    JSON.stringify({ paint: hugePaintLog.slice(0, 4), host: hugeFirstFrames.slice(0, 3) }));
   const hugeLoaded = await frame.waitForFunction(() => window.__mdState && window.__mdState().readOnly,
     { timeout: 30000, polling: 150 }).then(() => true).catch(() => false);
   await frame.waitForFunction(() => !!document.querySelector('#preview .md-truncated'), { timeout: 25000 })
