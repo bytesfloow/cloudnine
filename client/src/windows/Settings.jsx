@@ -5,6 +5,7 @@ import {
 } from '../store.js';
 import { api } from '../api.js';
 import { pluginAppById } from '../apps/registry.jsx';
+import EmptyState from '../components/EmptyState.jsx';
 
 import {
   IconPalette, IconSun, IconMoon, IconShowDesktop, IconGridLg, IconGridMd, IconGridSm,
@@ -292,11 +293,16 @@ function PluginsPanel() {
       {!s.pluginsLoaded && loading ? (
         <div className="plug-loading"><span className="boot-spinner" /> 正在读取插件列表…</div>
       ) : s.plugins.length === 0 ? (
-        <div className="plug-empty">
-          <span className="plug-empty-icon"><IconPlugin16 size={40} /></span>
-          <div className="plug-empty-title">还没有安装任何插件</div>
-          <div className="plug-empty-sub">插件是纯静态前端包（plugin.json + 入口 HTML），装上后会出现在桌面和开始菜单里。</div>
-        </div>
+        /* 空态走共用件（sm + panel）：52 圆底插画 / 13·600 标题 / 12 说明，
+           与传输空态同一套尺寸，不再自己算 52px 圆和 28px 内边距。 */
+        <EmptyState
+          size="sm"
+          variant="panel"
+          className="plug-empty"
+          icon={<IconPlugin16 size={40} />}
+          title="还没有安装任何插件"
+          desc="插件是纯静态前端包（plugin.json + 入口 HTML），装上后会出现在桌面和开始菜单里。"
+        />
       ) : (
         <div className="plug-list">
           {s.plugins.map((p) => (

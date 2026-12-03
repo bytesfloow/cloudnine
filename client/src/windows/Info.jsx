@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useStore, setWindowTitle, notify, basename, fmtSize, fmtTime } from '../store.js';
 import { api } from '../api.js';
 import { FileIcon } from '../icons.jsx';
+import ErrorBanner from '../components/ErrorBanner.jsx';
 
 // 属性（Alt+Enter）：文件/目录属性 + 权限修改
 export default function InfoWindow({ win }) {
@@ -40,7 +41,8 @@ export default function InfoWindow({ win }) {
     } catch (e) { notify({ type: 'error', title: '修改失败', body: e.message }); }
   }
 
-  if (error) return <div className="info-window"><div className="finder-empty"><p>⚠️ {error}</p></div></div>;
+  // 读取失败：整块错误走共用件 ErrorBanner（与窗口渲染错误同一套排版）
+  if (error) return <div className="info-window"><ErrorBanner className="info-error" variant="block" severity="error" title="无法读取这个项目" message={error} /></div>;
   if (!stat) return <div className="info-window"><div className="boot-spinner" /></div>;
 
   const bits = modeStr.padEnd(9, '-').split('');

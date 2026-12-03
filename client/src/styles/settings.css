@@ -87,18 +87,9 @@
 
 .plug-loading { display: flex; align-items: center; justify-content: center; gap: var(--ui-sp-2); color: var(--ui-text-2); font-size: var(--ui-fs-13); padding: var(--ui-sp-6) 0; }
 
-.plug-empty {
-  display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center;
-  padding: 28px 16px; border: 1px dashed var(--ui-stroke); border-radius: var(--ui-r-panel);
-  color: var(--ui-text-2); margin-top: var(--ui-sp-2);
-}
-.plug-empty-icon {
-  width: 52px; height: 52px; border-radius: var(--ui-r-pill); margin-bottom: 4px;
-  display: flex; align-items: center; justify-content: center;
-  background: var(--ui-accent-soft); color: var(--ui-accent-text);
-}
-.plug-empty-title { font-size: var(--ui-fs-13); font-weight: 600; color: var(--ui-text); }
-.plug-empty-sub { font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); max-width: 380px; }
+/* 空态：结构 / 插画槽 / 字号走共用件 EmptyState（size="sm" variant="panel"，
+   宿主类 .plug-empty 只负责在设置卡里的外边距）。 */
+.plug-empty { margin-top: var(--ui-sp-2); }
 
 .plug-list { display: flex; flex-direction: column; gap: var(--ui-sp-2); margin-top: var(--ui-sp-2); }
 .plug-row {

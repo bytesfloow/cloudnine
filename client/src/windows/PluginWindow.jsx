@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { IconPlugin } from '../icons.jsx';
 import { IconRefresh } from './finder/FinderIcons.jsx';
 import { readThemeVars } from '../pluginBoot.js';
+import ErrorBanner from '../components/ErrorBanner.jsx';
 
 /* ============================================================================
    插件宿主窗口（PluginHost）
@@ -623,16 +624,24 @@ export default function PluginWindow({ win }) {
   };
 
   if (failed) {
+    /* 失败面板：排版走共用件 ErrorBanner（block，与窗口渲染错误 / 编辑器读取错误同一套
+       插画槽、字号、动作按钮），位置与其它窗口的整块错误一致（居中占满 iframe 容器）。
+       .plugin-error / .plugin-error-retry 两个类名保留（既有测试按它们找面板与重试）。 */
     return (
       <div className="plugin-window">
-        <div className="plugin-error" role="alert">
-          <span className="plugin-error-icon"><IconPlugin size={34} /></span>
-          <div className="plugin-error-title">插件无法加载</div>
-          <div className="plugin-error-body">{failed}</div>
-          <button type="button" className="btn plugin-error-retry" onClick={reload}>
-            <IconRefresh size={14} /><span>重新加载</span>
-          </button>
-        </div>
+        <ErrorBanner
+          className="plugin-error"
+          variant="block"
+          severity="error"
+          icon={<IconPlugin size={30} />}
+          title="插件无法加载"
+          message={failed}
+          actions={(
+            <button type="button" className="btn plugin-error-retry" onClick={reload}>
+              <IconRefresh size={14} /><span>重新加载</span>
+            </button>
+          )}
+        />
       </div>
     );
   }

@@ -1,0 +1,162 @@
+/* ============================================================================
+   状态件 · 空态 / 错误 / 骨架 / 工具提示 / Toast（R3B / APPS-18 + SHELL-25 + SHELL-31）
+   ----------------------------------------------------------------------------
+   五个共用组件的样式只在这里写一次；尺寸与字号全部读 tokens.css 的 --ui-*，
+   这里不出现字面色值、字面字号或字面圆角。宿主类（.finder-empty / .plug-empty /
+   .empty-state / .notif-empty / .win-error / .plugin-error …）只负责摆放位置
+   （flex 占位、padding、外部 margin），不再重复定义字体/圆角/材质。
+   ========================================================================== */
+
+/* ---------------- 空态 ---------------- */
+.ui-empty {
+  display: flex; flex-direction: column; align-items: center; gap: var(--ui-empty-gap);
+  text-align: center; color: var(--ui-text-2);
+}
+.ui-empty-pict {
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--ui-text-3);
+}
+.ui-empty-title {
+  margin: 0; font-weight: 600; color: var(--ui-text);
+  font-size: var(--ui-fs-16); line-height: var(--ui-lh-16);
+}
+.ui-empty-desc {
+  margin: 0; color: var(--ui-text-2);
+  font-size: var(--ui-fs-13); line-height: var(--ui-lh-13);
+  max-width: var(--ui-empty-desc-max);
+}
+.ui-empty-actions { display: flex; align-items: center; gap: var(--ui-sp-2); flex-wrap: wrap; justify-content: center; }
+.ui-empty-panel {
+  padding: var(--ui-empty-pad-sm);
+  border: 1px dashed var(--ui-stroke); border-radius: var(--ui-r-panel);
+  background: transparent;
+}
+/* 可点击的空态（传输：整块 = 选择文件）：hover 只换描边与强调色 */
+button.ui-empty-panel { cursor: pointer; transition: border-color var(--ui-dur) var(--ui-ease), background var(--ui-dur) var(--ui-ease); }
+button.ui-empty-panel .ui-empty-title,
+button.ui-empty-panel .ui-empty-desc { display: block; width: 100%; }
+button.ui-empty-panel:hover { border-color: var(--ui-accent); background: var(--ui-accent-soft); }
+button.ui-empty-panel:hover .ui-empty-title { color: var(--ui-accent-text); }
+
+/* 大档：整块内容区（Finder 空目录 / 编辑器空 / 窗口空） */
+.ui-empty-lg { justify-content: flex-start; padding: var(--ui-empty-pad); }
+.ui-empty-lg .ui-empty-pict { width: var(--ui-empty-pict); height: var(--ui-empty-pict); margin-bottom: var(--ui-sp-2); }
+.ui-empty-lg .ui-empty-actions { margin-top: var(--ui-sp-3); }
+/* 小档：内嵌面板（传输 / 设置） */
+.ui-empty-sm .ui-empty-pict {
+  width: var(--ui-empty-pict-sm); height: var(--ui-empty-pict-sm); margin-bottom: var(--ui-sp-1);
+  border-radius: var(--ui-r-pill); background: var(--ui-accent-soft); color: var(--ui-accent-text);
+}
+.ui-empty-sm .ui-empty-title { font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); }
+.ui-empty-sm .ui-empty-desc { font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); max-width: var(--ui-empty-desc-max-sm); }
+.ui-empty-sm .ui-empty-actions { margin-top: var(--ui-sp-2); }
+/* 行内档：弹层里的一行（通知中心 / 开始菜单） */
+.ui-empty-xs { flex-direction: row; justify-content: center; gap: var(--ui-sp-2); padding: var(--ui-sp-4) 0; }
+.ui-empty-xs .ui-empty-pict { width: var(--ui-empty-pict-xs); height: var(--ui-empty-pict-xs); color: var(--ui-text-2); }
+.ui-empty-xs .ui-empty-title { font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); font-weight: 400; color: var(--ui-text-2); }
+.ui-empty-xs .ui-empty-desc { font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); }
+
+/* ---------------- 错误态 ---------------- */
+.ui-err { color: var(--ui-text-2); font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); }
+.ui-err-sev-error { --ui-err-tone: var(--ui-danger); --ui-err-soft: var(--ui-danger-soft); --ui-err-text: var(--ui-danger-text); }
+.ui-err-sev-warn { --ui-err-tone: var(--ui-warn-strong); --ui-err-soft: var(--ui-warn-soft); --ui-err-text: var(--ui-warn); }
+.ui-err-sev-info { --ui-err-tone: var(--ui-accent); --ui-err-soft: var(--ui-accent-soft); --ui-err-text: var(--ui-accent-text); }
+
+/* inline：菜单层小条 + 左 3px 严重色（路径错误 / 局部提示） */
+.ui-err-inline {
+  display: flex; align-items: flex-start; gap: var(--ui-sp-2); max-width: 400px;
+  padding: var(--ui-sp-2) var(--ui-sp-3); background: var(--ui-menu);
+  border: 1px solid var(--ui-stroke); border-left: 3px solid var(--ui-err-tone);
+  border-radius: var(--ui-r-panel); box-shadow: var(--ui-shadow-menu);
+  color: var(--ui-text);
+}
+.ui-err-inline-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ui-err-inline-title { font-weight: 600; color: var(--ui-text); }
+.ui-err-inline-msg { color: var(--ui-text-2); word-break: break-word; }
+.ui-err-inline-detail { color: var(--ui-err-text); word-break: break-all; font-size: var(--ui-fs-12); }
+.ui-err-inline-actions { display: flex; align-items: center; gap: var(--ui-sp-2); flex: none; margin-left: auto; }
+
+/* block：窗口内整块（渲染错误 / 插件加载失败 / 编辑器读取失败） */
+.ui-err-block {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--ui-sp-2); height: 100%; padding: var(--ui-sp-6); text-align: center;
+}
+.ui-err-pict {
+  width: var(--ui-empty-pict-sm); height: var(--ui-empty-pict-sm); flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--ui-r-pill); background: var(--ui-err-soft); color: var(--ui-err-text);
+  margin-bottom: var(--ui-sp-1);
+}
+.ui-err-title { margin: 0; font-size: var(--ui-fs-16); line-height: var(--ui-lh-16); font-weight: 600; color: var(--ui-text); }
+.ui-err-msg { margin: 0; max-width: 46ch; color: var(--ui-text-2); font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); }
+.ui-err-detail {
+  max-width: 100%; max-height: 140px; overflow: auto; margin: 0; padding: var(--ui-sp-2) var(--ui-sp-3);
+  background: var(--ui-hover); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
+  font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); color: var(--ui-text-2);
+  white-space: pre-wrap; word-break: break-word; text-align: left;
+}
+.ui-err-actions { margin-top: var(--ui-sp-1); }
+
+/* page：整页兜底（App 根边界）——菜单层卡片居中 */
+.ui-err-page { display: flex; align-items: center; justify-content: center; height: 100vh; padding: var(--ui-sp-6); }
+.ui-err-box {
+  display: flex; flex-direction: column; align-items: center; gap: var(--ui-sp-3);
+  max-width: 520px; padding: var(--ui-sp-6) var(--ui-sp-8);
+  background: var(--ui-menu); border: 1px solid var(--ui-stroke);
+  border-radius: var(--ui-r-panel); box-shadow: var(--ui-shadow-menu); text-align: center;
+}
+.ui-err-box .ui-err-detail { max-height: 200px; }
+
+/* ---------------- 骨架 ---------------- */
+.ui-sk { display: block; flex: none; background: var(--ui-active); }
+.ui-sk-lines { display: flex; flex-direction: column; width: 100%; min-width: 0; }
+/* 呼吸而不是扫光：只调不透明度，低对比、不变方向，长时间开着也不刺眼 */
+.ui-skeleton-breathe > * { animation: ui-sk-breathe var(--ui-skeleton-dur) ease-in-out infinite; }
+@keyframes ui-sk-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton-breathe > * { animation: none; opacity: .8; }
+}
+
+/* ---------------- 工具提示 ---------------- */
+.ui-tip {
+  position: fixed; z-index: 13000; max-width: var(--ui-tip-max);
+  padding: var(--ui-sp-1) var(--ui-sp-2); border-radius: var(--ui-r-row);
+  background: var(--ui-menu); border: 1px solid var(--ui-stroke); box-shadow: var(--ui-shadow-menu);
+  color: var(--ui-text); font-size: var(--ui-fs-13); line-height: var(--ui-lh-13);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+  animation: ui-tip-in var(--ui-dur) var(--ui-ease);
+}
+@keyframes ui-tip-in { from { opacity: 0; } to { opacity: 1; } }
+/* 箭头：与气泡同底同描边的小方块，旋转 45° 后压在锚点一侧 */
+.ui-tip-arrow {
+  position: absolute; width: var(--ui-tip-arrow); height: var(--ui-tip-arrow);
+  margin-left: calc(var(--ui-tip-arrow) / -2);
+  background: var(--ui-menu); border: 1px solid var(--ui-stroke);
+  transform: rotate(45deg);
+}
+.ui-tip[data-place='top'] .ui-tip-arrow {
+  bottom: calc(var(--ui-tip-arrow) / -2 - 1px);
+  border-top-color: transparent; border-left-color: transparent;
+}
+.ui-tip[data-place='bottom'] .ui-tip-arrow {
+  top: calc(var(--ui-tip-arrow) / -2 - 1px);
+  border-bottom-color: transparent; border-right-color: transparent;
+}
+
+/* ---------------- Toast / 通知条 ---------------- */
+/* 位置由 .notification-stack 决定，这里只管单条的外观（材质/字号/间距全走令牌） */
+.notification {
+  pointer-events: auto;
+  background: var(--ui-menu);
+  border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel); box-shadow: var(--ui-shadow-menu);
+  padding: var(--ui-sp-3) var(--ui-sp-4); animation: slidein .25s ease-out; cursor: pointer;
+}
+.n-title { font-weight: 600; font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); color: var(--ui-text); }
+.n-body { color: var(--ui-text-2); font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); margin-top: var(--ui-sp-1); word-break: break-all; }
+.notification.n-success .n-title { color: var(--ui-ok); }
+.notification.n-error .n-title { color: var(--ui-danger-text); }
+/* 提示类（如「最近」里的文件已不存在）：琥珀色提醒，不是红色报错 */
+.notification.n-warn .n-title { color: var(--ui-warn); }
+/* 可点击通知（如「开始上传」）的轻量提示，暗示点击可打开传输窗口 */
+.notification.n-actionable:hover { border-color: var(--ui-accent); }
+.n-action { margin-top: var(--ui-sp-2); font-size: var(--ui-fs-12); font-weight: 600; color: var(--ui-accent-text); }

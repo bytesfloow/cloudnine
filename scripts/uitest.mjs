@@ -2292,6 +2292,15 @@ try {
     await sleep(1800);
     await shot('编辑器窗口');
 
+    // R3B / APPS-23：空白编辑器先显空态（没有挂 CodeMirror），点「新建空白文档」才进编辑区。
+    // 这是产品行为，不是缺陷：空态给了入口与说明，用户不必面对一块没有任何提示的空白画布。
+    const emptyNew = await page.$('.editor-empty .btn');
+    if (emptyNew) {
+      check('空白编辑器先显空态（含新建入口）', true);
+      await emptyNew.click();
+      await sleep(900);
+    }
+
     const cm = await page.$('.cm-content, .CodeMirror, [contenteditable="true"]');
     if (cm) {
       const body = await page.$eval('.window-body', (el) => el.innerText);
@@ -4300,6 +4309,10 @@ try {
     const editorMenus = await page.$$eval('.editor-window .editor-winmenu .winmenu-btn', (els) => els.map((e) => e.dataset.menu));
     check('记事本标题栏下方有 文件 / 编辑 菜单', JSON.stringify(editorMenus) === JSON.stringify(['文件', '编辑']), editorMenus.join(','));
 
+    // R3B / APPS-23：空白编辑器先显空态；点「新建空白文档」进入编辑区，后面的格式化用例都在编辑区里做
+    const blankCta = await page.$('.editor-window .editor-empty .btn');
+    if (blankCta) { await blankCta.click(); await sleep(900); }
+
     await openWinMenu('.editor-window .editor-winmenu [data-menu="文件"]');
     const fileMenu = await winMenuLabels();
     check('记事本「文件」菜单三项齐全（保存/另存为/关闭窗口）',
@@ -5363,20 +5376,26 @@ try {
     }
     check('逐个点击任务栏按钮都能切到对应窗口', clickBad.length === 0, `失败的按钮 ${clickBad.join(',')}`);
 
-    // 悬停浮层：贴着任务栏向上弹，完整可见
+    // 悬停浮层：贴着任务栏向上弹，完整可见（R3B：改由共用件 Tooltip 渲染，挂 body、
+    // 带箭头、延迟读 --ui-tip-delay；选择器从 .tb-win-tip 换成 .ui-tip）
     const lastBtn = await page.$$('.tb-win');
     const lb = await lastBtn[lastBtn.length - 1].boundingBox();
     await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
-    await sleep(450);
+    await sleep(700);
     const tip = await page.evaluate(() => {
-      const wrap = [...document.querySelectorAll('.tb-win-wrap')].pop();
-      const el = wrap?.querySelector('.tb-win-tip');
+      const el = document.querySelector('.ui-tip[role="tooltip"]');
       if (!el) return null;
       const r = el.getBoundingClientRect();
-      return { opacity: getComputedStyle(el).opacity, top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width) };
+      return {
+        opacity: getComputedStyle(el).opacity,
+        top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width),
+        arrow: !!el.querySelector('.ui-tip-arrow'),
+        text: el.innerText.trim(),
+      };
     });
-    check('悬停任务栏按钮：标题浮层完整可见（未被裁切）',
-      !!tip && tip.opacity !== '0' && tip.top > 0 && tip.bottom > 0 && tip.w > 0, JSON.stringify(tip));
+    check('悬停任务栏按钮：标题浮层完整可见（未被裁切，带箭头）',
+      !!tip && tip.opacity !== '0' && tip.top > 0 && tip.bottom > 0 && tip.w > 0 && tip.arrow,
+      JSON.stringify(tip));
 
     // 窄视口触发折叠：多出来的进「更多」，托盘宽度不变
     await page.setViewport({ width: 800, height: 900 });

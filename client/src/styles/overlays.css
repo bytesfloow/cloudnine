@@ -72,7 +72,8 @@
    窄屏保留原来的顶部位置，不把移动端 toast 压到 Dock 上）。
    - 桌面端 bottom 预留 --taskbar-h + 12px，永远不压任务栏；
    - z-index 故意低于任务栏（10000）：任务栏托盘弹层展开时盖住 toast，弹层内每一项都点得到；
-   - 容器 pointer-events: none，只有单条 toast 接收点击，空白区域不挡桌面。 */
+   - 容器 pointer-events: none，只有单条 toast 接收点击，空白区域不挡桌面。
+   单条 toast 的外观（材质 / 字号 / 圆角 / 阴影）在 components.css 的共用件里定义。 */
 .notification-stack {
   position: fixed; top: 8px; right: 12px; z-index: 9990;
   display: flex; flex-direction: column; gap: 8px; width: 300px;
@@ -81,20 +82,5 @@
 @media (min-width: 768px) {
   .notification-stack { top: auto; bottom: calc(var(--taskbar-h) + 12px); }
 }
-.notification {
-  pointer-events: auto;
-  background: var(--ui-menu);
-  border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel); box-shadow: var(--ui-shadow-menu);
-  padding: 12px 16px; animation: slidein .25s ease-out; cursor: pointer;
-}
 @keyframes slidein { from { opacity: 0; transform: translateX(24px); } }
-.n-title { font-weight: 600; font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); }
-.n-body { color: var(--ui-text-2); font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); margin-top: 4px; word-break: break-all; }
-.notification.n-success .n-title { color: var(--ok); }
-.notification.n-error .n-title { color: var(--danger-text); }
-/* 提示类（如「最近」里的文件已不存在）：琥珀色提醒，不是红色报错 */
-.notification.n-warn .n-title { color: var(--warn); }
-/* 可点击通知（如「开始上传」）的轻量提示，暗示点击可打开传输窗口 */
-.notification.n-actionable:hover { border-color: var(--ui-accent); }
-.n-action { margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--ui-accent-text); }
 

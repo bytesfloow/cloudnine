@@ -19,14 +19,17 @@ const cmLightSyntax = syntaxHighlighting(defaultHighlightStyle);
 
 const cmWarmShell = EditorView.theme({
   '&': { backgroundColor: 'var(--ui-content) !important', color: 'var(--ui-text)' },
-  '.cm-content': { caretColor: 'var(--ui-accent)' },
+  /* 内容区留白与其它窗口同一套：正文左右 16（--ui-sp-4）、上下 8，
+     行号槽左 8。当前行 / 选区块跟着正文的 padding 走，所以三者始终对齐。 */
+  '.cm-content': { caretColor: 'var(--ui-accent)', padding: 'var(--ui-sp-2) 0' },
+  '.cm-line': { padding: '0 var(--ui-sp-4)' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--ui-accent)' },
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
     backgroundColor: 'var(--ui-selection)',
   },
   '.cm-gutters': {
     backgroundColor: 'var(--ui-window) !important', color: 'var(--ui-text-3)',
-    borderRight: '1px solid var(--ui-stroke)',
+    borderRight: '1px solid var(--ui-stroke)', paddingLeft: 'var(--ui-sp-2)',
   },
   '.cm-activeLine': { backgroundColor: 'var(--ui-hover)' },
   '.cm-activeLineGutter': { backgroundColor: 'var(--ui-hover)', color: 'var(--ui-text)' },
@@ -42,7 +45,9 @@ import { useStore, bus, getState, setWindowTitle, updateWindowProps, markDirty, 
 import { api } from '../api.js';
 import WindowMenu from './WindowMenu.jsx';
 import EditorSkeleton from './EditorSkeleton.jsx';
-import { IconSave, IconSaveAs, IconClose, IconSearch, IconFormat } from './finder/FinderIcons.jsx';
+import EmptyState from '../components/EmptyState.jsx';
+import ErrorBanner from '../components/ErrorBanner.jsx';
+import { IconSave, IconSaveAs, IconClose, IconSearch, IconFormat, IconEditor } from './finder/FinderIcons.jsx';
 
 // 文件写盘成功后通知同页其它视图刷新；格式切换/另存为可能同时影响旧、新两个目录
 function notifyFileChanged(...paths) {
@@ -120,6 +125,8 @@ export default function EditorWindow({ win }) {
   const [langExt, setLangExt] = useState(null);
   // 左下角状态：平时空白；有改动常驻「未保存」；保存成功才闪「已保存」2 秒
   const [savedFlash, setSavedFlash] = useState(false);
+  // 空白态被用户主动关掉（点了「新建空白文档」）：之后即使还是空文档也直接进编辑器
+  const [blankDismissed, setBlankDismissed] = useState(false);
   const flashTimer = useRef(null);
   const savingRef = useRef(false);
   const docRef = useRef(doc);
@@ -342,7 +349,12 @@ export default function EditorWindow({ win }) {
 
   // 首次打开：先出壳（窗口内菜单 + 骨架 + 状态栏），chunk / 文件内容到位再换成编辑器
   if (loading) return <EditorSkeleton label="正在读取文件" />;
-  if (error) return <div className="editor-window"><div className="finder-empty"><p>⚠️ {error}</p></div></div>;
+  // 读取失败：整块错误走共用件 ErrorBanner（与窗口渲染错误同一套排版）
+  if (error) return (
+    <div className="editor-window">
+      <ErrorBanner className="editor-error" variant="block" severity="error" title="无法打开这个文件" message={error} />
+    </div>
+  );
   // 二进制：只给一个说明，不给编辑器、不给保存/另存为/格式化（没有可写的目标）
   if (binary) {
     const lead = binary.kind === 'utf-16' ? '这个文件的编码（UTF-16）不支持文本编辑' : '这是二进制文件，不能用文本编辑器打开';
@@ -364,6 +376,9 @@ export default function EditorWindow({ win }) {
 
   // 窗口内菜单（§1.6 / §2.1.4）：与文件命令栏 / 终端标签菜单走同一条 win-action 通道
   const act = (action) => bus.emit('win-action', { windowId: win.id, action });
+  // 空白态：从任务栏「记事本」新开、既没路径也没打过字时先给引导，
+  // 不再是一块没有任何提示的空 CodeMirror（APPS-23）。一打字或点「新建」就进入编辑。
+  const blank = !path && !doc && !loading && !blankDismissed;
   const fileMenu = [
     { label: '保存', icon: <IconSave />, hint: 'Ctrl+S', action: () => act('save') },
     { label: '另存为…', icon: <IconSaveAs />, hint: 'Ctrl+Shift+S', action: () => act('saveAs') },
@@ -386,7 +401,17 @@ export default function EditorWindow({ win }) {
         <WindowMenu label="编辑" title="编辑" items={editMenu} />
       </div>
       <div className="editor-cm">
-        {oversize ? (
+        {blank ? (
+          <div className="editor-empty">
+            <EmptyState
+              size="lg"
+              icon={<IconEditor size={64} />}
+              title="还没有打开文件"
+              desc="新建一份空白文档开始写，或在文件窗口里双击文本 / 代码文件打开。"
+              actions={<button type="button" className="btn btn-primary" onClick={() => setBlankDismissed(true)}>新建空白文档</button>}
+            />
+          </div>
+        ) : oversize ? (
           <div className="editor-fallback" data-editor-fallback={oversize.reason}>
             <div className="editor-fallback-h">
               {oversize.reason === 'long-line'

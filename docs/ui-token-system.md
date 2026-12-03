@@ -434,3 +434,164 @@
 | 构建 | `vite build` 通过（minified；CSS 中 `backdrop-filter` 0 处） |
 
 截图目录：`shots/ui-token-r3/`（gitignored；全部 2×）。原始统计：`shots/ui-token-r3/{font-stats,font-widths,metrics,mobile-stats,narrow-table}.json`。
+
+---
+
+# R3B · 第三批 B：应用内容区几何 + 状态件组件化
+
+| 项目 | 值 |
+| --- | --- |
+| 分支 / worktree | `fix/ui-token-r3b` · `C:\Users\zhl\Desktop\workspace\cn-wt\token3b` |
+| 基线 | `5351246`（R3A 合并后；开工时 main 已前进，已 rebase 到最新） |
+| 代码提交 | `8da24fc`（本文与审计表状态列随后单独提交；另含一条 Finder 空态的移动端兼容规则） |
+| 范围 | APPS-07/08/09/10/11/18；SHELL-25/31 |
+| 不做 | 终端 ANSI 色、插件内部样式、功能类 bug（Info 溢出 / CSV / 选择残留 / 拖放高亮 / 覆盖确认 / 插件标题）、窗口几何 |
+| 证据 | `shots/ui-token-r3b/`（gitignored）：`pairs/*-2x.png`（旧/新并排，浅/深各一）、`raw/{before,after}/`（原始单张 + `_metrics.json`） |
+
+## 13.1 新增令牌（tokens.css）
+
+| 令牌 | 值 | 用途 |
+| --- | --- | --- |
+| `--ui-statusbar-h` | 36 | 窗口底部状态/操作条（编辑器 / 图片预览），与 `--ui-row-h` 同源 |
+| `--ui-tab-h` | 32 | 标签档（终端标签），与 `--ui-ctl-h` 同源；圆角取 `--ui-r-row` |
+| `--ui-card-h` | 64 | 卡片档（传输任务卡片，= 2×32 控件高） |
+| `--ui-progress-h` | 4 | 卡片内进度条；圆角取 `--ui-r-pill` |
+| `--ui-empty-pict` / `-sm` / `-xs` | 64 / 52 / 16 | 空态插画槽三档（整块内容区 / 内嵌面板 / 弹层一行） |
+| `--ui-empty-gap` / `-pad` / `-pad-sm` | 8 / `80 24 0` / `24 16` | 空态间距与留白 |
+| `--ui-empty-desc-max` / `-sm` | 36ch / 380px | 说明行宽上限（大档 / 小档） |
+| `--ui-skeleton-h` / `-gap` / `-dur` | 8 / 8 / 1500ms | 骨架条高 / 行距 / 呼吸周期 |
+| `--ui-tip-delay` / `-gap` / `-arrow` / `-max` | 300ms / 8 / 6px / 260px | 工具提示延迟 / 与锚点间距 / 箭头边长 / 最大宽 |
+
+> 时间令牌在 JS 里不能直接 `parseFloat`：`getPropertyValue('--ui-tip-delay')` 返回 `.3s`，直接取数会得到 0.3 → 延迟等于没有。`Tooltip` 里的 `readTokenMs()` 按 `ms` / `s` 单位换算（这条在联调时被实测抓到过）。
+
+## 13.2 内容区几何：旧 → 新（实测，亮/暗一致）
+
+| # | 部件 | 旧值（基线 5351246） | 新值 | 令牌 |
+| --- | --- | --- | --- | --- |
+| APPS-07 | 编辑器状态栏 | 37 高（`4px 10px` 内边距 + 28 按钮） | **36 高**（`0 12px`，28/r6 紧凑按钮垂直居中） | `--ui-statusbar-h` / `--ui-control-sm` |
+| APPS-07 | 编辑器 gutter / 正文 / 当前行 | gutter 32 宽、行号无左留白；正文左右 6 / 上下 4 | gutter 40（左 8）、正文左右 **16** / 上下 8；当前行与选区跟着正文 padding | `--ui-sp-2` / `--ui-sp-4` |
+| APPS-08 | 终端标签 | 26 高 / r8 / 12px，标签栏 33 | **32 高** / r8 / 13px，标签栏 37（32 + 上 4 + 1 分隔线） | `--ui-tab-h` / `--ui-r-row` |
+| APPS-08 | 终端「+」/「∨」 | 29×28 / 26×22 | 24×24 / 24×24 | `--ui-ctl-h-sm` |
+| APPS-08 | 终端画布内边距 | `6px 8px` | `8px` | `--ui-sp-2` |
+| APPS-08 | 终端右键菜单 | 已是全局菜单（不透明 r12 / 行 36 / 13px） | 不变（实测标签菜单与右键菜单同一份 `.context-menu`） | `--ui-menu` / `--ui-row-h` |
+| APPS-09 | 图片预览底栏 | 45 高（`8px` 内边距 + 28 按钮） | **36 高**（`0 12px`） | `--ui-statusbar-h` |
+| APPS-09 | 预览上导航 | 32 高、箭头是裸按钮（19 高） | 36 高，箭头 24×24（行内图标按钮档） | `--ui-statusbar-h` / `--ui-ctl-h-sm` |
+| APPS-09 | 缩放值 | 12px / 次级文字色 | **14px** / 正文色 | `--ui-fs-14` / `--ui-text` |
+| APPS-09 | 棋盘格 | `rgba(28,25,21,.055)` + 透明（白底透出） | `--ui-stroke` + `--ui-content`（两色都来自令牌，暖灰） | `--ui-stroke` / `--ui-content` |
+| APPS-11 | 传输任务卡片 | 74 高（`10px 12px` 内边距 + 34 图标撑出来） | **64 高**（`--ui-card-h`，`0 12px`，内容居中） | `--ui-card-h` |
+| APPS-11 | 卡片图标 / 名称 / 进度条 | 34 / 13·600（已达标）/ 6 高 r-pill | 32 / 13·600 / **4 高** r-pill | `--ui-ctl-h` / `--ui-fs-13` / `--ui-progress-h` |
+| APPS-10 | 插件 iframe 容器 | 贴边（内边距 0、圆角 0、无描边） | 内边距 **8**、r8、1px `--ui-stroke` | `--ui-sp-2` / `--ui-r-row` |
+| APPS-10 | 插件加载遮罩 | 铺满窗口、`--ui-window`、无圆角 | 与 iframe 同尺寸同圆角（内缩 8、r8）、`--ui-content` | `--ui-sp-2` / `--ui-r-row` / `--ui-content` |
+| APPS-10 | 插件错误面板 | 14/600 标题 + 26/22 内边距 | 共用件 `ErrorBanner`（16/600 + 13 + 52 圆底 + 32 按钮） | 见 §13.3 |
+
+> `--ui-control-sm`（`.btn-small`）在 R3A 已收敛为 28（显式紧凑档），本轮沿用：编辑器状态栏、预览底栏、传输卡片操作、设置列表操作都是 28，与 32 的标准按钮区分开，不再出现 24/26/29.5 混用。
+
+## 13.3 状态件：五个共用组件
+
+文件：`client/src/components/{EmptyState,ErrorBanner,Skeleton,Tooltip,Toast}.jsx` + `client/src/styles/components.css`（在 `index.css` 里排在应用样式之后，宿主类只负责摆放）。
+
+### EmptyState
+
+```jsx
+<EmptyState
+  icon={<IconFolderOutline size={64} />}  // 插画槽（建议 64 / 52 / 16 对应档位）
+  title="这个文件夹是空的"                  // 标题：lg 16·600 / sm 13·600 / xs 13
+  desc="把文件上传到这里…"                  // 说明：lg 13 / sm 12；限宽 --ui-empty-desc-max(-sm)
+  actions={<><button className="btn btn-primary">新建文件夹</button></>}  // 动作区
+  size="lg"                                // lg | sm | xs
+  variant="panel"                          // plain | panel（虚线卡）
+  as="div"                                 // div | button（整块可点；button 档标题/说明降为 span）
+  iconClassName="pict" className="finder-empty"  // 兼容既有选择器与宿主摆放
+/>
+```
+`lg` = 插画 64 / 标题 16·600 / 说明 13 / 动作 32·r6·14（Finder 空目录基准）；`sm` = 52 圆底插画 / 13·600 / 12 / 虚线卡（传输、设置）；`xs` = 16 图标 + 13 一行（通知中心、开始菜单）。
+
+### ErrorBanner
+
+```jsx
+<ErrorBanner
+  title="该窗口渲染出错"        // 标题（inline 档可省略）
+  message="窗口内容渲染失败…"   // 说明
+  detail={error.message}       // 技术细节（mono、可滚动、r12）
+  actions={<button className="btn">重试</button>}
+  severity="error"             // error | warn | info（只决定语义色，走 --ui-danger/warn/accent）
+  variant="block"              // inline（内联条 + 左 3px 语义色）| block（窗口内整块）| page（整页卡片）
+/>
+```
+`inline` 用于路径错误 / 局部提示；`block` 用于窗口渲染失败、编辑器/属性读取失败、插件加载失败；`page` 用于 App 根边界的整页兜底。
+
+### Skeleton
+
+```jsx
+<Skeleton w="58%" h="var(--ui-skeleton-h)" />        // 单条
+<SkeletonText lines={10} widths={['58%','36%','74%']} />  // 一组行
+<SkeletonDot size={11} h={6} />                      // 行号槽那种窄条
+```
+动画只改不透明度（`ui-sk-breathe`，周期 `--ui-skeleton-dur`），`prefers-reduced-motion` 由 base.css 统一归零。
+
+### Tooltip
+
+```jsx
+<Tooltip label="更多操作" placement="bottom"><button className="tb-btn is-icon" …/></Tooltip>
+```
+不新增 DOM 包裹（克隆唯一子元素、直接在它身上挂事件），所以工具栏/任务栏的溢出测量与布局不受影响；提示层挂在 `body` 上（`position: fixed`），不被父级 `overflow` 裁掉。延迟默认读 `--ui-tip-delay`（键盘 focus 0ms）、材质 `--ui-menu` + 1px `--ui-stroke` + `--ui-shadow-menu`、r8、13px，带 6px 旋转箭头；空间不够自动上下翻转。悬停时把子元素的 `title` 临时摘掉，避免“自绘 + 原生”两个气泡同时出现。
+
+### Toast
+
+```jsx
+<Toast n={notification} onClick={() => activateNotification(n.id)} />
+```
+菜单层表面、r12、标题 13·600（按类型着色）、正文 12、动作 12·600（`--ui-accent-text`）。位置与堆栈仍由宿主负责，组件只管单条外观。
+
+> 兼容层：`finder-empty` / `plug-empty` / `notif-empty` / `empty-state` / `win-error` / `plugin-error` / `finder-path-err` / `preview-error` 这些宿主类都保留在 DOM 上（既有测试按它们定位），但只负责摆放（flex 占位、padding、margin），字体/圆角/材质/插画槽一律由组件与令牌决定。
+
+## 13.4 十处空态 / 错误 / Toast 替换结果（实测）
+
+| # | 位置 | 挂的组件 | 旧值 → 新值 |
+| --- | --- | --- | --- |
+| 1 | Finder 空目录 | `EmptyState size="lg"` + `.finder-empty` | 64 / 16·600 / 13 / 32·r6·14 **像素不变**（顶部 80 留白保留） |
+| 2 | Finder 搜索无结果 | 同上 | 同上（标题/说明/「清除搜索」按钮不变） |
+| 3 | 开始菜单 · 无最近 | `EmptyState size="xs"` + `.sm-empty` | 91 → 92 高；行高 23.4 → 20；内边距 `24 18 20` → `16 0` |
+| 4 | 设置 · 无插件 | `EmptyState size="sm" variant="panel"` + `.plug-empty` | 175 → 174 高；内边距 28/16 → 24/16；插画 52（同值，改由令牌给） |
+| 5 | 通知中心 · 空 | `EmptyState size="xs"` + `.notif-empty` | 55 → 52 高；16 图标 + 13 文字一行 |
+| 6 | 传输 · 空 | `EmptyState as="button" size="sm" variant="panel"` | 149 → 158 高；插画 46 → 52；内边距 `28 16 24` → `24 16` |
+| 7 | 编辑器 · 空白 | `EmptyState size="lg"`（新增） | 原来是一块空 CodeMirror → 64 插画 + 16·600 + 13 + 「新建空白文档」32 按钮 |
+| 8 | 路径错误 | `ErrorBanner variant="inline"` | 62 → 58 高；r6 → r12；内边距 `10 12` → `8 12`；左 3px 危险色与文案不变 |
+| 9 | 窗口渲染失败 | `ErrorBanner variant="block"` | emoji 36 → 52 线型圆底（`--ui-danger-soft`）；16·600 保留；补一句说明；mono 细节块不变 |
+| 10 | Toast / 通知条 | `Toast` | 300×91、r12、13/12/12、距任务栏 103 —— **几何与材质 0 变化**，只是从内联 JSX 变成共用件 |
+
+> 另有 4 处顺带收口（同一批错误态）：Finder 读取失败、编辑器读取失败、属性读取失败、插件缩略图/压缩包/Office 预览失败，全部换成 `ErrorBanner`。
+
+## 13.5 Tooltip 三处一致：实测
+
+| 位置 | 旧 | 新 |
+| --- | --- | --- |
+| 任务栏窗口按钮 | `.tb-win-tip`：常驻 DOM + CSS `opacity` 过渡（250ms 延迟 + 80ms 淡入），无箭头；实测出现 **267ms** | 共用 `Tooltip`：**334ms 出现**（300 令牌 + 事件开销）、140ms 淡入、6px 旋转箭头（外接框 8.4px）、`place=top`、距锚点 8 |
+| 工具栏图标按钮（`更多`） | 只有浏览器原生 `title`，无自绘提示 | `Tooltip`：**333ms 出现**、70×30、r8、13px、`--ui-menu` 底 + 1px 描边 + 菜单阴影、箭头、`place=bottom` |
+| 预览上/下导航箭头 | 原生 `title` | 同上（`placement="bottom"`） |
+
+材质三处同一份 CSS：`background: var(--ui-menu)`、`border: 1px var(--ui-stroke)`、`border-radius: var(--ui-r-row)`、`box-shadow: var(--ui-shadow-menu)`、`font-size: var(--ui-fs-13)`；箭头是同底同描边的 6px 方块旋转 45°。
+
+> 任务栏「固定应用」按钮（`.tb-app`）**保留原生 title**：入口定位依赖 `[title=…]`，而且那是无脚本降级路径；自绘 Tooltip 用在窗口按钮与工具栏/预览的图标按钮上。
+
+## 13.6 窄窗与长名（实测，窗口改宽而非视口，避免 <768 切移动端）
+
+| 窗口宽 | 内容区 scroll/client | 工具栏 scroll/client | 长文件名 | 面包屑 |
+| --- | --- | --- | --- | --- |
+| 720 | 498 / 498 | 718 / 718 | 不溢出（`scrollWidth = clientWidth`） | 折叠为「主目录 / … / 深层路径」，`scrollWidth = clientWidth` |
+| 1024 | 802 / 802 | 1022 / 1022 | 不溢出 | 「主目录 / … / 深层路径」 |
+
+页面级横向溢出 0（`documentElement.scrollWidth = clientWidth = 1440`）。截图：`pairs/narrow-{720,1024}-*-2x.png`、`pairs/narrow-path-{720,1024}-*-2x.png`。
+
+## 13.7 验收
+
+| 项 | 结果 |
+| --- | --- |
+| fast | **627/627**（core 532 + dev-plugin 36 + openwith 59；新增 1 条「空白编辑器先显空态」） |
+| finder-toolbar | **210/210** |
+| desktop | **69/69** |
+| 冷启动 + 全新 profile | 初始化向导 → 登录 → Finder → 新建对话框 → 桌面右键 → 深色；**只有 favicon 404，无 JS 报错、无 4xx/5xx** |
+| 采集期控制台 | before / after 各 50 项指标全部采到；非预期异常 **0**（6 条是「窗口错误」用例故意掐断 chunk 的预期报错） |
+| 构建 | `vite build` 通过 |
+
+截图：`shots/ui-token-r3b/pairs/`（46 张，浅/深各一套，全部 2×：`editor-statusbar` / `terminal-tabs` / `terminal-menu` / `preview-actions` / `transfer-cards` / `plugin-{normal,loading,error}` / 10 处空态与错误 / 2 处 Tooltip / 4 张窄窗）。原始单张与原始统计：`raw/{before,after}/{*.png,_metrics.json}`。

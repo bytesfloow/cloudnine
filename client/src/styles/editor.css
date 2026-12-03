@@ -3,36 +3,26 @@
 
 /* ---- 首次打开时的骨架屏 ----
    结构与真实编辑器一一对应（窗口内菜单 / 行号栏 + 正文行 / 状态栏），尺寸也按真布局来，
-   所以 chunk 到位、换成 CodeMirror 时不会跳版。配色只用 --hover / --active 两档中性色，
-   亮/暗主题下都只是一层很淡的灰（不是整屏白块），动画只调不透明度，不闪、不动。 */
+   所以 chunk 到位、换成 CodeMirror 时不会跳版。条块由共用件 Skeleton 画（只读 --ui-*），
+   动画只调不透明度（.ui-skeleton-breathe），不闪、不动。 */
 .ed-skeleton { background: var(--ui-window); overflow: hidden; }
-.ed-skeleton > * { animation: ed-sk-breathe 1.5s ease-in-out infinite; }
+/* 条块呼吸：动画与周期都来自共用件令牌（prefers-reduced-motion 由 base.css 统一归零） */
+.ed-skeleton .ui-sk { animation: ui-sk-breathe var(--ui-skeleton-dur) ease-in-out infinite; }
 .ed-sk-menu {
-  flex: none; display: flex; align-items: center; gap: 14px; height: 27px; padding: 0 12px;
+  flex: none; display: flex; align-items: center; gap: var(--ui-sp-3); height: var(--ui-ctl-h); padding: 0 var(--ui-sp-3);
   border-bottom: 1px solid var(--ui-stroke); background: var(--ui-chrome);
 }
-.ed-sk-pill { height: 7px; border-radius: var(--ui-r-ctl); background: var(--ui-active); }
-.ed-sk-pill:nth-child(1) { width: 26px; }
-.ed-sk-pill:nth-child(2) { width: 26px; }
-.ed-sk-body { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 12px 0; }
+.ed-sk-body { flex: 1; min-height: 0; display: flex; gap: var(--ui-sp-3); padding: var(--ui-sp-3) 0; }
 .ed-sk-gutter { flex: none; width: 40px; display: flex; flex-direction: column; align-items: flex-end; gap: 11px; }
-.ed-sk-gutter span { width: 11px; height: 6px; border-radius: var(--ui-r-ctl); background: var(--ui-hover); }
 .ed-sk-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 11px; }
-.ed-sk-lines span { height: 6px; border-radius: var(--ui-r-ctl); background: var(--ui-hover); max-width: 100%; }
 .ed-sk-status {
-  flex: none; display: flex; align-items: center; gap: 12px; height: 27px; padding: 0 12px;
+  flex: none; display: flex; align-items: center; gap: var(--ui-sp-3); height: var(--ui-statusbar-h); padding: 0 var(--ui-sp-3);
   border-top: 1px solid var(--ui-stroke); background: var(--ui-chrome);
 }
-.ed-sk-status span { height: 6px; border-radius: var(--ui-r-ctl); background: var(--ui-active); }
-.ed-sk-status span:nth-child(1) { width: 42px; }
-.ed-sk-status span:nth-child(2) { width: 22px; }
-.ed-sk-status span:nth-child(3) { width: 56px; margin-left: auto; }
-/* 呼吸而不是扫光：低对比、不变方向，长时间开着也不嗇眼 */
-@keyframes ed-sk-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .ed-skeleton > * { animation: none; opacity: .8; }
-}
+.ed-sk-status-end { margin-left: auto; }
 .editor-banner { flex: none; background: var(--ui-warn-soft); color: var(--ui-warn); padding: 6px 12px; font-size: var(--ui-fs-12); border-bottom: 1px solid var(--ui-stroke); }
+/* 空白编辑器（新建「记事本」）：占满正文区，排版走共用件 EmptyState（lg 档） */
+.editor-empty { height: 100%; overflow: auto; background: var(--ui-content); }
 /* 巨型单行 / 超大文本的降级面板：不挂 CodeMirror，只给一片只读文本 */
 .editor-fallback { height: 100%; display: flex; flex-direction: column; gap: var(--ui-sp-2); padding: var(--ui-sp-4); overflow: auto; background: var(--ui-content); }
 .editor-fallback-h { font-size: var(--ui-fs-13); font-weight: 600; color: var(--ui-text); }
@@ -45,8 +35,11 @@
 }
 .editor-cm { flex: 1; min-height: 0; overflow: hidden; }
 .editor-cm .cm-theme, .editor-cm .cm-editor { height: 100%; }
+/* 状态栏：--ui-statusbar-h（36 = 行高/表格行）定高，内边距只留横向；
+   28 高紧凑按钮（.btn-small 显式紧凑档）居中落在 36 里，与 Finder 状态栏节奏一致。 */
 .editor-statusbar {
-  flex: none; display: flex; align-items: center; gap: 12px; padding: 4px 10px;
+  flex: none; display: flex; align-items: center; gap: var(--ui-sp-3);
+  height: var(--ui-statusbar-h); padding: 0 var(--ui-sp-3);
   border-top: 1px solid var(--ui-stroke); background: var(--ui-chrome); font-size: var(--ui-fs-12); color: var(--ui-text-2);
 }
 .editor-statusbar .btn { margin-left: 0; }

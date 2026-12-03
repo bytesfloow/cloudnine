@@ -93,11 +93,10 @@
 }
 .sm-result-kind { flex: none; font-size: 11px; color: var(--ui-text-2); }
 
-/* 空态 / 加载中 */
-.sm-empty {
-  padding: 24px 18px 20px; text-align: center;
-  color: var(--ui-text-2); font-size: var(--ui-fs-13); line-height: 1.8;
-}
+/* 空态 / 加载中：空态排版走共用件 EmptyState（xs 行内档），
+   这里只保留文案色阶与“正在读取”这一行的上下留白。 */
+.sm-empty { text-align: center; color: var(--ui-text-2); font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); }
+.sm-empty-loading { padding: var(--ui-sp-5) var(--ui-sp-4); }
 
 /* 底部账户区 */
 .sm-footer {
