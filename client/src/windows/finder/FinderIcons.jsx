@@ -552,3 +552,12 @@ export function FileTypeIcon({ name, type, size = 48, special }) {
   if (ext === 'plug') return <PlugIcon size={size} />;
   return <PageIcon size={size} />;
 }
+
+/* ---------------- 登录 / 初始化（R3：取代 emoji 头像） ---------------- */
+
+export const IconUserAvatar = ({ size = 28 }) => (
+  <L size={size}><G sw={1.3}><circle cx="8" cy="5.2" r="2.8" /><path d="M3 13.8c0-2.6 2.2-4.3 5-4.3s5 1.7 5 4.3" /></G></L>
+);
+export const IconMonitorAvatar = ({ size = 28 }) => (
+  <L size={size}><G sw={1.3}><rect x="2" y="3" width="12" height="8.4" rx="1.4" /><path d="M6 14h4M8 11.4V14" /></G></L>
+);

@@ -48,8 +48,10 @@ export default function Dialogs() {
     const root = boxRef.current;
     if (!root) return undefined;
     openerRef.current = document.activeElement;
+    // SHELL-27：只压暗 / inert 桌面内容，任务栏保持可交互（它是 .desktop 的直接子节点）。
     const bg = document.querySelector('.desktop');
-    if (bg) { bg.inert = true; bg.setAttribute('aria-hidden', 'true'); }
+    const inertEls = bg ? [...bg.children].filter((el) => !el.classList.contains('taskbar')) : [];
+    inertEls.forEach((el) => { el.inert = true; el.setAttribute('aria-hidden', 'true'); });
     const focusables = () => [...root.querySelectorAll(
       'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
     )].filter((el) => el.getClientRects().length > 0);
@@ -86,7 +88,7 @@ export default function Dialogs() {
     return () => {
       cancelAnimationFrame(raf);
       document.removeEventListener('keydown', onKey, true);
-      if (bg) { bg.inert = false; bg.removeAttribute('aria-hidden'); }
+      inertEls.forEach((el) => { el.inert = false; el.removeAttribute('aria-hidden'); });
       const opener = openerRef.current;
       if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
     };

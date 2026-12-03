@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { api } from '../api.js';
 import { useStore } from '../store.js';
 import { loadBootDataState } from './boot.js';
+import { IconUserAvatar } from '../windows/finder/FinderIcons.jsx';
 
 export default function Login() {
   const s = useStore();
@@ -28,7 +29,7 @@ export default function Login() {
   return (
     <div className="auth-screen">
       <form className="auth-card login-card" onSubmit={submit}>
-        <div className="auth-avatar">👤</div>
+        <div className="auth-avatar"><IconUserAvatar size={28} /></div>
         <h1>{s.siteName}</h1>
         <label className="field">
           <span>用户名</span>
@@ -43,7 +44,7 @@ export default function Login() {
           <span>记住我（延长登录有效期）</span>
         </label>
         {error && <p className="auth-err">{error}</p>}
-        <button className="btn-primary" disabled={busy || !username || !password}>{busy ? '登录中…' : '登录'}</button>
+        <button className="btn btn-primary" disabled={busy || !username || !password}>{busy ? '登录中…' : '登录'}</button>
         {s.version && <p className="auth-version">v{s.version}</p>}
       </form>
     </div>

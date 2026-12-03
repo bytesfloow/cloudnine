@@ -43,8 +43,10 @@
   --desk-pill: rgba(47, 107, 255, .4);
   /* 桌面层强调色直接取全局 Finder 强调色（亮 #2F6BFF / 暗 #5B8AFF），不再另存一份 */
   --desk-accent: var(--ui-accent);
-  /* 壁纸上的选中/拖放淡底用半透明版：Finder 的 #E8EEFF 实色在深色壁纸上会发白 */
+  /* 整屏拖放 / 框选的空间叠层仍用半透明（盖住壁纸时不能变成一块实色）；
+     图标卡片自己的选中 / 拖放落点用 Finder 同参数的实色淡底（SHELL-16）。 */
   --desk-sel: rgba(47, 107, 255, .28);
+  --desk-sel-solid: var(--ui-selection);
   --desk-badge-ring: #0B1A33;
   --desk-wall-scrim: transparent;
   /* 任务栏高度：桌面图标区与窗口几何都以它为准（base.css 里是 40，桌面层抬到 48） */
@@ -124,20 +126,29 @@
    槽底（见 icon-slot.css 的「图标尺寸表」），所以三档、所有画法都是同一个 7px 呼吸感。 */
 .desktop-icon {
   display: flex; flex-direction: column; align-items: center; gap: 7px;
-  width: calc(var(--di-cell-w, 102px) - 8px); padding: 6px 2px; border-radius: var(--radius-menu); cursor: default;
+  width: calc(var(--di-cell-w, 102px) - 8px); padding: 6px 2px; border-radius: var(--ui-r-cell); cursor: default;
   touch-action: none; user-select: none; -webkit-user-select: none;
   justify-self: center;
 }
 /* 桌面图标区直接叠在深色壁纸上：文字 / 悬停 / 徽标都用「壁纸色」令牌，两套主题共用同一组 */
 .desktop-icon:hover { background: var(--desk-hover); }
-.desktop-icon.selected { background: var(--desk-sel); box-shadow: inset 0 0 0 1px var(--desk-accent); }
-.desktop-icon.drop-target { background: var(--desk-sel); box-shadow: 0 0 0 2px var(--desk-accent); }
+/* 选中 / 拖放落点：Finder 图标视图同参数 —— 实色淡底 + 1px 强调描边 + r10 */
+.desktop-icon.selected, .desktop-icon.drop-target {
+  background: var(--desk-sel-solid); box-shadow: inset 0 0 0 1px var(--desk-accent);
+}
+.desktop-icon.drop-target { box-shadow: 0 0 0 2px var(--desk-accent); }
+/* 实色淡底上的文字 / 系统图标改用正文色，白字在浅底上会消失；壁纸阴影一并撤掉 */
+.desktop-icon.selected .di-label, .desktop-icon.drop-target .di-label {
+  color: var(--ui-text); text-shadow: none;
+}
+.desktop-icon.selected .di-icon-wrap, .desktop-icon.drop-target .di-icon-wrap { color: var(--ui-accent); }
 /* 图标槽（.di-icon-wrap / .di-icon-art）与「图标尺寸表」在 icon-slot.css：
    桌面磁贴与文件管理器图标视图共用同一份，槽的像素边长来自 --di-icon-size。
    槽本身是定位上下文：回收站徽标锚在槽的右上角，不再挂在整张卡片上。 */
 .desktop-badge {
-  position: absolute; top: -2px; right: -4px; min-width: 16px; height: 16px;
-  border-radius: 8px; background: var(--ui-badge-bg); color: var(--ui-badge-fg); font-size: 10px;
+  position: absolute; top: -2px; right: -4px; min-width: var(--ui-badge-h); height: var(--ui-badge-h);
+  border-radius: var(--ui-badge-r); background: var(--ui-badge-bg); color: var(--ui-badge-fg);
+  font-size: var(--ui-badge-fs); line-height: var(--ui-badge-lh);
   display: flex; align-items: center; justify-content: center; padding: 0 4px; font-weight: 600;
   box-shadow: 0 0 0 2px var(--desk-badge-ring);
 }
@@ -149,7 +160,7 @@
 }
 /* 就地重命名：输入框落在格子里 */
 .desktop-icon .rename-input {
-  width: 100%; min-width: 0; height: 22px; padding: 0 4px;
+  width: 100%; min-width: 0; height: var(--ui-input-h-sm); padding: 0 4px;
   border: 1px solid var(--desk-accent); border-radius: var(--ui-r-ctl);
   background: var(--desk-task); color: var(--desk-label); font-size: var(--ui-fs-12); text-align: center;
   outline: none; box-shadow: 0 0 0 2px var(--desk-sel);
@@ -175,4 +186,4 @@
 }
 
 /* 虚拟应用图标（插件）：服务端 /pa 下的 svg / png。按图标档位缩放，不拉伸、不溢出格子 */
-.app-icon-img { display: block; object-fit: contain; border-radius: 6px; -webkit-user-drag: none; }
+.app-icon-img { display: block; object-fit: contain; border-radius: var(--ui-r-ctl); -webkit-user-drag: none; }

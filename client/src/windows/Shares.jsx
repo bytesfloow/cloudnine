@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import {
   IconBroom, IconShare, IconCopy, IconFolderOpen, IconClose, IconDelete, IconEditor,
 } from './finder/FinderIcons.jsx';
+import DataTable from '../components/DataTable.jsx';
 
 export default function SharesWindow() {
   const s = useStore();
@@ -75,16 +76,35 @@ export default function SharesWindow() {
         <div className="empty-hint">还没有创建过分享。在桌面或文件窗口中右键任意文件，选择“分享…”（文件夹请先压缩成压缩包）。</div>
       ) : (
         <div className="shares-table-wrap">
-          <table className="list-table">
-            <thead><tr><th>名称</th><th>状态</th><th>访问/下载</th><th>有效期至</th><th>操作</th></tr></thead>
-            <tbody>
-              {shares.map((sh) => (
-                <tr key={sh.id}>
-                  <td className="ellipsis" title={`/${sh.path}`}><IconEditor size={14} /> {sh.name}</td>
-                  <td><span className={`share-status st-${status(sh) === '有效' ? 'ok' : 'bad'}`}>{status(sh)}</span></td>
-                  <td>{sh.downloads}{sh.maxDownloads ? ` / ${sh.maxDownloads}` : ''} 次</td>
-                  <td>{sh.expiresAt ? fmtTime(sh.expiresAt) : '永久'}</td>
-                  <td className="row-actions">
+          <DataTable
+            layout="auto"
+            ariaLabel="分享管理"
+            rows={shares}
+            rowKey={(sh) => sh.id}
+            initialSort={{ key: 'expires', asc: true }}
+            columns={[
+              {
+                key: 'name', label: '名称', width: '28%', sortValue: (sh) => sh.name,
+                render: (sh) => <span className="share-name" title={`/${sh.path}`}><IconEditor size={14} /> {sh.name}</span>,
+              },
+              {
+                key: 'status', label: '状态', width: '12%', sortValue: (sh) => status(sh),
+                render: (sh) => <span className={`share-status st-${status(sh) === '有效' ? 'ok' : 'bad'}`}>{status(sh)}</span>,
+              },
+              {
+                key: 'downloads', label: '访问/下载', width: '14%', align: 'right',
+                sortValue: (sh) => sh.downloads,
+                render: (sh) => `${sh.downloads}${sh.maxDownloads ? ` / ${sh.maxDownloads}` : ''} 次`,
+              },
+              {
+                key: 'expires', label: '有效期至', width: '18%',
+                sortValue: (sh) => sh.expiresAt || Number.MAX_SAFE_INTEGER,
+                render: (sh) => (sh.expiresAt ? fmtTime(sh.expiresAt) : '永久'),
+              },
+              {
+                key: 'actions', label: '操作', sortable: false,
+                render: (sh) => (
+                  <span className="row-actions" onClick={(e) => e.stopPropagation()}>
                     <button className="btn btn-small" onClick={() => {
                       const url = `${location.origin}/s/${sh.token}`;
                       navigator.clipboard?.writeText(url).then(() => notify({ title: '链接已复制', body: url })).catch(() => notify({ title: url, body: '请手动复制' }));
@@ -92,11 +112,11 @@ export default function SharesWindow() {
                     <button className="btn btn-small" onClick={() => window.open(`/s/${sh.token}`, '_blank')}><IconFolderOpen size={13} />打开</button>
                     <button className="btn btn-small" onClick={() => cancelShare(sh)}><IconClose size={13} />取消</button>
                     <button className="btn btn-small" onClick={() => removeShare(sh)}><IconDelete size={13} />删除</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </span>
+                ),
+              },
+            ]}
+          />
         </div>
       )}
     </div>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
 import { loadBootDataState } from './boot.js';
+import { IconUserAvatar, IconMonitorAvatar } from '../windows/finder/FinderIcons.jsx';
 
 export default function InitWizard() {
   const [step, setStep] = useState(0);
@@ -39,18 +40,18 @@ export default function InitWizard() {
       <div className="auth-card">
         {step === 0 ? (
           <>
-            <div className="auth-logo">🖥️</div>
+            <div className="auth-logo"><IconMonitorAvatar size={28} /></div>
             <h1>欢迎使用</h1>
             <p className="auth-sub">首次使用前，请完成系统初始化。这将创建唯一的账号。</p>
             <label className="field">
               <span>站点名称（可选）</span>
               <input value={siteName} onChange={(e) => setSiteName(e.target.value)} placeholder="我的 CloudNine" />
             </label>
-            <button className="btn-primary" onClick={() => setStep(1)}>继续</button>
+            <button className="btn btn-primary" onClick={() => setStep(1)}>继续</button>
           </>
         ) : (
           <>
-            <div className="auth-logo">👤</div>
+            <div className="auth-logo"><IconUserAvatar size={28} /></div>
             <h1>创建管理员账号</h1>
             <p className="auth-sub">系统仅支持一个账号，创建后不可新增。</p>
             <label className="field">
@@ -75,7 +76,7 @@ export default function InitWizard() {
             </label>
             {password && confirm && password !== confirm && <p className="auth-err">两次输入的密码不一致</p>}
             {error && <p className="auth-err">{error}</p>}
-            <button className="btn-primary" disabled={!valid || busy} onClick={submit}>{busy ? '创建中…' : '创建并进入系统'}</button>
+            <button className="btn btn-primary" disabled={!valid || busy} onClick={submit}>{busy ? '创建中…' : '创建并进入系统'}</button>
           </>
         )}
       </div>

@@ -23,7 +23,7 @@
 .alt-tab-panel {
   display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
   width: max-content; max-width: min(880px, 88vw);
-  padding: 14px; border-radius: var(--radius-win);
+  padding: 16px; border-radius: var(--ui-r-panel);
   background: var(--menu-bg); border: 1px solid var(--line); box-shadow: var(--shadow-menu);
 }
 /* 超过 6 个才限高滚动（≤6 直接平铺） */
@@ -31,7 +31,7 @@
   max-height: min(62vh, 520px); overflow-y: auto; align-content: flex-start;
 }
 .alt-tab-item {
-  width: 186px; min-height: 64px; padding: 9px 10px; border-radius: var(--radius-menu);
+  width: 186px; min-height: 64px; padding: 8px 10px; border-radius: var(--ui-r-row);
   display: flex; align-items: center; gap: 9px;
   border: 1px solid var(--line); background: var(--panel-bg); color: var(--text-2);
 }

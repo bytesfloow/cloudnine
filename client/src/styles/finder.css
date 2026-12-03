@@ -19,7 +19,7 @@
    改造前逐值一致；只有两处按对比度要求有意修正（--fm-text-3 / toast 链接色）。
    旧名 → 新 token 映射见 docs/ui-token-system.md。 */
 .finder-win {
-  --fm-font: "Source Han Sans SC", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans", "Noto Sans", sans-serif;
+  --fm-font: var(--ui-font);
   --fm-fs-12: var(--ui-fs-12); --fm-fs-13: var(--ui-fs-13); --fm-fs-14: var(--ui-fs-14); --fm-fs-16: var(--ui-fs-16); --fm-fs-20: var(--ui-fs-20);
   --fm-lh-12: var(--ui-lh-12); --fm-lh-13: var(--ui-lh-13); --fm-lh-14: var(--ui-lh-14); --fm-lh-16: var(--ui-lh-16); --fm-lh-20: var(--ui-lh-20);
   --fm-sp-1: var(--ui-sp-1); --fm-sp-2: var(--ui-sp-2); --fm-sp-3: var(--ui-sp-3); --fm-sp-4: var(--ui-sp-4); --fm-sp-5: var(--ui-sp-5); --fm-sp-6: var(--ui-sp-6); --fm-sp-8: var(--ui-sp-8);
@@ -87,10 +87,10 @@
 .finder-winctl { display: flex; gap: 4px; padding-right: 4px; flex: none; }
 /* 复用 .tc-* 类名（与其它窗口同一套选择器，测试与关闭逻辑不变），在文件窗口里改成 28×28 r8 */
 .finder-winctl .tc {
-  width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent;
+  width: 28px; height: 28px; border: 0; border-radius: var(--ui-r-row); background: transparent;
   display: grid; place-items: center; color: var(--fm-text-2);
 }
-.finder-winctl .tc:focus-visible { outline: 2px solid var(--fm-accent); outline-offset: -2px; border-radius: 6px; }
+.finder-winctl .tc:focus-visible { outline: 2px solid var(--fm-accent); outline-offset: -2px; border-radius: var(--ui-r-ctl); }
 .finder-winctl .tc:hover { background: var(--fm-hover); color: var(--fm-text); }
 .finder-winctl .tc:active { background: var(--fm-press); }
 .finder-winctl .tc-close:hover { background: var(--fm-danger); color: #fff; }
@@ -114,13 +114,13 @@
 .finder-toolbar .tb-btn:active:not(:disabled) { background: var(--fm-press); }
 /* 禁用态按设计稿叠 opacity .42（不再只换灰）：底色/图标与可用态同源，只整体降透明。
    暗色下禁用/可用的相对亮度差见 docs/design/design-fix-r4.md 实测。 */
-.finder-toolbar .tb-btn:disabled { opacity: .42; color: var(--fm-text); background: transparent; cursor: default; }
+.finder-toolbar .tb-btn:disabled { opacity: var(--ui-disabled-opacity); color: var(--fm-text); background: transparent; cursor: default; }
 .finder-toolbar .tb-btn:focus-visible { outline: 2px solid var(--fm-focus); outline-offset: 2px; }
 .finder-toolbar .tb-btn .tb-ico { display: inline-flex; flex: none; width: 16px; height: 16px; align-items: center; justify-content: center; }
 .finder-toolbar .tb-btn .tb-label { white-space: nowrap; }
 /* 上传进行中：按钮底部带一条进度条（进度值由 --up 传入） */
 .finder-toolbar .tb-btn.is-uploading::after {
-  content: ''; position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px; border-radius: 1px;
+  content: ''; position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px; border-radius: var(--ui-r-pill);
   background: linear-gradient(to right, var(--fm-accent) var(--up, 0%), rgba(0,0,0,.08) var(--up, 0%));
 }
 
@@ -132,7 +132,8 @@
 }
 .finder-toolbar .tb-new:hover:not(:disabled) { background: var(--fm-accent-hover); }
 .finder-toolbar .tb-new:active:not(:disabled) { background: var(--fm-accent-press); }
-.finder-toolbar .tb-new:disabled { opacity: .42; background: var(--fm-stroke-2); color: #FFFFFF; }
+/* 主按钮禁用不保留填充：与次要按钮同一套（透明底 + 同源文字 + .42） */
+.finder-toolbar .tb-new:disabled { opacity: var(--ui-disabled-opacity); background: transparent; color: var(--fm-text); border-color: transparent; }
 /* 新建是 accent 底，accent 环压在 accent 上几乎看不见 —— 设计稿用白环 */
 .finder-toolbar .tb-new:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
 .finder-toolbar .tb-new .tb-ico { display: inline-flex; flex: none; }
@@ -162,7 +163,7 @@
 .crumbs-box:hover { border-color: var(--fm-stroke-2); background: var(--fm-surface); }
 .crumbs { display: flex; align-items: center; list-style: none; margin: 0; padding: 0; min-width: 0; flex: 1; overflow: hidden; height: 100%; gap: 0; }
 .crumbs li { display: flex; align-items: center; flex: none; }
-.crumb { height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: none; white-space: nowrap; font-size: var(--fm-fs-13); color: var(--fm-text-2); }
+.crumb { height: 22px; padding: 0 6px; border: 0; border-radius: var(--fm-r-sm); background: none; white-space: nowrap; font-size: var(--fm-fs-13); color: var(--fm-text-2); }
 .crumb:hover { background: var(--fm-hover); color: var(--fm-text); }
 .crumb:active { background: var(--fm-press); }
 .crumb:focus-visible { outline: 2px solid var(--fm-focus); outline-offset: 1px; }
@@ -182,7 +183,7 @@
 .finder-toolbar .finder-search input:focus { box-shadow: none; border: 0; }
 .finder-toolbar .finder-search input::placeholder { color: var(--fm-text-3); }
 .finder-toolbar .finder-search .search-ico { display: inline-flex; flex: none; color: var(--fm-text-3); }
-.finder-toolbar .finder-search .search-clear { width: 24px; height: 24px; min-width: 24px; display: inline-flex; align-items: center; justify-content: center; color: var(--fm-text-3); border-radius: 4px; }
+.finder-toolbar .finder-search .search-clear { width: 24px; height: 24px; min-width: 24px; display: inline-flex; align-items: center; justify-content: center; color: var(--fm-text-3); border-radius: var(--fm-r-sm); }
 .finder-toolbar .finder-search .search-clear:hover { color: var(--fm-text); background: var(--fm-hover); }
 
 /* 窄窗折叠（lab-opt：上传 / 查看 的文字标签） */
@@ -213,7 +214,7 @@
    12px 正文要 4.5:1。同色系降一阶到 #5E594F = 5.49:1（暗色 7.18:1）—— 对设计稿的有意偏离。 */
 .side-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .sb-item {
-  display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px;
+  display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: var(--ui-r-row);
   background: transparent; text-align: left; width: 100%; font-size: var(--fm-fs-13); color: var(--fm-text); position: relative;
 }
 .sb-item:hover { background: var(--fm-hover); }
@@ -228,8 +229,8 @@
 /* 底部存储空间计量条 */
 .storage { margin-top: auto; padding: 12px 10px 4px; }
 .storage-h { font-size: var(--fm-fs-12); color: var(--fm-text-2); margin-bottom: 8px; display: flex; justify-content: space-between; }
-.cap { height: 6px; border-radius: 3px; background: var(--fm-stroke); overflow: hidden; }
-.cap > i { display: block; height: 100%; width: 0; background: var(--fm-accent); border-radius: 3px; }
+.cap { height: 6px; border-radius: var(--ui-r-pill); background: var(--fm-stroke); overflow: hidden; }
+.cap > i { display: block; height: 100%; width: 0; background: var(--fm-accent); border-radius: var(--ui-r-pill); }
 .storage-m { font-size: var(--fm-fs-12); line-height: var(--fm-lh-12); color: var(--fm-text-2); margin-top: 8px; }
 
 /* ============ 内容区（阶段 B：图标视图 / 列表视图 / 空状态） ============ */
@@ -262,7 +263,10 @@
 .finder-win .btn:hover:not(:disabled) { background: var(--fm-content); border-color: var(--fm-stroke-2); }
 .finder-win .btn:active:not(:disabled) { background: var(--fm-bar); border-color: var(--fm-stroke-2); }
 .finder-win .btn:focus-visible { outline: 2px solid var(--fm-focus); outline-offset: 2px; }
-.finder-win .btn:disabled { color: var(--fm-text-dis); background: var(--fm-bar); border-color: var(--fm-stroke); cursor: default; }
+.finder-win .btn:disabled, .finder-win .btn.btn-primary:disabled {
+  color: var(--fm-text); background: transparent; border-color: var(--fm-stroke);
+  opacity: var(--ui-disabled-opacity); cursor: default;
+}
 .finder-win .btn.btn-primary {
   background: var(--fm-accent-solid); border-color: transparent; color: var(--fm-on-accent); font-weight: 500;
 }
@@ -285,7 +289,7 @@
      = 108 / 128。选定块上下留白 = 13 / 11（差 2px）；旧 min-height:120 会在
      一行名称下方多出 12px（名称到底边从 11 变 23），那就是看到的那截“死底”。 */
   padding: 12px 8px 10px; text-align: center;
-  border: 1px solid transparent; border-radius: 10px; cursor: default;
+  border: 1px solid transparent; border-radius: var(--ui-r-cell); cursor: default;
 }
 .v-icons .item:hover { background: var(--fm-hover); }
 .v-icons .item.selected, .v-icons .item[aria-selected="true"] { background: var(--fm-sel); border-color: var(--fm-sel-line); }
@@ -308,7 +312,7 @@
 }
 .v-list .item {
   display: grid; grid-template-columns: minmax(200px, 1fr) 160px 140px 96px;
-  align-items: center; height: 40px; border-radius: 8px; padding: 0;
+  align-items: center; height: 40px; border-radius: var(--ui-r-row); padding: 0;
   flex: none; /* 列表容器是 flex column：不加 flex:none 时窗口一矮，行会被压到 <40px */
   border: 1px solid transparent;
 }
@@ -321,11 +325,11 @@
 
 /* 选中：浅底 + 强调描边；相邻多选合并成一块圆角（块内无描边） */
 .v-list .item.sel { background: var(--fm-sel); border-color: var(--fm-sel-line); }
-.v-list .item.sel.sel-top { border-radius: 8px 8px 0 0; border-bottom-color: transparent; }
+.v-list .item.sel.sel-top { border-radius: var(--ui-r-row) var(--ui-r-row) 0 0; border-bottom-color: transparent; }
 .v-list .item.sel.sel-mid { border-radius: 0; border-top-color: transparent; border-bottom-color: transparent; }
 .v-list .item.sel.sel-bot { border-radius: 0 0 8px 8px; border-top-color: transparent; }
 .v-list .item.sel.sel-mid, .v-list .item.sel.sel-bot { margin-top: -1px; }
-.v-list .item.sel.sel-top.sel-bot { border-radius: 8px; border-bottom-color: var(--fm-sel-line); }
+.v-list .item.sel.sel-top.sel-bot { border-radius: var(--ui-r-row); border-top-color: var(--fm-sel-line); border-bottom-color: var(--fm-sel-line); }
 
 /* 列头：高 36、每列右 1px 分栏线、小字号、排序箭头 10px */
 .colhead {
@@ -344,7 +348,7 @@
 
 /* ---------- 就地重命名 ---------- */
 .rename-input {
-  min-width: 0; height: 24px; padding: 0 6px; border: 1px solid var(--fm-accent); border-radius: var(--fm-r-sm);
+  min-width: 0; height: var(--ui-input-h-sm); padding: 0 6px; border: 1px solid var(--fm-accent); border-radius: var(--fm-r-sm);
   background: var(--fm-flyout); outline: none; font-size: var(--fm-fs-13); color: var(--fm-text); box-shadow: 0 0 0 3px var(--fm-accent-soft);
 }
 /* 全局 input:focus（0,1,1）高于 .rename-input（0,1,0）：在 Finder 作用域内把聚焦态
@@ -373,7 +377,7 @@
 .fm-menu-root { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
 .fm-menu {
   position: fixed; min-width: 200px; max-width: 300px; padding: 6px;
-  background: var(--fm-flyout); border: 1px solid var(--fm-stroke); border-radius: 12px;
+  background: var(--fm-flyout); border: 1px solid var(--fm-stroke); border-radius: var(--ui-r-panel);
   box-shadow: var(--fm-shadow-fly); animation: fm-menu-in var(--fm-dur) var(--fm-ease); pointer-events: auto;
   /* 装不下时锁 max-height（由 FinderMenu 量出可用高度后内联）并面板内滚动：
      上翻绝不盖住工具栏，也不会被裁掉一半。 */
@@ -383,7 +387,7 @@
 /* 面包屑折叠「…」：与普通 crumb 同一套尺寸，点开折叠段菜单 */
 .crumb-edit {
   width: 22px; height: 22px; flex: none; display: inline-grid; place-items: center;
-  border: 0; border-radius: 6px; background: transparent; color: var(--fm-text-3); cursor: default;
+  border: 0; border-radius: var(--ui-r-ctl); background: transparent; color: var(--fm-text-3); cursor: default;
 }
 .crumb-edit:hover { background: var(--fm-hover); color: var(--fm-text); }
 .crumb-edit:focus-visible { outline: 2px solid var(--fm-focus); outline-offset: 1px; }
@@ -391,20 +395,20 @@
 .crumb-more:hover { color: var(--fm-text) !important; }
 .fm-mi {
   display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px;
-  border: 0; border-radius: 8px; background: none; text-align: left; white-space: nowrap;
+  border: 0; border-radius: var(--ui-r-row); background: none; text-align: left; white-space: nowrap;
   font-size: var(--fm-fs-13); color: var(--fm-text);
 }
 .fm-mi:hover:not(:disabled), .fm-mi:focus-visible, .fm-mi.active { background: var(--fm-hover); }
 .fm-mi:active:not(:disabled) { background: var(--fm-press); }
-.fm-mi:disabled, .fm-mi[aria-disabled="true"] { opacity: .42; color: var(--fm-text); background: none; cursor: default; }
+.fm-mi:disabled, .fm-mi[aria-disabled="true"] { opacity: var(--ui-disabled-opacity); color: var(--fm-text); background: none; cursor: default; }
 .fm-mi.danger { color: var(--fm-danger); }
 .fm-mi.danger:hover:not(:disabled), .fm-mi.danger.active { background: var(--fm-danger-soft); }
 .fm-mi-ic { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
 .fm-mi-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .fm-mi-kbd { color: var(--fm-text-3); font-size: var(--fm-fs-12); margin-left: 16px; }
 .fm-mi-sub { color: var(--fm-text-3); display: inline-flex; flex: none; transform: rotate(-90deg); }
-.fm-mi-sep { height: 1px; background: var(--fm-stroke); margin: 5px 4px; }
-.fm-mi-head { padding: 6px 10px 2px; font-size: var(--fm-fs-12); color: var(--fm-text-3); }
+.fm-mi-sep { height: 1px; background: var(--fm-stroke); margin: 4px; }
+.fm-mi-head { padding: 4px 10px; font-size: var(--fm-fs-12); color: var(--fm-text-3); }
 
 /* ============ 状态栏 ============ */
 .finder-statusbar {
@@ -417,14 +421,14 @@
 .finder-toast {
   position: absolute; left: 50%; bottom: 52px; z-index: 60; display: flex; align-items: center; gap: 10px;
   max-width: min(480px, 84%); padding: 8px 8px 8px 16px; background: var(--fm-flyout); border: 1px solid var(--fm-stroke);
-  border-radius: 12px; box-shadow: var(--fm-shadow-fly); transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+  border-radius: var(--ui-r-panel); box-shadow: var(--fm-shadow-fly); transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
   transition: opacity var(--fm-dur), transform var(--fm-dur) var(--fm-ease); font-size: var(--fm-fs-13);
 }
 .finder-toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .finder-toast .toast-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.finder-toast .toast-act { color: var(--fm-accent-text); font-weight: 600; width: auto; padding: 0 8px; height: 28px; display: inline-flex; align-items: center; border-radius: var(--fm-r-sm); flex: none; }
+.finder-toast .toast-act { color: var(--fm-accent-text); font-weight: 600; width: auto; padding: 0 8px; height: var(--ui-ctl-h-md); display: inline-flex; align-items: center; border-radius: var(--fm-r-sm); flex: none; }
 .finder-toast .toast-act:hover { background: var(--fm-hover); }
-.finder-toast .toast-x { width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--fm-r-sm); color: var(--fm-text-2); }
+.finder-toast .toast-x { width: var(--ui-ctl-h-md); height: var(--ui-ctl-h-md); flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--fm-r-sm); color: var(--fm-text-2); }
 .finder-toast .toast-x:hover { background: var(--fm-hover); color: var(--fm-text); }
 
 .finder-path-err {

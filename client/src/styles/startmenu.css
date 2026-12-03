@@ -16,7 +16,7 @@
 @keyframes sm-in { from { opacity: 0; transform: translateY(8px); } }
 
 /* 搜索框 */
-.sm-search { flex: none; padding: 14px 16px 8px; }
+.sm-search { flex: none; padding: 16px 16px 8px; }
 .sm-search-field {
   display: flex; align-items: center; gap: 8px; height: var(--ui-ctl-h); padding: 0 12px;
   border-radius: var(--ui-r-ctl); border: 1px solid var(--ui-stroke);
@@ -45,7 +45,7 @@
 .sm-pinned { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 4px; }
 .sm-app {
   display: flex; flex-direction: column; align-items: center; gap: 7px;
-  padding: 10px 4px 9px; border-radius: var(--ui-r-row); border: 1px solid transparent;
+  padding: 10px 4px 8px; border-radius: var(--ui-r-row); border: 1px solid transparent;
   color: var(--ui-text);
 }
 .sm-app svg { flex: none; color: var(--ui-accent); }
@@ -60,7 +60,7 @@
 .sm-recents { display: flex; flex-direction: column; gap: 1px; }
 .sm-recent {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ui-row-h);
-  padding: 7px 9px; border-radius: var(--ui-r-row); color: var(--ui-text); text-align: left;
+  padding: 8px; border-radius: var(--ui-r-row); color: var(--ui-text); text-align: left;
 }
 .sm-recent:hover { background: var(--ui-hover); }
 .sm-recent.sel { background: var(--ui-accent-soft); }
@@ -78,7 +78,7 @@
 .sm-results { display: flex; flex-direction: column; gap: 1px; }
 .sm-result {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ui-row-h);
-  padding: 8px 9px; border-radius: var(--ui-r-row); color: var(--ui-text); text-align: left;
+  padding: 8px; border-radius: var(--ui-r-row); color: var(--ui-text); text-align: left;
 }
 .sm-result:hover { background: var(--ui-hover); }
 .sm-result.sel { background: var(--ui-accent-soft); }
@@ -102,7 +102,7 @@
 /* 底部账户区 */
 .sm-footer {
   flex: none; display: flex; align-items: center; gap: 8px;
-  padding: 10px 14px; border-top: 1px solid var(--ui-stroke); background: var(--ui-panel);
+  padding: 10px 16px; border-top: 1px solid var(--ui-stroke); background: var(--ui-panel);
 }
 .sm-avatar { width: 28px; height: 28px; font-size: 13px; flex: none; }
 .sm-user {
@@ -120,7 +120,7 @@
 .sm-plugins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; }
 .sm-plugin-app {
   display: flex; align-items: center; gap: 9px; min-width: 0; min-height: var(--ui-row-h);
-  padding: 7px 9px; border-radius: var(--ui-r-row); border: 1px solid transparent;
+  padding: 8px; border-radius: var(--ui-r-row); border: 1px solid transparent;
   color: var(--ui-text); text-align: left;
 }
 .sm-plugin-app:hover { background: var(--ui-hover); }
@@ -131,5 +131,5 @@
 }
 .sm-plugin-kind {
   flex: none; font-size: 10px; font-weight: 600; color: var(--ui-text-2);
-  background: var(--hover); padding: 1px 6px; border-radius: 8px;
+  background: var(--hover); padding: 1px 6px; border-radius: var(--ui-r-row);
 }
