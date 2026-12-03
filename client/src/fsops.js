@@ -289,7 +289,8 @@ export function openWithPlugin(pluginId, fileRel) {
   if (existing) { focusWindow(existing.id); return existing.id; }
   api.addRecent(rel, basename(rel)).catch(() => {});
   return openWindow(PLUGIN_WINDOW, { pluginId, fileRel: rel }, {
-    title: app.name,
+    // 文件关联窗口的标题从第一帧就是目标文件名：不再先显示插件名、等插件 setTitle 再改
+    title: rel ? basename(rel) : app.name,
     size: app.size,
     // 窗口身份 = 插件 + 文件：换一个文件就是另一个窗口，不会被 multi:false 误判成「同一个」
     match: (w) => w.props?.pluginId === pluginId && (w.props?.fileRel || '') === rel,

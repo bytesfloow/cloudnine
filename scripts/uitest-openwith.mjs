@@ -315,13 +315,29 @@ async function main() {
     await sleep(200);
   };
 
+  // 插件窗口现在是「注入了 __CN_BOOT__ 的 blob: 页面」，frame.url() 不再含 /pa/；
+  // 用注入的 <base> 判断它属于哪个插件（base 指回服务端签名 entryUrl）。
+  const frameBase = (f) => f.evaluate(() => {
+    const base = document.querySelector('base')?.href || '';
+    return base || location.href;
+  }).catch(() => '');
   const pluginFrame = async (pluginId) => {
     for (let i = 0; i < 60; i++) {
-      const f = page.frames().find((x) => x.url().includes('/pa/') && x.url().includes(`/${pluginId}/`));
-      if (f) return f;
+      for (const f of page.frames().filter((x) => x !== page.mainFrame())) {
+        const href = await frameBase(f);
+        if (href && href.includes(`/${pluginId}/`)) return f;
+      }
       await sleep(200);
     }
     return null;
+  };
+  const pluginFramesOf = async (pluginId) => {
+    const out = [];
+    for (const f of page.frames().filter((x) => x !== page.mainFrame())) {
+      const href = await frameBase(f);
+      if (href && href.includes(`/${pluginId}/`)) out.push(f);
+    }
+    return out;
   };
 
   // 等探针页面进入就绪状态，并取回它拿到的 file 对象 + 读到的内容
@@ -476,7 +492,7 @@ async function main() {
   const winsAfterJson = await windowSnapshot();
   check('只有一个窗口，且不含内置编辑器', winsAfterJson.length === 1 && !winsAfterJson[0].editor,
     JSON.stringify(winsAfterJson));
-  check('窗口标题 = 插件名（未标脏时没有 *）', winsAfterJson[0]?.title === '文件关联探针', winsAfterJson[0]?.title);
+  check('窗口标题 = 目标文件名（首帧就是 data.json，未标脏没有 *）', winsAfterJson[0]?.title === 'data.json', winsAfterJson[0]?.title);
   const stJson = await probeState('filelink-probe');
   check('cn:init 的 file.rel 与真实路径一致（data.json）', stJson?.file?.rel === 'data.json', JSON.stringify(stJson?.file));
   check('file.name / file.ext 正确', stJson?.file?.name === 'data.json' && stJson?.file?.ext === '.json',
@@ -575,7 +591,7 @@ async function main() {
   const finderWins = await windowSnapshot();
   const fFrame = await probeState('filelink-probe');
   check('文件管理器内双击 .json → 打开插件窗口（不再进内置编辑器）',
-    !!fFrame && finderWins.some((w) => w.plugin.includes('/filelink-probe/')), JSON.stringify(finderWins));
+    !!fFrame && finderWins.some((w) => w.plugin && w.title === 'data.json'), JSON.stringify(finderWins));
   check('文件管理器内双击打开的 file.rel = data.json', fFrame?.file?.rel === 'data.json', JSON.stringify(fFrame?.file));
   check('文件管理器内双击打开也能读到原文', /cloudnine-json-probe/.test(fFrame?.content || ''),
     (fFrame?.content || '').slice(0, 60));
@@ -592,7 +608,7 @@ async function main() {
   await dirtyFrame.click('#dirty-on');
   await sleep(500);
   const dirtyTitle = await page.evaluate(() => (document.querySelector('.window .window-title')?.innerText || '').trim());
-  check('markDirty(true) 后标题前带 *', dirtyTitle.startsWith('*') && /文件关联探针/.test(dirtyTitle), dirtyTitle);
+  check('markDirty(true) 后标题前带 *', dirtyTitle.startsWith('*') && /data\.json/.test(dirtyTitle), dirtyTitle);
   await shot('e-脏状态-标题星号');
 
   // ui.close 在脏状态下被拒（宿主不替用户丢数据）
@@ -637,7 +653,7 @@ async function main() {
   const twoWins = await windowSnapshot();
   check('两个不同文件的两个插件窗口同时存在', twoWins.length === 2 && twoWins.every((w) => w.plugin),
     JSON.stringify(twoWins.map((w) => w.plugin)));
-  const probeFrames = page.frames().filter((f) => f.url().includes('/filelink-probe/'));
+  const probeFrames = await pluginFramesOf('filelink-probe');
   // 在 iframe 里直接派发 DOM 点击：两个窗口会互相遮挡，按坐标点会打到上面那个
   for (const f of probeFrames) {
     await f.evaluate(() => document.getElementById('dirty-on')?.click()).catch(() => {});
@@ -672,7 +688,7 @@ async function main() {
 
   const taskbarClose = async () => {
     await page.evaluate(() => {
-      const b = [...document.querySelectorAll('.tb-win')].find((x) => /文件关联探针/.test(x.innerText));
+      const b = [...document.querySelectorAll('.tb-win')].find((x) => /data\.json/.test(x.innerText));
       if (!b) return;
       const r = b.getBoundingClientRect();
       b.dispatchEvent(new MouseEvent('contextmenu', {
