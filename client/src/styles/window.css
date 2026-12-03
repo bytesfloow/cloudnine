@@ -10,8 +10,14 @@
    Finder 与普通窗口统一使用 --ui-shadow-window-focus（R2 解除聚焦阴影像素锁）。 */
 .window.focused { box-shadow: var(--ui-shadow-window-focus); }
 .window.minimized { display: none; }
-/* 最大化 / 贴边：外壳不再画圆角与外阴影，避免屏幕四角露出壁纸缝 */
+/* 最大化 / 贴边：外壳不再画圆角与外阴影，避免屏幕四角露出壁纸缝。
+   贴左/贴右只保留“远离屏幕边缘”的两个角为 16px，靠屏幕边的角一律 0；
+   描边只留内侧一条，外阴影归零（SHELL-13）。 */
 .window.maximized, .window.maximized.focused { border-radius: 0; border-color: transparent; box-shadow: none; }
+.window.snapped, .window.snapped.focused { box-shadow: none; }
+.window.snapped.snap-left { border-radius: 0 var(--ui-r-window) var(--ui-r-window) 0; border-color: transparent var(--ui-window-line) transparent transparent; }
+.window.snapped.snap-right { border-radius: var(--ui-r-window) 0 0 var(--ui-r-window); border-color: transparent transparent transparent var(--ui-window-line); }
+.window.snapped .finder-clip { border-radius: inherit; }
 
 /* 桌面/窗口的界面文字不参与浏览器原生拖选。
    双击打开文件夹时窗口在 dblclick 里同步挂载，若紧接着按住左键甩鼠标，
@@ -77,7 +83,7 @@
 /* ============ 窗口内菜单（规格 §1.6） ============ */
 /* 终端标签栏 ∨ / 记事本 文件·编辑：按钮只摆下拉，弹层与样式复用全局 ContextMenu */
 .winmenu-btn {
-  height: var(--ui-ctl-h-sm); padding: 0 9px; border-radius: var(--ui-r-ctl); display: inline-flex; align-items: center;
+  height: var(--ui-ctl-h-sm); padding: 0 8px; border-radius: var(--ui-r-ctl); display: inline-flex; align-items: center;
   gap: 4px; color: var(--ui-text); font-size: var(--ui-fs-13); white-space: nowrap; flex: none;
 }
 .winmenu-btn:hover { background: var(--ui-hover); }

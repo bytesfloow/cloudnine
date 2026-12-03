@@ -34,15 +34,39 @@
   --ui-r-cell: 10px;    /* 格子：桌面 / 图标视图 */
   --ui-r-panel: 12px;   /* 面板：菜单 / 对话框 / 开始菜单 / 托盘弹层 / Toast */
   --ui-r-window: 16px;  /* 窗口外壳 */
+  --ui-r-pill: 999px;   /* 胶囊 / 圆点（开关轨道、Home 条、圆形徽标） */
 
-  /* ---------- 控件高度 / 行高 ---------- */
+  /* ---------- 控件高度 / 行高（控件只有三档：32 / 28 / 24） ---------- */
   --ui-ctl-h: 32px;     /* 标准按钮 / 输入框 / 搜索框 */
-  --ui-control-sm: 26px; /* 显式紧凑档：传输/编辑器/预览等密集工具条 */
+  --ui-ctl-h-md: 28px;  /* 紧凑按钮：传输 / 设置列表操作 / 预览底栏 */
+  --ui-control-sm: var(--ui-ctl-h-md); /* 旧名：显式紧凑档，指向 28 */
   --ui-control-sm-lh: 18px;
   --ui-row-h: 36px;     /* 菜单行 / 列表头 / 列表行 */
   --ui-title-h: 48px;   /* 窗口标题栏 */
   --ui-status-h: 36px;  /* 状态栏 / 侧栏项 */
-  --ui-ctl-h-sm: 24px;  /* 内联重命名等紧凑控件（Finder 基准 24） */
+  --ui-ctl-h-sm: 24px;  /* 内联重命名 / 状态栏图标按钮（Finder 基准 24） */
+  /* 输入类控件只有两档：标准 32 / 内联 24（与按钮档位分开命名，避免组件自己写高度） */
+  --ui-input-h: 32px;
+  --ui-input-h-sm: 24px;
+
+  /* ---------- 禁用态（全站一套：透明底 + 同源文字 + 整体 .42） ---------- */
+  --ui-disabled-opacity: .42;
+
+  /* ---------- 复选框 ---------- */
+  --ui-checkbox: 20px;
+  --ui-checkbox-r: 4px;
+
+  /* ---------- 表格（Finder 口径：表头 36 / 行 40 / 13px / r8） ---------- */
+  --ui-table-head-h: 36px;
+  --ui-table-row-h: 40px;
+  --ui-table-fs: 13px;
+  --ui-table-r: 8px;
+  /* 紧凑表档：仅用于归档包内清单等“扫读”场景；组件加 .table-compact 读取下面三个值。
+     --ui-table-compact 是档位标记（1 = 紧凑），默认 0 = Finder 标准表。 */
+  --ui-table-compact: 0;
+  --ui-table-compact-head-h: 28px;
+  --ui-table-compact-row-h: 32px;
+  --ui-table-compact-fs: 12px;
 
   /* ---------- 动效 ---------- */
   --ui-dur: 140ms;
@@ -51,7 +75,11 @@
   /* ---------- 材质：菜单层不透明、不模糊 ---------- */
   --ui-menu-blur: none;
 
-  /* ---------- 徽标 / 强调填充上的固定前景（两套主题同值） ---------- */
+  /* ---------- 徽标（全站一档 16 / 10px / 行高 16） / 强调填充上的固定前景 ---------- */
+  --ui-badge-h: 16px;
+  --ui-badge-fs: 10px;
+  --ui-badge-lh: 16px;
+  --ui-badge-r: 8px;
   --ui-badge-bg: #2F6BFF;
   --ui-badge-fg: #FFFFFF;
   /* 危险填充：两套主题都用更深一档，白字 5.2:1（暗色不用 #E06A5C 做实底） */

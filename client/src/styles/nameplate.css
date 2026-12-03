@@ -6,7 +6,7 @@
 .dialog.nameplate {
   width: 620px;
   /* 顶部留出一条只放关闭键的带宽：内容从 38px 开始，32px 的关闭键不会压住状态块 */
-  padding: 38px 24px 15px;
+  padding: 40px 24px 16px;
   position: relative;
 }
 .np-close {
@@ -38,7 +38,7 @@
 .np-cell {
   /* 凹进去的一块：用页面底色，和弹窗表面（--menu-bg）拉开一档 */
   background: var(--bg); border: 1px solid var(--line);
-  border-radius: var(--radius-win); padding: 10px 12px 11px;
+  border-radius: var(--ui-r-panel); padding: 10px 12px 12px;
   min-width: 0;
 }
 .np-label {
@@ -56,12 +56,12 @@
   font-size: 11px; color: var(--text-2); margin-top: 4px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.np-bar { height: 3px; border-radius: 2px; background: var(--line); margin-top: 7px; overflow: hidden; }
-.np-fill { height: 100%; min-width: 4px; border-radius: 2px; background: var(--accent); transition: width .3s ease; }
+.np-bar { height: 3px; border-radius: var(--ui-r-pill); background: var(--line); margin-top: 7px; overflow: hidden; }
+.np-fill { height: 100%; min-width: 4px; border-radius: var(--ui-r-pill); background: var(--accent); transition: width .3s ease; }
 .np-fill.warn { background: var(--warn-fill); }
 .np-fill.danger { background: var(--danger); }
 .np-dot {
-  width: 8px; height: 8px; border-radius: 50%; flex: none;
+  width: 8px; height: 8px; border-radius: var(--ui-r-pill); flex: none;
   background: var(--ok-2); box-shadow: 0 0 0 3px var(--ok-soft);
 }
 .np-dot.bad { background: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
@@ -73,7 +73,7 @@
 }
 .np-meta-item {
   display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: none;
-  padding: 2px 0; border-radius: 3px;
+  padding: 2px 0; border-radius: var(--ui-r-ctl);
   font-family: var(--mono); font-size: 11px; color: var(--text-2);
 }
 .np-meta-item:hover { color: var(--text); }

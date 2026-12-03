@@ -1,7 +1,7 @@
 /* ============ 启动 / 认证页 ============ */
 .boot-screen { height: 100%; display: flex; align-items: center; justify-content: center; background: var(--wallpaper); }
 .boot-spinner {
-  width: 26px; height: 26px; border-radius: 50%;
+  width: 26px; height: 26px; border-radius: var(--ui-r-pill);
   border: 3px solid var(--spinner-track); border-top-color: var(--accent-text);
   animation: spin .8s linear infinite;
 }
@@ -13,26 +13,32 @@
 }
 .auth-card {
   width: 380px; max-width: 94vw; max-height: 92vh; overflow: auto;
-  background: var(--menu-bg);
-  border: 1px solid var(--win-border); border-radius: var(--radius-win);
-  box-shadow: var(--shadow-modal); padding: 34px 30px; text-align: center;
+  background: var(--ui-menu);
+  border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
+  box-shadow: var(--ui-shadow-menu); padding: 32px; text-align: center;
 }
-.auth-logo, .auth-avatar { font-size: 44px; margin-bottom: 10px; }
-.auth-card h1 { font-size: 19px; font-weight: 700; margin-bottom: 6px; }
-.auth-sub { color: var(--text-2); font-size: 12.5px; margin-bottom: 18px; }
-.auth-err { color: var(--danger-text); font-size: 12.5px; margin: 8px 0; }
-.auth-version { color: var(--text-2); font-size: 11px; margin-top: 14px; }
+/* 头像 / 标识：矢量线性图标（不再是 emoji），底与图标同 Finder 的面板语言 */
+.auth-logo, .auth-avatar {
+  width: 56px; height: 56px; margin: 0 auto 12px; border-radius: var(--ui-r-panel);
+  display: grid; place-items: center;
+  background: var(--ui-accent-soft); color: var(--ui-accent-text);
+}
+.auth-card h1 { font-size: var(--ui-fs-20); line-height: var(--ui-lh-20); font-weight: 700; margin-bottom: 6px; }
+.auth-sub { color: var(--text-2); font-size: var(--ui-fs-13); margin-bottom: 18px; }
+.auth-err { color: var(--danger-text); font-size: var(--ui-fs-13); margin: 8px 0; }
+.auth-version { color: var(--text-2); font-size: var(--ui-fs-12); margin-top: 14px; }
 .field { display: block; text-align: left; margin: 12px 0; }
-.field > span { display: block; font-size: 12px; color: var(--text-2); margin-bottom: 5px; }
-.field input, .field select, .field textarea { width: 100%; padding: 8px 10px; }
+.field > span { display: block; font-size: var(--ui-fs-12); color: var(--text-2); margin-bottom: 4px; }
+.field input, .field select, .field textarea { width: 100%; }
+.field textarea { padding: 8px 10px; }
 /* 复选框行：提高特异性，避免被 .field > span 的块级标题样式覆盖 */
 .check-row, .field > span.check-row {
   display: flex; align-items: center; gap: 8px;
-  font-size: 12.5px; color: var(--text-2); margin: 10px 0 2px; cursor: pointer;
+  font-size: var(--ui-fs-13); color: var(--text-2); margin: 12px 0 4px; cursor: pointer;
 }
-/* 复选框不受 .field input 的整行宽样式影响 */
+/* 复选框尺寸 / 选中样式统一在 base.css（20×20 r4，强调色实块 + 白勾） */
 .field input[type='checkbox'], .check-row input[type='checkbox'] {
-  width: 15px; height: 15px; flex: none; padding: 0; margin: 0; accent-color: var(--accent);
+  width: var(--ui-checkbox); height: var(--ui-checkbox); flex: none; padding: 0; margin: 0;
 }
 /* 下拉框：自绘箭头，与右边缘保持间距 */
 .field select {
@@ -41,9 +47,9 @@
   background-repeat: no-repeat;
   background-position: right 12px center;
 }
-.strength { display: flex; align-items: center; gap: 5px; margin: -4px 0 8px; }
-.strength i { width: 34px; height: 4px; border-radius: 2px; background: var(--accent); }
-.strength span { font-size: 11px; color: var(--text-2); }
+.strength { display: flex; align-items: center; gap: 4px; margin: -4px 0 8px; }
+.strength i { width: 32px; height: 4px; border-radius: var(--ui-r-pill); background: var(--accent); }
+.strength span { font-size: var(--ui-fs-12); color: var(--text-2); }
 /* 登录 / 初始化主按钮：并入全站控件族（32 高 / r6 / 14px），不再直角 36 */
 .btn-primary.wide, .auth-card .btn-primary {
   width: 100%; margin-top: 10px; height: var(--ui-ctl-h); padding: 0 16px;

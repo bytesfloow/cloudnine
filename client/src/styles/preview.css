@@ -9,7 +9,7 @@
 .preview-body > * { flex: 1; min-height: 0; }
 /* 统一操作条：缩放/旋转 + 下载/复制路径 收拢在一行 */
 .preview-actions {
-  flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 7px;
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px;
   border-top: 1px solid var(--line); background: var(--bar-bg);
 }
 .preview-sep { width: 1px; height: 16px; margin: 0 2px; background: var(--line); }
@@ -49,17 +49,12 @@
   overflow: auto; flex: 1;
 }
 .preview-csv { overflow: auto; padding: 12px; }
-.preview-csv table, .archive-table, .list-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.preview-csv th, .preview-csv td, .archive-table th, .archive-table td, .list-table th, .list-table td {
-  text-align: left; padding: 5px 9px; border-bottom: 1px solid var(--line); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.preview-csv th, .archive-table th, .list-table th { color: var(--text-2); font-size: 11.5px; position: sticky; top: 0; background: var(--panel-bg); }
 .preview-archive { overflow: auto; padding: 12px; }
 /* Office 预览模拟纸张：白纸黑字是文档本身的样子，不跟主题变（--paper-* 是固定色令牌） */
 .preview-office { overflow: auto; padding: 16px; background: var(--paper-bg); color: var(--paper-fg); }
 .preview-office table { border-collapse: collapse; }
 .preview-office td { border: 1px solid var(--paper-line); padding: 3px 8px; }
-.md-render { overflow: auto; padding: 14px 18px; line-height: 1.65; font-size: 13.5px; }
+.md-render { overflow: auto; padding: 16px 20px; line-height: 1.65; font-size: 13.5px; }
 .md-render h1, .md-render h2, .md-render h3 { margin: 14px 0 8px; }
 .md-render p { margin: 8px 0; }
 .md-render pre { background: var(--input-bg); padding: 10px; border-radius: var(--radius-win); overflow: auto; }
@@ -71,7 +66,7 @@
 .preview-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 30px; color: var(--text-2); }
 
 /* ============ 简介 ============ */
-.info-window { overflow: auto; padding: 14px 16px; }
+.info-window { overflow: auto; padding: 16px; }
 .info-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .info-head h3 { font-size: 14px; }
 .info-head p { color: var(--text-2); font-size: 11px; }

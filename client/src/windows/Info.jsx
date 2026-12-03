@@ -55,7 +55,7 @@ export default function InfoWindow({ win }) {
           <p className="mono ellipsis">/{stat.path}</p>
         </div>
       </div>
-      <table className="about-table">
+      <table className="ui-table about-table">
         <tbody>
           <tr><td>类型</td><td>{stat.type === 'dir' ? '文件夹' : stat.type === 'symlink' ? `软链接 → ${stat.target || '?'}` : '文件'}</td></tr>
           <tr><td>大小</td><td>{fmtSize(stat.size)}（{stat.size} 字节）</td></tr>

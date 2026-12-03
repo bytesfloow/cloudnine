@@ -434,7 +434,7 @@ function AboutPanel() {
       ) : !info ? (
         <div className="plug-loading"><span className="boot-spinner" /> 正在读取…</div>
       ) : (
-        <table className="about-table">
+        <table className="ui-table about-table">
           <tbody>
             <tr><td>当前用户</td><td>{s.user || '—'}</td></tr>
             <tr><td>站点名称</td><td>{info.siteName}</td></tr>

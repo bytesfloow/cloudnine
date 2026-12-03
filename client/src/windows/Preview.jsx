@@ -5,6 +5,7 @@ import { FileIcon } from '../icons.jsx';
 import { IconChevLeft, IconChevRight } from './finder/FinderIcons.jsx';
 import ImageViewer, { useImageView, MIN_ZOOM, MAX_ZOOM } from './ImageViewer.jsx';
 import { openInEditor } from '../fsops.js';
+import DataTable from '../components/DataTable.jsx';
 
 // 图片缩放/旋转工具组：预览窗口底部统一操作条与移动端预览共用
 // onDownload：移动端预览把「下载」并入本工具条（旋转右侧），桌面预览窗口不用
@@ -113,27 +114,35 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
     if (!text) return <Spin />;
     const sep = extname(path) === 'tsv' ? '\t' : ',';
     const rows = text.content.split('\n').slice(0, 1000).map((l) => l.split(sep));
+    const head = rows[0] || [];
+    const body = rows.slice(1).map((cells, i) => ({ i, cells }));
+    const columns = head.map((h, i) => ({
+      key: `c${i}`,
+      label: h || `列 ${i + 1}`,
+      sortValue: (r) => r.cells[i],
+      render: (r) => r.cells[i],
+    }));
     return (
       <div className="preview-csv">
-        <table>
-          <thead><tr>{rows[0]?.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
-          <tbody>{rows.slice(1).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
-        </table>
+        <DataTable columns={columns} rows={body} rowKey={(r) => r.i} ariaLabel="CSV 预览" />
       </div>
     );
   }
   if (cat === 'archive') {
+    const columns = [
+      { key: 'name', label: '包内路径', width: '78%', sortValue: (e) => e.name, render: (e) => e.name },
+      { key: 'size', label: '大小', width: '22%', align: 'right', sortValue: (e) => (e.dir ? -1 : e.size), render: (e) => (e.dir ? '—' : fmtSize(e.size)) },
+    ];
     return (
       <div className="preview-archive">
         {archiveEntries?.error ? <div className="preview-error">⚠️ {archiveEntries.error}</div> : (
-          <table className="archive-table">
-            <thead><tr><th>包内路径</th><th>大小</th></tr></thead>
-            <tbody>
-              {(archiveEntries || []).map((e, i) => (
-                <tr key={i}><td>{e.name}</td><td>{e.dir ? '—' : fmtSize(e.size)}</td></tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable
+            columns={columns}
+            rows={archiveEntries || []}
+            rowKey={(e, i) => `${i}:${e.name}`}
+            compact
+            ariaLabel="压缩包内清单"
+          />
         )}
       </div>
     );
@@ -156,7 +165,7 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
       <FileIcon name={path} type="file" size={64} />
       <h3>{basename(path)}</h3>
       {stat && (
-        <table className="about-table">
+        <table className="ui-table about-table">
           <tbody>
             <tr><td>大小</td><td>{fmtSize(stat.size)}</td></tr>
             <tr><td>修改时间</td><td>{fmtTime(stat.mtimeMs)}</td></tr>

@@ -1,0 +1,79 @@
+/* ============================================================================
+   数据表 / 键值表 · Finder 列表口径（R3 / APPS-17 + APPS-19）
+   ----------------------------------------------------------------------------
+   标准表：表头 36 / 行 40 / 13px / r8；hover / 选中 / 表头排序。
+   紧凑表：.table-compact 读取 --ui-table-compact-*（28 / 32 / 12），
+           只用于压缩包内清单这类“数量大、以扫读为主”的场景（见 docs）。
+   选中行四边都用 --ui-selection-line 描边（APPS-19），不再是缺一条边的块。
+   ============================================================================ */
+
+.ui-table-wrap { width: 100%; overflow: auto; }
+.ui-table.layout-auto { table-layout: auto; min-width: 720px; }
+.ui-table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  table-layout: fixed; font-size: var(--ui-table-fs); text-align: left;
+}
+.ui-table th {
+  position: sticky; top: 0; z-index: 1;
+  height: var(--ui-table-head-h); padding: 0;
+  background: var(--ui-content); color: var(--ui-text-3);
+  font-size: var(--ui-fs-12); font-weight: 500; text-align: left;
+  border-bottom: 1px solid var(--ui-stroke); white-space: nowrap;
+}
+.ui-table th + th { border-left: 1px solid var(--ui-stroke); }
+.ui-table th.is-right { text-align: right; }
+.ui-th-btn, .ui-th-label {
+  display: flex; align-items: center; gap: 4px; width: 100%; height: 100%;
+  padding: 0 12px; min-width: 0; color: inherit; font: inherit; text-align: inherit;
+}
+.ui-th-btn { cursor: pointer; }
+.ui-th-btn:hover { color: var(--ui-text); background: var(--ui-hover); }
+.ui-th-btn:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
+.ui-table th.is-right .ui-th-btn, .ui-table th.is-right .ui-th-label { justify-content: flex-end; }
+.ui-th-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-sort { display: inline-flex; flex: none; color: var(--ui-text-2); }
+.ui-sort svg { width: 10px; height: 10px; }
+
+.ui-table td {
+  height: var(--ui-table-row-h); padding: 0 12px;
+  border-bottom: 1px solid var(--ui-stroke);
+  color: var(--ui-text-2); font-size: var(--ui-table-fs);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ui-table td:first-child { color: var(--ui-text); }
+.ui-table td.is-right { text-align: right; }
+.ui-table tbody tr { cursor: default; }
+.ui-table tbody tr:hover td { background: var(--ui-hover); }
+.ui-table tbody tr:hover td:first-child { border-radius: var(--ui-table-r) 0 0 var(--ui-table-r); }
+.ui-table tbody tr:hover td:last-child { border-radius: 0 var(--ui-table-r) var(--ui-table-r) 0; }
+.ui-table tbody tr.is-selected td {
+  background: var(--ui-selection);
+  border-top: 1px solid var(--ui-selection-line);
+  border-bottom: 1px solid var(--ui-selection-line);
+}
+.ui-table tbody tr.is-selected td:first-child {
+  border-left: 1px solid var(--ui-selection-line);
+  border-radius: var(--ui-table-r) 0 0 var(--ui-table-r);
+}
+.ui-table tbody tr.is-selected td:last-child {
+  border-right: 1px solid var(--ui-selection-line);
+  border-radius: 0 var(--ui-table-r) var(--ui-table-r) 0;
+}
+
+/* 紧凑档：仅压缩包内清单等扫读场景 */
+.ui-table.table-compact { font-size: var(--ui-table-compact-fs); }
+.ui-table.table-compact th { height: var(--ui-table-compact-head-h); font-size: 11px; }
+.ui-table.table-compact td { height: var(--ui-table-compact-row-h); font-size: var(--ui-table-compact-fs); padding: 0 8px; }
+.ui-table.table-compact .ui-th-btn, .ui-table.table-compact .ui-th-label { padding: 0 8px; }
+
+/* 键值表（简介 / 关于）：与标准表同高，无表头；第一列 42% 固定 */
+.about-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--ui-table-fs); text-align: left; }
+.about-table td {
+  height: var(--ui-table-row-h); padding: 0 12px; border-bottom: 1px solid var(--ui-stroke);
+  overflow: hidden; text-overflow: ellipsis;
+}
+.about-table td:first-child { color: var(--ui-text-2); width: 42%; white-space: nowrap; }
+.about-table td:last-child { color: var(--ui-text); word-break: break-all; white-space: normal; }
+.about-table tr:hover td { background: var(--ui-hover); }
+.about-table tr:hover td:first-child { border-radius: var(--ui-table-r) 0 0 var(--ui-table-r); }
+.about-table tr:hover td:last-child { border-radius: 0 var(--ui-table-r) var(--ui-table-r) 0; }

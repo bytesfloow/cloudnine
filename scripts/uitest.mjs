@@ -2107,10 +2107,15 @@ try {
     check('全域无背景模糊（菜单层为不透明浮层，CSS 0 处 backdrop-filter）',
       blurScan.runtime.length === 0 && blurScan.cssHits === 0, JSON.stringify(blurScan));
 
-    // ② 字体栈：Segoe UI Variable Display → Segoe UI → system-ui → 微软雅黑
+    // ② 字体栈：R3 起全站（含外壳）统一 Finder 的 --ui-font
     const fontStack = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
-    check('字体栈以 Segoe UI Variable Display 起头并回退微软雅黑',
-      /^\s*"?Segoe UI Variable Display"?/.test(fontStack) && /Microsoft YaHei/.test(fontStack), fontStack);
+    const finderStack = await page.evaluate(() => {
+      const el = document.querySelector('.finder-win');
+      return el ? getComputedStyle(el).fontFamily : null;
+    });
+    check('全站字体栈 = Finder 字体栈（思源黑体优先，回退微软雅黑）',
+      /^\s*"?Source Han Sans SC"?/.test(fontStack) && /Microsoft YaHei/.test(fontStack)
+      && (!finderStack || finderStack === fontStack), `${fontStack} / finder=${finderStack}`);
 
     // ③ 圆角：窗口/弹层 8px，全局控件 4px（标题栏按钮是 Win11 方角例外）；
     //    文件管理器命令栏自 2026-11 起改用自己的一套令牌（V3 材质分层 --fx-radius = 10px），
