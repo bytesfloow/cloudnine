@@ -328,7 +328,16 @@ async function main() {
     await sleep(400);
   };
 
-  const pluginFrames = () => page.frames().filter((f) => f.url().includes('/pa/') && f.url().includes('/json/'));
+  // 插件窗口现在是首帧启动 blob: 页面：用 <base>（指回 /pa entryUrl）认插件
+  const frameHref = (f) => f.evaluate(() => document.querySelector('base')?.href || location.href).catch(() => '');
+  const pluginFrames = async () => {
+    const out = [];
+    for (const f of page.frames().filter((x) => x !== page.mainFrame())) {
+      const href = await frameHref(f);
+      if (href && href.includes('/json/')) out.push(f);
+    }
+    return out;
+  };
 
   const frameState = (f) => f.evaluate(() => (window.__json ? window.__json.state() : null)).catch(() => null);
 
@@ -336,7 +345,7 @@ async function main() {
   const frameOf = async (name, ms = 15000) => {
     const t0 = Date.now();
     while (Date.now() - t0 < ms) {
-      for (const f of pluginFrames()) {
+      for (const f of await pluginFrames()) {
         const st = await frameState(f);
         if (st && st.ready && st.name === name) return f;
       }
@@ -529,10 +538,28 @@ async function main() {
   });
   check('iframe sandbox 恰为 "allow-scripts allow-forms"（没有 allow-same-origin）',
     attrs?.sandbox === 'allow-scripts allow-forms', attrs?.sandbox);
-  check('iframe src 是服务端拼好的 entryUrl（/pa/<token>/json/index.html）',
-    /^\/pa\/[0-9a-f]{32}\/json\/index\.html$/.test(attrs?.src || ''), attrs?.src);
+  check('iframe src 是首帧启动页（blob:），base 是服务端拼好的 entryUrl（/pa/<token>/json/index.html）',
+    /^blob:/.test(attrs?.src || ''), attrs?.src);
+  const jsonBase = frame ? await frameHref(frame) : '';
+  check('插件启动页 base = 服务端 entryUrl（/pa/<token>/json/index.html）',
+    /\/pa\/[0-9a-f]{32}\/json\/index\.html$/.test(jsonBase), jsonBase);
   check('窗口初始尺寸取 manifest 的 980×660',
     Math.abs((attrs?.w || 0) - 980) <= 1 && Math.abs((attrs?.h || 0) - 660) <= 1, `${attrs?.w}×${attrs?.h}`);
+  const jsonToolbarUi = frame ? await frame.evaluate(() => {
+    // 隐藏容器是 sr-only（absolute 1×1 + clip）；子节点文本仍可被状态代码读取
+    const chip = document.getElementById('file-chip');
+    const r = chip ? chip.getBoundingClientRect() : null;
+    const topbar = document.querySelector('.topbar');
+    return {
+      hasChip: !!document.querySelector('.topbar .file-chip'),
+      nameW: r ? r.width : -1,
+      nameH: r ? r.height : -1,
+      first: topbar?.firstElementChild?.className || '',
+    };
+  }) : null;
+  check('顶栏不再重复显示文件名（窗口标题已显示），首个控件是视图切换',
+    jsonToolbarUi?.hasChip === false && jsonToolbarUi.nameW <= 1 && jsonToolbarUi.nameH <= 1
+    && /seg/.test(jsonToolbarUi.first || ''), JSON.stringify(jsonToolbarUi));
   const welcome = await frame.evaluate(() => ({
     visible: !document.getElementById('pane-welcome').hidden,
     text: document.getElementById('pane-welcome').innerText,
