@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   useStore, focusWindow, closeWindow, minimizeWindow, toggleMaxWindow, commitRect,
   applySnap, beginMoveFromSpecial,
@@ -140,17 +140,18 @@ export default function WindowFrame({ win, focused, children }) {
       document.removeEventListener('pointerup', onUp);
       document.removeEventListener('pointercancel', onCancel);
       hideSnapPreview();
-      setInteracting(false);
       const committed = zone;
       zone = null;
       // 吸附 / 最大化只在这里提交，拖动途中不落库
       if (committed) {
         el._drag = null;
         applySnap(win.id, committed);
-        return;
+      } else if (el._drag) {
+        commitRect(win.id, { x: el._drag.x, y: el._drag.y });
+        el._drag = null;
       }
-      if (el._drag) commitRect(win.id, { x: el._drag.x, y: el._drag.y });
-      el._drag = null;
+      // 先落库再摘 interacting：几何同步 effect 依赖这次状态变化把 DOM 写回 store 值
+      setInteracting(false);
     };
     // 指针被系统取消（如窗口失焦）：不提交吸附，但已拖到的位置要落下来
     const onCancel = () => {
@@ -158,10 +159,10 @@ export default function WindowFrame({ win, focused, children }) {
       document.removeEventListener('pointerup', onUp);
       document.removeEventListener('pointercancel', onCancel);
       hideSnapPreview();
-      setInteracting(false);
       zone = null;
       if (el._drag) commitRect(win.id, { x: el._drag.x, y: el._drag.y });
       el._drag = null;
+      setInteracting(false);
     };
     document.addEventListener('pointermove', onMove);
     document.addEventListener('pointerup', onUp);
@@ -194,8 +195,8 @@ export default function WindowFrame({ win, focused, children }) {
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
       document.removeEventListener('pointercancel', onCancel);
-      setInteracting(false);
       if (el._resize) { const r = el._resize; delete el._resize; commitRect(win.id, r); }
+      setInteracting(false);
     };
     // 指针被系统取消（窗口失焦 / 触控打断）：丢掉本次缩放，但必须把 interacting 摘掉，
     // 否则插件窗口里的 iframe 会一直 pointer-events:none（点不动）
@@ -211,9 +212,28 @@ export default function WindowFrame({ win, focused, children }) {
     document.addEventListener('pointercancel', onCancel);
   }
 
-  const style = rect.max
-    ? { left: 0, top: SHELL_TOP_H, width: '100vw', height: `calc(100vh - ${SHELL_BOTTOM_H}px)`, zIndex: win.z }
-    : { left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: win.z };
+  // 最大化：位置与尺寸一起由 CSS 跟着视口走（100vw / 100vh − 任务栏），
+  // 其它状态用 store 里的矩形。两种都收进同一个 geom 对象 —— 下面还要拿它
+  // 同步 DOM，见 useLayoutEffect。
+  const geom = rect.max
+    ? { left: '0px', top: `${SHELL_TOP_H}px`, width: '100vw', height: `calc(100vh - ${SHELL_BOTTOM_H}px)` }
+    : { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` };
+  const style = { ...geom, zIndex: win.z };
+
+  // SHELL-07：拖动 / 缩放期间直接改 el.style（不进 store，避免每帧重渲染），
+  // 但 pointerup 之后 React 的 style diff 只比较「上一次渲染的 props」——
+  // 拖动后的落点恰好等于旧 left/top（例如窗口本来就在 0,0，吸附目标也是 0,0）时，
+  // React 认为没变化就不写回，DOM 会一直停在拖动中的内联值上（left:-598）。
+  // 所以每次渲染后都把 DOM 几何对齐到 store 这一份唯一真相；交互中跳过，
+  // 免得别的状态更新（焦点 / 脏标记）把正在拖的窗口拽回原位。
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || interacting) return;
+    el.style.left = geom.left;
+    el.style.top = geom.top;
+    el.style.width = geom.width;
+    el.style.height = geom.height;
+  });
 
   // 文件窗口专用标题栏（48px、文件夹图标 + 16/600 名称、28×28 r8 控制按钮、独立拖拽区）
   const isFinder = win.type === 'finder';
