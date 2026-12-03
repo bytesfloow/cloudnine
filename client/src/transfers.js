@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { getState, setState, nextId, notify, openWindow, fmtSize, basename } from './store.js';
+import { resolveConflictPolicy } from './conflicts.js';
 
 // 分片上传引擎：队列 + 并发 2 + 断点续传 + 重试
 const CHUNK = 4 * 1024 * 1024;
@@ -15,9 +16,12 @@ export function notifyTransfer({ type = 'info', title, body = '', ms = 5000, act
   });
 }
 
-export function addUpload(file, destDir, relativePath = '') {
+// policy：'auto'（默认，服务端同名自动改名）或 'overwrite'（用户在冲突确认里选了「替换」）。
+// 选择在「进队前」问一次，整批文件共用一个答案，不会每个文件都弹一次。
+export function addUpload(file, destDir, relativePath = '', policy = 'auto') {
   const item = {
     id: nextId(),
+    policy,
     name: relativePath ? relativePath : file.name,
     displayName: basename(relativePath || file.name),
     size: file.size,
@@ -36,6 +40,26 @@ export function addUpload(file, destDir, relativePath = '') {
   return item.id;
 }
 
+/**
+ * 一批文件入队（上传的唯一入口）：先做同名冲突确认，再整批带上策略入队。
+ * 取消（含 Esc / 点遮罩）时一个文件也不入队——SHELL-26 要求「取消」绝不误覆盖。
+ */
+export async function addUploads(files, destDir, relativePathOf = () => '', { quiet = false } = {}) {
+  const list = Array.from(files || []);
+  if (!list.length) return [];
+  const rels = list.map((f, i) => (typeof relativePathOf === 'function' ? relativePathOf(f, i) : '') || '');
+  const names = list.map((f, i) => basename(rels[i] || f.name));
+  const choice = await resolveConflictPolicy(destDir, names, {
+    title: '上传同名文件',
+    verb: '上传',
+  });
+  if (choice === null) return [];
+  const policy = choice === 'replace' ? 'overwrite' : 'auto';
+  const ids = list.map((f, i) => addUpload(f, destDir, rels[i], policy));
+  if (!quiet) notifyTransfer({ type: 'info', title: '开始上传', body: `${list.length} 个文件 → /${destDir || ''}`, ms: 3000 });
+  return ids;
+}
+
 // 打开系统文件选择器并把选中文件加入上传队列（供文件资源管理器工具栏/右键菜单与粘贴上传降级复用）
 export function pickFiles(destDir, folder = false) {
   const input = document.createElement('input');
@@ -44,11 +68,8 @@ export function pickFiles(destDir, folder = false) {
   if (folder) input.webkitdirectory = true;
   input.onchange = () => {
     const files = Array.from(input.files || []);
-    for (const f of files) addUpload(f, destDir, folder ? (f.webkitRelativePath || f.name) : '');
-    // 与 Ctrl+V 粘贴上传对齐：选择文件后给出「开始上传」通知，点击可打开传输窗口
-    if (files.length) {
-      notifyTransfer({ title: '开始上传', body: `${files.length} 个文件 → /${destDir || ''}`, ms: 3000 });
-    }
+    // 与 Ctrl+V 粘贴上传对齐：入队前统一问同名冲突，选择文件后给出「开始上传」通知
+    addUploads(files, destDir, (f) => (folder ? (f.webkitRelativePath || f.name) : ''));
   };
   input.click();
 }
@@ -168,7 +189,8 @@ async function uploadOnce(id, signal) {
       name: it.displayName,
       size: it.size,
       relativePath: it.relativePath,
-      policy: 'auto',
+      // 'overwrite' 是用户在冲突确认里选的「替换」；DEFAULT 由服务端 uniqueName 保留两者
+      policy: it.policy || 'auto',
     }, { signal });
     if (r.skip) { patch(id, { status: 'done', uploaded: it.size, finalPath: 'skipped', _abort: null }); return pump(); }
     uploadId = r.uploadId;

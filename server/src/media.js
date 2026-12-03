@@ -322,10 +322,24 @@ function spawnDecompressor(tool, args) {
 mediaRouter.post('/archive/extract', async (req, res, next) => {
   try {
     const { path: archiveRel, destDir = '', intoSubdir = true, entries: onlyEntries } = req.body || {};
+    // 同名冲突策略（SHELL-26 解压路径）：'overwrite' = 用户选了「替换」，'rename' = 「保留两者」。
+    // 缺省 overwrite 保持旧客户端行为（直接覆盖），新客户端总会显式传。
+    const conflictPolicy = req.body?.conflictPolicy === 'rename' ? 'rename' : 'overwrite';
     const archiveAbs = safeJoin(config.fileRoot, archiveRel);
     const lower = archiveAbs.toLowerCase();
     let dest = safeJoin(config.fileRoot, destDir || toRel(path.dirname(archiveAbs)));
-    if (intoSubdir) dest = path.join(dest, path.basename(archiveAbs).replace(/\.(zip|tar\.gz|tgz|tar\.bz2|tar\.xz|tar|gz|bz2|xz|7z|rar)$/i, ''));
+    if (intoSubdir) {
+      const parent = dest;
+      const base = path.basename(archiveAbs).replace(/\.(zip|tar\.gz|tgz|tar\.bz2|tar\.xz|tar|gz|bz2|xz|7z|rar)$/i, '');
+      // 「保留两者」：同名目录已存在就另存一份（服务端统一用 uniqueName，与粘贴/上传同一口径）
+      dest = path.join(parent, conflictPolicy === 'rename' && fs.existsSync(path.join(parent, base))
+        ? uniqueName(parent, base)
+        : base);
+    }
+    // 「替换」+ 解压到子目录：整个目录换成包内内容（不是把新文件叠在旧文件上）
+    if (intoSubdir && conflictPolicy === 'overwrite' && fs.existsSync(dest)) {
+      await fsp.rm(dest, { recursive: true, force: true });
+    }
     // dest 是不是本次新建的：失败回滚时，自己新建的目录可以整个删掉
     const destWasCreated = !fs.existsSync(dest);
     await fsp.mkdir(dest, { recursive: true });
@@ -353,12 +367,17 @@ mediaRouter.post('/archive/extract', async (req, res, next) => {
         console.error('[media] 清理解压残留失败:', e2.message);
       }
     };
-    const mkFile = async (name) => {
+    // isDir：目录条目只做 mkdir 合并，不参与「保留两者」的改名（目录撞名不是冲突，内容合并才合理）
+    const mkFile = async (name, isDir = false) => {
       const safe = sanitizeEntryName(name);
-      const out = safeJoin(dest, safe);
+      let out = safeJoin(dest, safe);
       const dir = path.dirname(out);
       if (!fs.existsSync(dir)) createdDirs.push(dir);
       await fsp.mkdir(dir, { recursive: true });
+      // 「保留两者」：同名文件另存 name(1).ext，已有文件一个字节都不动
+      if (conflictPolicy === 'rename' && !isDir && fs.existsSync(out)) {
+        out = path.join(dir, uniqueName(dir, path.basename(out)));
+      }
       written.push(out);
       return out;
     };
@@ -422,7 +441,7 @@ mediaRouter.post('/archive/extract', async (req, res, next) => {
                 if (bytes > capBytes) throw err(400, '解压总量超过上限，已终止（疑似压缩炸弹）');
                 if (++count > capCount) throw err(400, '解压文件数量超过上限，已终止');
                 job.progress = Math.min(95, count % 100);
-                if (header.type === 'directory') { await fsp.mkdir(await mkFile(header.name), { recursive: true }); s.resume(); return cb(); }
+                if (header.type === 'directory') { await fsp.mkdir(await mkFile(header.name, true), { recursive: true }); s.resume(); return cb(); }
                 const out = await mkFile(header.name);
                 // 以前 s.pipe(ws) 没挂 s 的 'error'，tar 数据截断时就是未捕异常
                 await writeEntry(s, out);

@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   useStore, getState, setTheme, openWindow, openPopover, closePopover, openContextMenu,
   activateNotification, toggleWindow, activateOrOpen, focusWindow, minimizeWindow,
-  toggleMaxWindow, closeWindow, toggleShowDesktop, fmtSize, appLaunchProps,
+  toggleMaxWindow, closeWindow, toggleShowDesktop, fmtSize, appLaunchProps, appOpenOpts,
 } from '../store.js';
-import { addUpload, uploadStats } from '../transfers.js';
+import { addUploads, uploadStats } from '../transfers.js';
 import { changePasswordFlow, logoutFlow } from './account.js';
 import StartMenu from './StartMenu.jsx';
 import { appForWindow, AppIcon, TASKBAR_APPS } from '../apps/registry.jsx';
@@ -99,7 +99,7 @@ export default function Taskbar() {
     const files = [...e.dataTransfer.files];
     if (!files.length) return;
     const { homeRel } = getState();
-    files.forEach((f) => addUpload(f, homeRel || ''));
+    addUploads(files, homeRel || '');
   }
 
   // 任务栏空白处右键：显示桌面（双向切换，与 Win+D 同一个动作）
@@ -128,7 +128,7 @@ export default function Taskbar() {
       .filter((w) => w.type === app.windowType && !w.minimized)
       .sort((a, b) => b.z - a.z)[0];
     if (visible) return toggleWindow(visible.id);
-    activateOrOpen(app.windowType, appLaunchProps(app, st));
+    activateOrOpen(app.windowType, appLaunchProps(app, st), null, appOpenOpts(app));
   }
 
   // 溢出到「更多」里的窗口

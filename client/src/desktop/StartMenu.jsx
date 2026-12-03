@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   useStore, getState, closePopover, activateOrOpen, openFile, bus, showDialog, openWindow,
-  minimizeAllWindows, dirname, fileCat, appLaunchProps,
+  minimizeAllWindows, dirname, fileCat, appLaunchProps, appOpenOpts,
 } from '../store.js';
 import { api } from '../api.js';
 import { lockFlow } from './account.js';
@@ -131,7 +131,9 @@ function StartMenuPanel() {
     const st = getState();
     // 同一个 windowType 里身份不同的窗口必须靠 match 区分（回收站 / 每个插件的窗口）：
     // 否则「回收站」会把一个已最小化的普通文件窗口还原出来（docs §5.3 ①）。
-    return activateOrOpen(app.windowType, appLaunchProps(app, st), app.match || null);
+    // 标题 / 尺寸 / 几何键与桌面双击同一份（appOpenOpts）：插件从开始菜单启动也必须
+    // 是 manifest 的名字与窗口尺寸，而不是宿主兜底的「插件 900×620」（APPS-24）。
+    return activateOrOpen(app.windowType, appLaunchProps(app, st), app.match || null, appOpenOpts(app));
   }
 
   // 先收起开始菜单再执行动作：命令可能弹对话框，应用会开窗，菜单不该压在上面

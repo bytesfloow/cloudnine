@@ -5,7 +5,7 @@ import {
   setState, setFinderSel, basename, dirname, joinPath,
 } from '../store.js';
 import { api } from '../api.js';
-import { addUpload, pickFiles, uploadStats } from '../transfers.js';
+import { addUploads, pickFiles, uploadStats } from '../transfers.js';
 import {
   createItem, uploadTo, copyToClipboard, cutToClipboard, pasteInto, trashItems, renameItem,
   downloadItem, downloadItems, compressItems, extractItem, shareItem, shareBlockReason, copyPathText, isArchive,
@@ -16,6 +16,7 @@ import FinderSidebar from './finder/FinderSidebar.jsx';
 import FinderIconView from './finder/FinderIconView.jsx';
 import FinderListView from './finder/FinderListView.jsx';
 import FinderMenu from './finder/FinderMenu.jsx';
+import { resolveConflictPolicy } from '../conflicts.js';
 import EmptyState from '../components/EmptyState.jsx';
 import ErrorBanner from '../components/ErrorBanner.jsx';
 import { fmSize } from './finder/fmFormat.js';
@@ -142,6 +143,18 @@ export default function Finder({ win }) {
     if (recentMode || searchMode) return;
     if (dir === cwd || cwd === '' || (dir && (cwd === dir || cwd.startsWith(dir + '/')))) load();
   }), [cwd, searchMode, recentMode, load]);
+
+  // 选择集跟随条目：文件被删 / 被移走 / 回收站被清空后，旧名字不能继续占着「已选择 N 个」。
+  // （APPS-15：清空回收站后状态栏还写着「已选择 1 个」，按钮也还可点）
+  useEffect(() => {
+    if (!entries) return;
+    setSel((prev) => {
+      if (!prev.size) return prev;
+      const names = new Set(entries.map((e) => e.name));
+      const next = new Set([...prev].filter((n) => names.has(n)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [entries]);
 
   // 菜单动作
   // 这里不能只依赖 win.id：Finder 导航时组件不重挂载，固定依赖会让 act 闭包
@@ -401,32 +414,45 @@ export default function Finder({ win }) {
   async function restoreSelected() {
     if (!isTrash || !sel.size) return;
     const ids = entries.filter((e) => sel.has(e.name)).map((e) => e.trashId).filter(Boolean);
+    if (!ids.length) return;
     try {
       const r = await api.trashRestore(ids);
       syncTrashCount(r);
       setSel(new Set());
+      // 还原后不再逼用户去别处确认「好了没有」：给一条计数明确的 Toast
+      notify({ type: 'success', title: '已放回原处', body: `${ids.length} 个项目已还原` });
       bus.emit('fs:changed', '__trash__');
     } catch (e) { notify({ type: 'error', title: '放回原处失败', body: e.message }); }
   }
 
   async function deleteForeverSelected() {
     if (!isTrash || !sel.size) return;
-    const ok = await confirmDialog({ title: '彻底删除', message: `将彻底删除选中的 ${sel.size} 项，不可恢复。`, danger: true, okText: '删除' });
-    if (!ok) return;
     const ids = entries.filter((e) => sel.has(e.name)).map((e) => e.trashId).filter(Boolean);
-    const r = await api.trashDelete(ids);
-    syncTrashCount(r);
-    setSel(new Set());
-    bus.emit('fs:changed', '__trash__');
+    if (!ids.length) return;
+    const ok = await confirmDialog({ title: '彻底删除', message: `将彻底删除选中的 ${ids.length} 项，不可恢复。`, danger: true, okText: '删除' });
+    if (!ok) return;
+    try {
+      const r = await api.trashDelete(ids);
+      syncTrashCount(r);
+      setSel(new Set());
+      notify({ type: 'success', title: '已彻底删除', body: `${ids.length} 个项目已删除，不可恢复` });
+      bus.emit('fs:changed', '__trash__');
+    } catch (e) { notify({ type: 'error', title: '彻底删除失败', body: e.message }); }
   }
 
   async function emptyTrash() {
     if (!isTrash) return;
-    const ok = await confirmDialog({ title: '清空回收站', message: `将彻底删除回收站中的全部 ${entries?.length || 0} 项，不可恢复。`, danger: true, okText: '清空' });
+    const n = entries?.length || 0;
+    const ok = await confirmDialog({ title: '清空回收站', message: `将彻底删除回收站中的全部 ${n} 项，不可恢复。`, danger: true, okText: '清空' });
     if (!ok) return;
-    await api.trashEmpty();
-    setState({ trashCount: 0 });
-    bus.emit('fs:changed', '__trash__');
+    try {
+      await api.trashEmpty();
+      setState({ trashCount: 0 });
+      // 条目没了，选择集必须同时清空：否则 0 项时仍显示「已选择 1 个」且按钮可点
+      setSel(new Set());
+      notify({ type: 'success', title: '回收站已清空', body: n ? `${n} 个项目已彻底删除` : '回收站已经是空的' });
+      bus.emit('fs:changed', '__trash__');
+    } catch (e) { notify({ type: 'error', title: '清空回收站失败', body: e.message }); }
   }
 
   // ---------- 下载 ----------
@@ -568,13 +594,31 @@ export default function Finder({ win }) {
     if (raw) {
       try {
         const { paths, mode } = JSON.parse(raw);
-        if (mode === 'copy') await api.copy(paths, targetDir);
-        else await api.move(paths, targetDir);
+        if (!paths?.length) return;
+        // 拖进文件夹也会撞名：与粘贴共用同一份三选一确认（SHELL-26），不静默改名 / 覆盖
+        const names = paths.map((p) => basename(p));
+        const choice = await resolveConflictPolicy(targetDir, names, {
+          title: mode === 'copy' ? '复制同名项目' : '移动同名项目',
+          verb: mode === 'copy' ? '复制' : '移动',
+        });
+        if (choice === null) return;
+        const policy = choice === 'replace' ? 'overwrite' : 'rename';
+        const r = mode === 'copy'
+          ? await api.copy(paths, targetDir, policy)
+          : await api.move(paths, targetDir, policy);
+        const errors = (r?.results || []).filter((x) => x.action === 'error');
+        if (errors.length) {
+          notify({
+            type: 'error',
+            title: `有 ${errors.length} 项未能${mode === 'copy' ? '复制' : '移动'}`,
+            body: errors.slice(0, 3).map((x) => `${x.name}：${x.error || '未知错误'}`).join('；'),
+          });
+        }
         bus.emit('fs:changed', targetDir);
         bus.emit('fs:changed', dirname(paths[0]));
       } catch (err2) { notify({ type: 'error', title: '操作失败', body: err2.message }); }
     } else if (e.dataTransfer.files.length) {
-      for (const f of e.dataTransfer.files) addUpload(f, targetDir);
+      addUploads(e.dataTransfer.files, targetDir);
     }
   }
 
@@ -656,7 +700,7 @@ export default function Finder({ win }) {
         act={act}
         isTrash={isTrash}
         onDeleteForever={deleteForeverSelected}
-        selCount={sel.size}
+        selCount={selEntries.length}
         clipboard={clipboard}
         view={view}
         showHidden={showHidden}
@@ -691,7 +735,7 @@ export default function Finder({ win }) {
           onDrop={(e) => {
             if (e.dataTransfer.files.length && !isTrash && !recentMode) {
               e.preventDefault();
-              for (const f of e.dataTransfer.files) addUpload(f, cwd);
+              addUploads(e.dataTransfer.files, cwd);
             }
           }}
         >
@@ -768,7 +812,7 @@ export default function Finder({ win }) {
 
       <div className="finder-statusbar">
         <span>{shown.length} 个项目</span>
-        {sel.size > 0 && <span>已选择 {sel.size} 个</span>}
+        {selEntries.length > 0 && <span>已选择 {selEntries.length} 个</span>}
         {selSizeText != null && <span>{selSizeText}</span>}
       </div>
 

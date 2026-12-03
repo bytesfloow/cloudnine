@@ -60,7 +60,14 @@
   padding: 12px; font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-all;
   overflow: auto; flex: 1;
 }
-.preview-csv { overflow: auto; padding: 12px; }
+/* APPS-14：CSV 表格预览。横向滚动只发生在这一个容器里（列多时表格自己变宽），
+   预览窗口与内容区不被撑破；纵向留给表格容器。 */
+.preview-csv { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; padding: 12px; overflow: hidden; }
+.preview-csv .ui-table-wrap { flex: 1; min-height: 0; overflow: auto; }
+.preview-csv .ui-table { min-width: 100%; }
+.preview-csv .ui-table td { overflow-wrap: anywhere; }
+.preview-csv-toolbar { flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.preview-csv-meta { color: var(--text-2); font-size: var(--ui-fs-12); }
 .preview-archive { overflow: auto; padding: 12px; }
 /* Office 预览模拟纸张：白纸黑字是文档本身的样子，不跟主题变（--paper-* 是固定色令牌） */
 .preview-office { overflow: auto; padding: 16px; background: var(--paper-bg); color: var(--paper-fg); }
@@ -79,10 +86,20 @@
 .preview-error.ui-err-block { flex: 1; min-height: 0; }
 
 /* ============ 简介 ============ */
-.info-window { overflow: auto; padding: 16px; }
+/* APPS-13：窗口只有 400 宽，长文件名 / 长路径不得把内容撑出横向滚动条。
+   纵向仍可滚；横向一律裁掉（内容自己省略 / 换行，不靠滚动条补救）。 */
+.info-window { overflow-y: auto; overflow-x: hidden; padding: 16px; }
 .info-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.info-head h3 { font-size: 14px; }
-.info-head p { color: var(--text-2); font-size: 11px; }
+/* flex 子项的默认 min-width:auto 会按最长不换行内容撑开（旧实现 498.8px 的 h3） */
+.info-head > * { flex: none; }
+.info-head > div { flex: 1 1 auto; min-width: 0; }
+/* 名称最多两行后省略；中文长名逐字可断，不会出现一个超长词把行撑宽 */
+.info-head h3 {
+  font-size: 14px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere; word-break: break-word;
+}
+.info-head p { color: var(--text-2); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .info-section { margin-top: 14px; }
 .info-section h4 { font-size: 12.5px; margin-bottom: 8px; color: var(--text-2); }
 .perm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 8px; }

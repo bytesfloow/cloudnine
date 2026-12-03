@@ -393,13 +393,13 @@ export function toggleWindow(id) {
 // 与 openWindow 的差别就在这两步：multi: true 的类型 openWindow 永远新建，
 // 启动器若直接调它，最小化的旧窗口就会被永远埋在内存里（docs §5.3 ①）。
 // match 用来区分同类型里身份不同的窗口（如 finder 中带 props.trash 的回收站窗口）。
-export function activateOrOpen(type, props = {}, match = null) {
+export function activateOrOpen(type, props = {}, match = null, opts = null) {
   const pool = state.windows.filter((w) => w.type === type && (!match || match(w)));
   const visible = pool.filter((w) => !w.minimized).sort((a, b) => b.z - a.z)[0];
   if (visible) return focusWindow(visible.id);
   const minimized = pool.filter((w) => w.minimized).sort((a, b) => b.z - a.z)[0];
   if (minimized) return focusWindow(minimized.id);
-  return openWindow(type, props);
+  return openWindow(type, props, opts || {});
 }
 
 export async function closeWindow(id) {
@@ -738,7 +738,10 @@ export function appLaunchProps(app, st = state) {
   return { ...(app.props || {}) };
 }
 
-function appOpenOpts(app) {
+/** 应用记录 → 开窗选项（标题 / 尺寸 / 几何键 / 身份判定）。
+ *  桌面图标、开始菜单、任务栏三处入口必须走同一份，否则同一插件从开始菜单启动
+ *  会拿到兜底的「插件 900×620」，从桌面启动才是 manifest 的名字与尺寸（APPS-24）。 */
+export function appOpenOpts(app) {
   const opts = { title: app.name };
   if (app.size) opts.size = app.size;      // 插件：manifest.window
   if (app.match) opts.match = app.match;   // 回收站 / 单个插件窗口

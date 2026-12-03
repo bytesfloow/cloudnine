@@ -296,15 +296,31 @@
 }
 .v-icons .item:hover { background: var(--fm-hover); }
 .v-icons .item.selected, .v-icons .item[aria-selected="true"] { background: var(--fm-sel); border-color: var(--fm-sel-line); }
+/* SHELL-17：拖动中的落点高亮。用桌面 .drop-target 的同一套语言（淡底 + 1px 选中色
+   描边，外加一圈内阴影把「就是这里」说清楚），颜色全部来自 --ui-*，不新写色值。
+   只有文件夹格子 / 行会拿到这个类：拖到空白区或叠在文件上不亮。 */
+.v-icons .item.drop-target, .v-list .item.drop-target {
+  background: var(--ui-selection);
+  border-color: var(--ui-selection-line);
+  box-shadow: inset 0 0 0 1px var(--ui-selection-line);
+}
+.v-icons .item.drop-target .nm { color: var(--ui-text); font-weight: 500; }
 /* 图标槽：.ico-box 是固定 56×56 的定位框（标签行位置不随类型变），槽边长靠
    --di-icon-size 交给桌面磁贴同一张尺寸表（icon-slot.css）：各画法按尺寸表放大到
    同一个可见框，可见底边压在槽底，所以同排图标高度接近、底边同线。 */
 .v-icons .ico-box { width: 56px; height: 56px; --di-icon-size: 56px; display: grid; place-items: center; }
 .v-icons .nm {
-  display: block; width: 112px; max-height: 40px; overflow: hidden;
-  font-size: var(--fm-fs-13); line-height: 20px; overflow-wrap: break-word; word-break: normal;
+  /* APPS-20：两行 clamp + 省略号。旧实现 max-height:40 + overflow:hidden 是硬裁切，
+     超长名字直接断在行中间（.nm 高 40 / scrollHeight 120），没有任何省略提示。 */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  width: 112px; max-height: 40px; overflow: hidden;
+  font-size: var(--fm-fs-13); line-height: 20px; overflow-wrap: break-word; word-break: break-word;
+  text-overflow: ellipsis;
   color: var(--fm-text); text-align: center;
 }
+/* 格子是 grid 轨道里的 flex 子项：名字再长也不能把格子撑宽（720 窄窗下铺满轨道） */
+.v-icons .item { max-width: 100%; min-width: 0; }
+.v-icons .item .ico-box { flex: none; }
 .v-icons .nm .ext { white-space: nowrap; }
 .v-icons .item.selected .nm { font-weight: 500; }
 

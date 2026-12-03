@@ -5,7 +5,7 @@ import {
 } from '../store.js';
 import { api } from '../api.js';
 import { shareBlockReason, reportTrashFailed } from '../fsops.js';
-import { addUpload, pauseUpload, resumeUpload, cancelUpload, clearFinishedUploads, fmtProgress, fmtUploaded } from '../transfers.js';
+import { addUploads, pauseUpload, resumeUpload, cancelUpload, clearFinishedUploads, fmtProgress, fmtUploaded } from '../transfers.js';
 import { refreshDisk } from '../App.jsx';
 import { TerminalView } from '../windows/Terminal.jsx';
 import { PreviewContent } from '../windows/Preview.jsx';
@@ -393,7 +393,7 @@ function pickMobileUpload(folder, dir) {
   input.multiple = true;
   if (folder) input.webkitdirectory = true;
   input.onchange = () => {
-    for (const f of input.files) addUpload(f, dir, folder ? (f.webkitRelativePath || f.name) : '');
+    addUploads(input.files, dir, (f) => (folder ? (f.webkitRelativePath || f.name) : ''));
   };
   input.click();
 }
@@ -430,13 +430,13 @@ function UploadMobile({ dir }) {
         <button className="m-upload-card" onClick={() => {
           const input = document.createElement('input');
           input.type = 'file'; input.accept = 'image/*'; input.capture = 'environment';
-          input.onchange = () => { for (const f of input.files) addUpload(f, target); };
+          input.onchange = () => { addUploads(input.files, target); };
           input.click();
         }}><IconCamera size={30} />拍照上传</button>
         <button className="m-upload-card" onClick={() => {
           const input = document.createElement('input');
           input.type = 'file'; input.accept = 'image/*,video/*'; input.multiple = true;
-          input.onchange = () => { for (const f of input.files) addUpload(f, target); };
+          input.onchange = () => { addUploads(input.files, target); };
           input.click();
         }}><IconPhoto size={30} />照片与视频</button>
         <button className="m-upload-card" onClick={() => pickMobileUpload(false, target)}><IconDoc size={30} />选择文件</button>

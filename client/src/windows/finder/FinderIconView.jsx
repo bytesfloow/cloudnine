@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { joinPath } from '../../store.js';
 import { FileTypeIcon, fileIconShape } from './FinderIcons.jsx';
 import RenameInput from './RenameInput.jsx';
@@ -31,10 +31,15 @@ function IconName({ name }) {
   return <>{base}<wbr /><span className="ext">{ext}</span></>;
 }
 
+// SHELL-17：拖动文件悬到「文件夹」格子上时给落点高亮（桌面 .drop-target 的同一套语言）。
+// 拖到空白处、悬在文件上都不亮：只有能接住东西的目标才画描边。
+const isFileDrag = (dt) => !!dt && (dt.types.includes('Files') || dt.types.includes('application/x-cloudnine'));
+
 export default function FinderIconView({
   shown, sel, renaming, cwd, clickItem, openEntry, itemMenu,
   onItemDragStart, onDropToDir, submitRename, setRenaming,
 }) {
+  const [dropName, setDropName] = useState(null);
   return (
     <div className="v-icons" role="listbox" aria-multiselectable="true" aria-label="项目">
       {shown.map((entry, idx) => (
@@ -44,14 +49,27 @@ export default function FinderIconView({
           role="option"
           aria-label={entry.name}
           aria-selected={sel.has(entry.name)}
-          className={`finder-item item${sel.has(entry.name) ? ' selected' : ''}`}
+          className={`finder-item item${sel.has(entry.name) ? ' selected' : ''}${dropName === entry.name ? ' drop-target' : ''}`}
           onClick={(e) => clickItem(e, entry, idx)}
           onDoubleClick={() => openEntry(entry)}
           onContextMenu={(e) => itemMenu(e, entry)}
           draggable={!renaming}
           onDragStart={(e) => !entry.trashId && onItemDragStart(e, entry)}
-          onDragOver={(e) => { if (entry.type === 'dir' && !entry.isRecent) { e.preventDefault(); e.stopPropagation(); } }}
-          onDrop={(e) => { if (entry.type === 'dir' && !entry.isRecent) onDropToDir(e, joinPath(cwd, entry.name)); }}
+          onDragOver={(e) => {
+            if (entry.type !== 'dir' || entry.isRecent || !isFileDrag(e.dataTransfer)) return;
+            e.preventDefault(); e.stopPropagation();
+            setDropName((n) => (n === entry.name ? n : entry.name));
+          }}
+          onDragLeave={(e) => {
+            // 指针从格子移到自己的子元素也会触发 dragleave：用 relatedTarget 判是否真的离开
+            if (e.currentTarget.contains(e.relatedTarget)) return;
+            setDropName((n) => (n === entry.name ? null : n));
+          }}
+          onDrop={(e) => {
+            if (entry.type !== 'dir' || entry.isRecent) return;
+            setDropName(null);
+            onDropToDir(e, joinPath(cwd, entry.name));
+          }}
           title={entry.name}
         >
           <div className="ico-box">
