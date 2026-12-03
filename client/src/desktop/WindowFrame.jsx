@@ -5,6 +5,7 @@ import {
   SHELL_TOP_H, SHELL_BOTTOM_H, TITLEBAR_MIN_VISIBLE, SNAP_EDGE,
 } from '../store.js';
 import { FolderIcon, HomeFolderIcon, TrashFolderIcon, IconMin, IconMax, IconRestore, IconClose } from '../windows/finder/FinderIcons.jsx';
+import { appForWindow, AppIcon } from '../apps/registry.jsx';
 
 // 顶部外壳（旧菜单栏）高度已归零：窗口可以拖到 y = 0（docs §7 R12）。
 // 底部让位给任务栏，拖动 / 缩放 / 最大化三处用同一组常量。
@@ -239,8 +240,10 @@ export default function WindowFrame({ win, focused, children }) {
     el.style.height = geom.height;
   });
 
-  // 文件窗口专用标题栏（48px、文件夹图标 + 16/600 名称、28×28 r8 控制按钮、独立拖拽区）
+  // 文件窗口专用标题栏（48px、文件夹图标 + 16/600 名称、28×28 r8 控制按钮、独立拖拽区）；
+  // 普通窗口用同一套 chrome，只是图标换成应用注册表里的图标。
   const isFinder = win.type === 'finder';
+  const app = appForWindow(win, s.plugins);
   const titleIconKind = win.props?.titleIcon || 'folder';
   const titleIcon = titleIconKind === 'home' ? <HomeFolderIcon size={22} />
     : titleIconKind === 'trash' ? <TrashFolderIcon size={22} />
@@ -274,14 +277,14 @@ export default function WindowFrame({ win, focused, children }) {
       ) : (
         <>
           <div className="window-titlebar" onPointerDown={startDrag} onDoubleClick={() => toggleMaxWindow(win.id)}>
+            {app && <span className="window-title-icon" aria-hidden="true"><AppIcon app={app} size={22} /></span>}
+            <div className="window-title">{dirty ? `*${win.title}` : win.title}</div>
             <div className="win-controls">
               {/* 与 Finder 标题栏同一套图标源：IconMin / IconMax / IconRestore / IconClose（16 视框 / 1.4 / currentColor） */}
               <button className="tc tc-min" title="最小化" aria-label="最小化" onClick={(e) => { e.stopPropagation(); minimizeWindow(win.id); }}><IconMin /></button>
               <button className="tc tc-max" title={rect.max ? '向下还原' : '最大化'} aria-label={rect.max ? '向下还原' : '最大化'} onClick={(e) => { e.stopPropagation(); toggleMaxWindow(win.id); }}>{rect.max ? <IconRestore /> : <IconMax />}</button>
               <button className="tc tc-close" title="关闭" aria-label="关闭" onClick={(e) => { e.stopPropagation(); closeWindow(win.id); }}><IconClose /></button>
             </div>
-            <div className="window-title">{dirty ? `*${win.title}` : win.title}</div>
-            <div className="titlebar-spacer" />
           </div>
           <div className="window-body">{children}</div>
         </>
