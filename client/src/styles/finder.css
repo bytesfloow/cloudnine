@@ -244,6 +244,12 @@
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
   padding: var(--ui-empty-pad); text-align: center; gap: var(--ui-empty-gap);
 }
+/* 移动端（MobileApp）还在用「.finder-empty > p」这一行字的最简空态：
+   组件档由 .ui-empty-desc 负责，这条保证裸 <p> 的空态不丢字号与限宽。 */
+.finder-empty > p {
+  margin: 0; color: var(--ui-text-2); font-size: var(--ui-fs-13); line-height: var(--ui-lh-13);
+  max-width: var(--ui-empty-desc-max);
+}
 
 /* 空状态 / 错误态动作按钮：只吃 --fm-* 令牌，不被外壳全局 .btn 捕获。
    之前「清除搜索」命中的是 base.css 的 .btn（31h/76/r4/1px #E5E5E5/rgba(0,0,0,.04)/12.5px），
