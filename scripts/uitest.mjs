@@ -21,7 +21,7 @@
  */
 
 import { createRequire } from 'node:module';
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, statSync, rmSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, statSync, rmSync, existsSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
@@ -2565,6 +2565,142 @@ try {
     await closeTransfers();
   }
 
+  // ---------- 5.6a 上传失败与取消（APPS-02）----------
+  // 旧行为：413 无限重试（_tries 写在被 patch 换掉的旧对象上，永远是新的一轮）、
+  // 取消只改状态不断请求（fetch 没接 signal）、不显示错误。
+  // 现在：4xx 不重试、413 文案带上限、失败进度归零、取消立即中断。
+  section('上传失败与取消（413 不重试 / 取消立即生效）');
+  if (sid) {
+    mkdirSync(OUT_DIR, { recursive: true });
+    const bigName = `uitest-5gb-${Date.now()}.zip`;
+    const bigPath = join(OUT_DIR, bigName);
+    // 真 5GB（稀疏文件）：只写 EOF，不占磁盘；浏览器只读 size，不会真读 5GB
+    writeFileSync(bigPath, '');
+    truncateSync(bigPath, 5 * 1024 ** 3);
+    // 只统计上传请求，不改行为。整轮只装一层 wrapper：延迟参数放在全局变量里，
+    // 后面取消用例只改 __upDelayChunkMs，不再套第二层（套两层会把同一个请求记两次，
+    // “取消后多出 N 个请求”就成了假阳性）。
+    await page.evaluate(() => {
+      window.__upReq = [];
+      window.__upDelayChunkMs = 0;
+      if (!window.__upWrapped) {
+        window.__upWrapped = true;
+        const real = window.fetch;
+        window.fetch = function (...a) {
+          const u = String(a[0]?.url || a[0]);
+          if (!u.includes('/api/upload/')) return real(...a);
+          window.__upReq.push(u.replace(location.origin, ''));
+          const delay = window.__upDelayChunkMs || 0;
+          if (delay && u.includes('/upload/chunk')) return new Promise((r) => setTimeout(() => r(real(...a)), delay));
+          return real(...a);
+        };
+      }
+    });
+    const upBtns = await page.$$('.finder-toolbar [data-cmd="上传"]');
+    check('5GB 用例：文件工具栏仍有「上传」按钮', upBtns.length >= 1, `count=${upBtns.length}`);
+    if (upBtns.length) {
+      const [bigChooser] = await Promise.all([
+        page.waitForFileChooser({ timeout: 8000 }),
+        upBtns[upBtns.length - 1].click(),
+      ]);
+      await bigChooser.accept([bigPath]);
+      const failNotifOk = await page.waitForFunction(
+        () => [...document.querySelectorAll('.notification')].some((n) => n.innerText.includes('上传失败')),
+        { timeout: 20000 },
+      ).then(() => true).catch(() => false);
+      check('APPS-02 5GB：出现「上传失败」错误提示', failNotifOk);
+      const failNotifText = await page.evaluate(() => [...document.querySelectorAll('.notification')]
+        .filter((n) => n.innerText.includes('上传失败')).map((n) => n.innerText.replace(/\s+/g, ' ')).pop() || '');
+      check('APPS-02 5GB：提示写清原因与上限（4096 MB）',
+        /上限/.test(failNotifText) && /4096/.test(failNotifText), failNotifText.slice(0, 160));
+      // 观察窗口：旧实现每 ~2-3 秒重试一次，3 秒足够看出循环
+      await sleep(3200);
+      const req1 = await page.evaluate(() => window.__upReq.slice());
+      const initReqs = req1.filter((u) => u.includes('/upload/init')).length;
+      const chunkReqs = req1.filter((u) => u.includes('/upload/chunk')).length;
+      check('APPS-02 5GB：全程只有 1 次 init（4xx 不重试，无循环）', initReqs === 1, `init=${initReqs} chunk=${chunkReqs}`);
+      check('APPS-02 5GB：没有发出任何分片请求', chunkReqs === 0, `chunk=${chunkReqs}`);
+      // 打开传输窗口看条目：失败态 + 进度归零。
+      // 用任务栏的「传输」启动按钮（.tb-app），不是 .tray-transfers：后者只在「有传输进行中」时
+      // 才渲染，413 后 activeCount 归 0，按它点会什么也开不出来。
+      await page.evaluate(() => document.querySelector('.tb-app[title="传输"]')?.click());
+      await page.waitForSelector('.transfers-window', { timeout: 8000 }).catch(() => {});
+      const bigItem = await page.evaluate((n) => {
+        const el = [...document.querySelectorAll('.transfers-window .transfer-item')]
+          .find((x) => x.innerText.includes(n));
+        if (!el) return null;
+        return {
+          cls: el.className,
+          text: el.innerText.replace(/\s+/g, ' '),
+          barWidth: el.querySelector('.tr-bar i')?.style.width || '',
+          hasCancel: [...el.querySelectorAll('button')].some((b) => b.innerText.trim() === '取消'),
+        };
+      }, bigName);
+      check('APPS-02 5GB：条目进入失败态 t-error', !!bigItem && /\bt-error\b/.test(bigItem.cls), bigItem?.cls || 'item not found');
+      check('APPS-02 5GB：进度归零（进度条 0%）', !!bigItem && bigItem.barWidth === '0%', bigItem?.barWidth || 'no bar');
+      check('APPS-02 5GB：错误文案保留在条目里', !!bigItem && /4096|上限/.test(bigItem.text), bigItem?.text?.slice(0, 140) || '');
+      await shot('APPS-02-5GB-413-失败不重试');
+      // 不在这里删源文件：浏览器手上的 File 还引用着它们，删了会让 Chrome 抛
+      // ERR_FILE_NOT_FOUND（跑到「控制台无 JS 错误」那条去）。源文件在截图目录里，
+      // 套件 prune 时会连目录一起清掉。
+    }
+
+    // 取消：64MB 文件 + 人为拖慢分片请求（250ms/片），保证能稳定点到「取消」并验证
+    // 「取消后不再有新请求」——不是只看状态标签。
+    const midName = `uitest-cancel-${Date.now()}.bin`;
+    const midPath = join(OUT_DIR, midName);
+    writeFileSync(midPath, '');
+    truncateSync(midPath, 64 * 1024 * 1024);
+    await page.evaluate(() => {
+      window.__upReq = [];
+      window.__upDelayChunkMs = 250; // 每个分片晚 250ms 才放出去，留出点「取消」的时间窗
+    });
+    const upBtns2 = await page.$$('.transfers-window .section-actions .btn');
+    check('取消用例：传输窗口的「选择文件」在（前面的 5GB 截图把窗口留在最上层）', upBtns2.length >= 1, `count=${upBtns2.length}`);
+    if (upBtns2.length) {
+      const [midChooser] = await Promise.all([
+        page.waitForFileChooser({ timeout: 8000 }),
+        upBtns2[0].click(),
+      ]);
+      await midChooser.accept([midPath]);
+      const chunkStarted = await page.waitForFunction(
+        () => (window.__upReq || []).some((u) => u.includes('/upload/chunk')),
+        { timeout: 20000 },
+      ).then(() => true).catch(() => false);
+      check('APPS-02 取消：分片上传已开始（有东西可取消）', chunkStarted, JSON.stringify(await page.evaluate(() => window.__upReq.length)));
+      const clicked = await page.evaluate((n) => {
+        const el = [...document.querySelectorAll('.transfers-window .transfer-item')].find((x) => x.innerText.includes(n));
+        const btn = el && [...el.querySelectorAll('button')].find((b) => b.innerText.trim() === '取消');
+        if (btn) { btn.click(); return true; }
+        return false;
+      }, midName);
+      check('APPS-02 取消：传输条目上的「取消」可点击', clicked);
+      const reqAtCancel = await page.evaluate(() => window.__upReq.length);
+      await sleep(2000);
+      const after = await page.evaluate((n) => {
+        const el = [...document.querySelectorAll('.transfers-window .transfer-item')].find((x) => x.innerText.includes(n));
+        return {
+          cls: el?.className || '',
+          barWidth: el?.querySelector('.tr-bar i')?.style.width || '',
+          total: (window.__upReq || []).length,
+        };
+      }, midName);
+      check('APPS-02 取消：立即停止后续请求（2 秒内 0 个新请求）', after.total === reqAtCancel,
+        `cancel@${reqAtCancel} after=${after.total}`);
+      check('APPS-02 取消：条目变为 t-canceled', /\bt-canceled\b/.test(after.cls), after.cls);
+      check('APPS-02 取消：不再显示上传中（0% 且无进度）', after.barWidth === '0%', after.barWidth);
+      await shot('APPS-02-取消后不再请求');
+      // 同上：不在浏览器还引用 File 时删源文件
+      await page.evaluate(() => { window.__upDelayChunkMs = 0; });
+    }
+    // 收尾：关掉传输窗口，后面的用例从干净桌面继续
+    await page.evaluate(() => {
+      const w = [...document.querySelectorAll('.window')].find((x) => x.querySelector('.transfers-window'));
+      w?.querySelector('.tc-close')?.click();
+    });
+    await sleep(400);
+  }
+
   // ---------- 5.6b 后台任务完成通知：同一任务只播一次，历史 done 不重播 ----------
   // 旧实现：_notified 打在每次轮询新反序列化的对象上 → done 任务每 1.5s 重播一条；
   // 首次打开/刷新后还会把历史里所有完成的压缩/解压全部播一遍。
@@ -3337,7 +3473,7 @@ try {
     check('拖文件到任务栏「传输」按钮 = 上传到主目录',
       dropped && (dropQ.json?.results || []).some((x) => x.name === dropName), `status=${dropQ.status}`);
 
-    // 让文件窗口获得焦点，再粘贴两个大文件：徽标计数与可点通知都由此产生
+    // 让文件窗口获得焦点，再粘贴两个大文件：徽标计数与可点通知都由此产生。
     await page.evaluate(() => {
       const wins = [...document.querySelectorAll('.window')];
       const idx = wins.findIndex((w) => w.querySelector('.finder'));
@@ -3386,7 +3522,17 @@ try {
     });
     await sleep(500);
 
-    // 任务栏传输位仍然是拖放落点：拖一个系统文件上去 = 上传到主目录
+    // 任务栏传输位仍然是拖放落点：拖一个系统文件上去 = 上传到主目录。
+    // 传输位只在「有传输进行中」时渲染，而 12MB × 2 在本机 localhost <200ms 就传完
+    // （旧版本靠 /chunk/null 404 卡住才“总在场”，那是 bug 不是基准）——所以这里再
+    // 入队两个大文件，让断言确实发生在传输进行中。
+    await page.evaluate(({ base, size }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(size)], `${base}-ra.bin`, { type: 'application/octet-stream' }));
+      dt.items.add(new File([new Uint8Array(size)], `${base}-rb.bin`, { type: 'application/octet-stream' }));
+      document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, { base: badgeBase, size: 12 * 1024 * 1024 });
+    await page.waitForFunction(() => !!document.querySelector('.tray-transfers'), { timeout: 5000 }).catch(() => {});
     const trayDropName = `uitest-trayn-drop-${Date.now()}.txt`;
     const trayDropped = await page.evaluate((name) => {
       const btn = document.querySelector('.tray-transfers');
@@ -4337,16 +4483,94 @@ try {
       `CDP=${dlSetting} 文件=${dlPath ? dlPath.split(/[\\/]/).pop() : '无'} 字节=${bytesInfo}`);
     await shot('预览-下载后');
 
+    // APPS-01：图片绝不能进文本编辑器。旧实现从预览底部直接 openWindow('editor')，
+    // 绕过 fsops 的入口守卫 → PNG 被当文本读进来，满屏乱码且「保存」可用，误存即毁图。
+    // 现在点击必须被拦在门外：不开编辑窗口、不给可编辑区、不给保存按钮，并当场给提示。
+    const imgEditBefore = await page.evaluate(() => document.documentElement.dataset.editorBlock || '');
     const imgEditBtn = await page.evaluateHandle(() => [...document.querySelectorAll('.preview-window .preview-actions .btn')]
       .find((b) => b.innerText.trim() === '用编辑器打开'));
     if (imgEditBtn.asElement()) await imgEditBtn.asElement().click();
-    await page.waitForSelector('.editor-window', { timeout: 10000 }).catch(() => {});
-    await sleep(1400);
-    const imgEditTitle = await page.evaluate(() =>
-      document.querySelector('.editor-window')?.closest('.window')?.querySelector('.window-title')?.innerText.trim() || '');
-    check('图片视图「用编辑器打开」跳到编辑器（标题为图片名）', imgEditTitle === imgName, imgEditTitle);
-    await page.evaluate(() => document.querySelector('.editor-window')?.closest('.window')?.querySelector('.tc-close')?.click());
-    await sleep(800);
+    await sleep(1200);
+    const imgEditState = await page.evaluate(() => ({
+      editorOpen: !!document.querySelector('.editor-window'),
+      cm: !!document.querySelector('.editor-window .cm-content'),
+      saveBtn: [...document.querySelectorAll('.editor-window button')].some((b) => b.innerText.trim() === '保存'),
+      block: document.documentElement.dataset.editorBlock || '',
+      blockName: document.documentElement.dataset.editorBlockName || '',
+      notif: [...document.querySelectorAll('.notification')].map((n) => n.innerText),
+      previewStillOpen: !!document.querySelector('.preview-window'),
+    }));
+    check('APPS-01 图片「用编辑器打开」：不开内置编辑器',
+      imgEditState.editorOpen === false, JSON.stringify({ editor: imgEditState.editorOpen, cm: imgEditState.cm }));
+    check('APPS-01 图片「用编辑器打开」：没有可编辑的 CodeMirror', imgEditState.cm === false);
+    check('APPS-01 图片「用编辑器打开」：没有保存按钮', imgEditState.saveBtn === false);
+    check('APPS-01 图片「用编辑器打开」：留下 data-editor-block=non-text 拦截标记',
+      imgEditState.block === 'non-text' && imgEditState.blockName === imgName, JSON.stringify(imgEditState));
+    check('APPS-01 图片「用编辑器打开」：给出明确提示（已拦截）',
+      imgEditState.notif.some((t) => t.includes('已拦截')), imgEditState.notif.join(' | ').slice(0, 160));
+    check('APPS-01 拦截后仍然停在图片预览（没有把窗口切走）', imgEditState.previewStillOpen === true);
+    await shot('APPS-01-图片用编辑器打开被拦截');
+
+    // APPS-01 第二层：扩展名伪装。把同一张 PNG 复制成 .txt 后，扩展名守卫放行，
+    // 真正拦住它的是服务端按魔数嗅探出来的 binary 标志（编辑器不挂 CodeMirror、不给保存）。
+    const binTxtName = `uitest-binary-${Date.now()}.txt`;
+    const imgRelHit = await apiFetch('GET', `/api/fs/search?path=/&q=${encodeURIComponent(imgName)}`, undefined, cookie);
+    const imgRel = (imgRelHit.json?.results || []).find((x) => x.name === imgName)?.rel;
+    let binTxtRel = '';
+    let binTxtPrep = 'no-source';
+    if (imgRel) {
+      const cp = await apiFetch('POST', '/api/fs/copy', { paths: [`/${imgRel}`], dest: homeRel ? `/${homeRel}` : '/', policy: 'rename' }, cookie);
+      const r0 = cp.json?.results?.[0] || {};
+      const copied = r0.to || (r0.name ? [homeRel, r0.name].filter(Boolean).join('/') : '');
+      if (copied) {
+        const rn = await apiFetch('POST', '/api/fs/rename', { path: copied, newName: binTxtName }, cookie);
+        binTxtRel = rn.json?.path || (copied.replace(/[^/]+$/, binTxtName));
+        binTxtPrep = `copy=${cp.status} rename=${rn.status} rel=${binTxtRel}`;
+      } else binTxtPrep = `copy=${cp.status} body=${JSON.stringify(cp.json).slice(0, 120)}`;
+    }
+    const binRead = binTxtRel
+      ? await apiFetch('GET', `/api/fs/read?path=${encodeURIComponent(binTxtRel)}`, undefined, cookie)
+      : { status: 0, json: null };
+    check('APPS-01 服务端按魔数识别伪装成 .txt 的 PNG',
+      binRead.status === 200 && binRead.json?.binary === true && binRead.json?.mime === 'image/png',
+      `${binTxtPrep} status=${binRead.status} binary=${binRead.json?.binary} mime=${binRead.json?.mime}`);
+    const binWrite = binTxtRel
+      ? await apiFetch('POST', '/api/fs/write', { path: binTxtRel, content: 'text overwrite' }, cookie)
+      : { status: 0, json: null };
+    check('APPS-01 服务端拒绝用文本覆盖二进制文件（415 binary-target）',
+      binWrite.status === 415 && binWrite.json?.code === 'binary-target',
+      `status=${binWrite.status} code=${binWrite.json?.code} msg=${binWrite.json?.error || ''}`);
+    if (binTxtRel) {
+      // UI 层：伪装成 .txt 的 PNG 走「双击打开」→ 进编辑器窗口，但只有说明，没有编辑区/保存
+      await page.reload({ waitUntil: 'networkidle2', timeout: 45000 });
+      await page.waitForSelector('.taskbar', { timeout: 15000 });
+      await sleep(1200);
+      await page.evaluate((n) => {
+        document.querySelector(`.desktop-icon[data-entry="${n}"]`)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      }, binTxtName);
+      await page.waitForSelector('.editor-window', { timeout: 10000 }).catch(() => {});
+      await sleep(1500);
+      const binUi = await page.evaluate(() => ({
+        editor: !!document.querySelector('.editor-window'),
+        marker: document.querySelector('.editor-window')?.dataset.editorBinary || '',
+        cm: !!document.querySelector('.editor-window .cm-content'),
+        saveBtn: [...document.querySelectorAll('.editor-window button')].some((b) => b.innerText.trim() === '保存'),
+        saveAsBtn: [...document.querySelectorAll('.editor-window button')].some((b) => b.innerText.trim() === '另存为'),
+        text: document.querySelector('.editor-window')?.innerText || '',
+      }));
+      check('APPS-01 伪装 .txt 打开：编辑器识别真实类型（data-editor-binary=image/png）',
+        binUi.editor && binUi.marker === 'image/png', JSON.stringify({ marker: binUi.marker, cm: binUi.cm }));
+      check('APPS-01 伪装 .txt 打开：不挂 CodeMirror（无乱码正文）', binUi.cm === false);
+      check('APPS-01 伪装 .txt 打开：没有「保存」「另存为」',
+        binUi.saveBtn === false && binUi.saveAsBtn === false, JSON.stringify({ save: binUi.saveBtn, saveAs: binUi.saveAsBtn }));
+      check('APPS-01 伪装 .txt 打开：给出不可编辑的说明', /二进制文件|不能用文本编辑器/.test(binUi.text),
+        binUi.text.replace(/\s+/g, ' ').slice(0, 120));
+      await shot('APPS-01-伪装txt的PNG-拒绝编辑');
+      await page.evaluate(() => document.querySelector('.editor-window')?.closest('.window')?.querySelector('.tc-close')?.click());
+      await sleep(700);
+    } else {
+      check('APPS-01 二进制伪装用例已预置文件', false, binTxtPrep);
+    }
 
     // 文本视图：桌面文件右键 → 打开方式 › 用预览打开（文件窗口侧没有这一项，属于桌面右键）
     const txtCtx = await page.evaluate((n) => {
@@ -5366,7 +5590,11 @@ try {
   // ---------- 6. 控制台错误 ----------
   section('运行时健康');
 
-  const realErrors = consoleErrors.filter((e) => !/favicon|404 \(Not Found\)|DevTools/i.test(e));
+  // 已知且有意为之的负向用例：5GB 超限上传会拿到 413，浏览器把它当资源错误记进控制台。
+  // 这是断言「4xx 不重试」必须真实发出的那一次请求，不是 JS 代码错误。
+  const EXPECTED_CONSOLE = [/413 \(Payload Too Large\)/];
+  const realErrors = consoleErrors.filter((e) => !/favicon|404 \(Not Found\)|DevTools/i.test(e)
+    && !EXPECTED_CONSOLE.some((re) => re.test(e)));
   check('浏览器控制台无 JS 错误', realErrors.length === 0, realErrors.slice(0, 3).join(' | '));
 
   await shot('最终状态');

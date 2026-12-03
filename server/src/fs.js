@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 import { config, dirs, toAbs, toRel } from './config.js';
-import { safeJoin, sanitizeName, modeStr, uid, err, uniqueName, existsSync } from './util.js';
+import { safeJoin, sanitizeName, modeStr, uid, err, uniqueName, existsSync, sniffBinary } from './util.js';
 import { getDB, saveDB } from './db.js';
 import { requireLogin } from './auth.js';
 
@@ -531,8 +531,15 @@ fsRouter.get('/fs/read', async (req, res, next) => {
       const buf = Buffer.alloc(len);
       await fh.read(buf, 0, len, 0);
       const truncated = st.size > len;
+      // 真实字节判定（不看扩展名）：二进制不能当文本打开，否则编辑器里是一屏乱码，
+      // 一保存就把原文件写坏。content 仍按历史行为返回（插件等老调用方不感知），
+      // 但多给 binary / mime 两个字段，编辑器据此拒绝挂载。
+      const sniff = sniffBinary(buf);
       const { text: content, encoding } = decodeReadBuffer(buf, truncated);
-      res.json({ content, encoding, truncated, size: st.size, mtimeMs: st.mtimeMs });
+      res.json({
+        content, encoding, truncated, size: st.size, mtimeMs: st.mtimeMs,
+        binary: sniff.binary, mime: sniff.mime, binaryKind: sniff.kind,
+      });
     } finally { await fh.close(); }
   } catch (e) { next(e); }
 });
@@ -545,6 +552,22 @@ fsRouter.post('/fs/write', async (req, res, next) => {
     let st = null;
     try { st = await fsp.stat(full); } catch { /* 新文件 */ }
     if (st && st.isDirectory()) throw err(400, '目标路径是目录');
+    // 覆盖保存的最后一道闸：目标已经是二进制（图片/压缩包/可执行文件…）时，
+    // 文本内容写进去等于毁文件。前端已挡一层，这里按真实字节再挡一次——
+    // 无论从哪个入口（插件、脚本、旧页面）发来的覆盖写，都不能把二进制改成文本。
+    // allowBinary: true 只给明确知道自己在替换二进制的调用方（目前没有，留作显式逃生门）。
+    if (st && st.size > 0 && !req.body?.allowBinary) {
+      const fh = await fsp.open(full, 'r');
+      try {
+        const head = Buffer.alloc(Math.min(st.size, 8192));
+        await fh.read(head, 0, head.length, 0);
+        const sniff = sniffBinary(head);
+        if (sniff.binary) {
+          throw err(415, `目标文件是二进制（${sniff.kind || sniff.mime}），文本编辑器不能覆盖它`,
+            'binary-target');
+        }
+      } finally { await fh.close(); }
+    }
     if (st && !force && baseMtimeMs != null && Math.abs(st.mtimeMs - Number(baseMtimeMs)) > 100) {
       return res.status(409).json({ error: '文件已在外部变更', code: 'conflict', mtimeMs: st.mtimeMs });
     }

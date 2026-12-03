@@ -73,6 +73,9 @@ export default function EditorWindow({ win }) {
   const [oversize, setOversize] = useState(null); // null | { reason, chars, line }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // 真实字节判定为二进制（图片/压缩包/可执行文件…）：不挂 CodeMirror、不给保存。
+  // 扩展名会撒谎（PNG 改名成 .txt），所以以服务端按魔数嗅探出来的 binary 标志为准。
+  const [binary, setBinary] = useState(null); // null | { mime, kind, size }
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const [fmt, setFmtState] = useState(() => (win.props.name ? fmtOf(win.props.name) : 'md')); // 新建文档默认 Markdown
   const [fmtMenu, setFmtMenu] = useState(false);
@@ -121,13 +124,22 @@ export default function EditorWindow({ win }) {
   const skipLoadRef = useRef(false);
   useEffect(() => {
     if (skipLoadRef.current) { skipLoadRef.current = false; return; }
-    if (!path) { setLoading(false); return; }
+    if (!path) { setLoading(false); setBinary(null); return; }
     setLoading(true);
     setOversize(null);
+    setBinary(null);
     api.read(path).then((r) => {
+      setMeta({ mtimeMs: r.mtimeMs, encoding: r.encoding, size: r.size, truncated: r.truncated });
+      if (r.binary) {
+        // 不把内容交给编辑器：一屏乱码 + 可保存 = 一保存就毁文件
+        setBinary({ mime: r.mime || '', kind: r.binaryKind || '', size: r.size });
+        setDoc('');
+        setSavedDoc('');
+        setLoading(false);
+        return;
+      }
       setDoc(r.content);
       setSavedDoc(r.content);
-      setMeta({ mtimeMs: r.mtimeMs, encoding: r.encoding, size: r.size, truncated: r.truncated });
       // 降级守卫：超长单行（≥ 20k 字符）或超大文本（≥ 1MB）不进 CodeMirror。
       // 只在这里量一次（打开文件时），不在每次按键算，不影响正常编辑。
       const text = r.content || '';
@@ -149,6 +161,11 @@ export default function EditorWindow({ win }) {
   // 返回 true=已保存 / false=失败或取消（关闭窗口流程据此决定是否关闭）
   async function save(force = false, skipRename = false) {
     if (savingRef.current) return false;
+    // 二进制文件绝不写回文本：即使窗口是在旧版本/其它入口下打开的，保存也要拒绝
+    if (binary) {
+      notify({ type: 'error', title: '不能保存', body: '这是二进制文件，文本编辑器写入会破坏它。请改用预览或下载。' });
+      return false;
+    }
     if (!path) return await saveAs();
     savingRef.current = true;
     try {
@@ -258,6 +275,11 @@ export default function EditorWindow({ win }) {
 
   // 另存为。返回 true=已保存 / false=取消或失败
   async function saveAs() {
+    // 二进制文件没有可写的文本内容（编辑器里根本没有正文），另存为一样拒绝
+    if (binary) {
+      notify({ type: 'error', title: '不能另存为', body: '这是二进制文件，文本编辑器不能拿它的内容另存。请改用下载或复制文件。' });
+      return false;
+    }
     const defName = name ? withExt(name, fmt) : `未命名.${fmt}`;
     const v = await promptDialog({
       title: '另存为',
@@ -279,6 +301,24 @@ export default function EditorWindow({ win }) {
   // 首次打开：先出壳（窗口内菜单 + 骨架 + 状态栏），chunk / 文件内容到位再换成编辑器
   if (loading) return <EditorSkeleton label="正在读取文件" />;
   if (error) return <div className="editor-window"><div className="finder-empty"><p>⚠️ {error}</p></div></div>;
+  // 二进制：只给一个说明，不给编辑器、不给保存/另存为/格式化（没有可写的目标）
+  if (binary) {
+    const lead = binary.kind === 'utf-16' ? '这个文件的编码（UTF-16）不支持文本编辑' : '这是二进制文件，不能用文本编辑器打开';
+    return (
+      <div className="editor-window" data-editor-binary={binary.mime || binary.kind || 'binary'}>
+        <div className="editor-cm">
+          <div className="editor-fallback" data-editor-binary-reason={binary.kind || 'binary'}>
+            <div className="editor-fallback-h">{lead}</div>
+            <p>
+              {binary.mime ? `${binary.mime} · ` : ''}{fmtSize(binary.size)}
+              {' '}— 二进制内容进编辑器只会是一屏乱码，一旦保存就会把原文件写坏，因此这里不提供编辑与保存。
+              请用「预览」查看，或下载后用对应工具处理。
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const dark = s.theme === 'dark' || (s.theme === 'auto' && document.documentElement.dataset.theme === 'dark');
 

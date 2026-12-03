@@ -11,6 +11,83 @@ export class HttpError extends Error {
 }
 export const err = (status, message, code) => new HttpError(status, message, code);
 
+// ---------- 二进制嗅探（按真实字节，不信扩展名） ----------
+/**
+ * 判断一段字节是不是「文本编辑器不能碰」的内容。
+ *
+ * 为什么需要它：文件扩展名会撒谎。把 PNG 改名成 .txt 后，编辑器按 UTF-8 解不出来就会
+ * 回退 GB18030，把任意字节「解」成一堆汉字——看起来像文本，一保存就把原文件写坏。
+ * 所以进编辑器之前必须看真实字节：已知容器/图片/压缩/可执行文件的魔数，或样本里出现 NUL。
+ *
+ * 返回 { binary, mime, kind }；binary=false 时 mime/kind 为 null。
+ * 只用于「能不能当文本打开」这一件事，不做完整类型识别。
+ */
+const MAGIC = [
+  ['image/png', 'png', '89504e470d0a1a0a'],
+  ['image/jpeg', 'jpeg', 'ffd8ff'],
+  ['image/gif', 'gif', '47494638'],
+  ['image/bmp', 'bmp', '424d'],
+  ['image/x-icon', 'ico', '00000100'],
+  ['image/psd', 'psd', '38425053'],
+  ['application/pdf', 'pdf', '25504446'],
+  ['application/zip', 'zip', '504b0304'], // 也是 docx/xlsx/pptx/jar/apk
+  ['application/gzip', 'gzip', '1f8b'],
+  ['application/x-bzip2', 'bzip2', '425a68'],
+  ['application/x-xz', 'xz', 'fd377a585a00'],
+  ['application/x-7z-compressed', '7z', '377abcaf271c'],
+  ['application/vnd.rar', 'rar', '526172211a07'],
+  ['application/x-elf', 'elf', '7f454c46'],
+  ['application/x-msdownload', 'pe', '4d5a'],
+  ['application/x-mach-binary', 'macho', 'cffaedfe'],
+  ['application/x-sqlite3', 'sqlite', '53514c69746520666f726d6174203300'],
+  ['video/matroska', 'matroska', '1a45dfa3'],
+  ['audio/flac', 'flac', '664c6143'],
+  ['audio/ogg', 'ogg', '4f676753'],
+  ['audio/mpeg', 'mp3', '494433'],
+  ['application/wasm', 'wasm', '0061736d'],
+  ['font/woff', 'woff', '774f4646'],
+  ['font/woff2', 'woff2', '774f4632'],
+  ['font/otf', 'otf', '4f54544f'],
+  ['font/ttf', 'ttf', '00010000'],
+  ['application/java-vm', 'class', 'cafebabe'],
+];
+// RIFF 容器（WAV / AVI / WEBP）要看到第 8 字节的 FOURCC 才能分辨
+export function sniffBinary(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length === 0) return { binary: false, mime: null, kind: null };
+  const text = { binary: false, mime: null, kind: null };
+  const head = buf.subarray(0, 16);
+  for (const [mime, kind, hex] of MAGIC) {
+    if (head.length >= hex.length / 2 && head.subarray(0, hex.length / 2).toString('hex') === hex) {
+      return { binary: true, mime, kind };
+    }
+  }
+  const fourcc = (off) => buf.subarray(off, off + 4).toString('latin1');
+  if (buf.length >= 12 && fourcc(0) === 'RIFF') {
+    const f = fourcc(8);
+    if (f === 'WAVE') return { binary: true, mime: 'audio/wav', kind: 'wav' };
+    if (f === 'AVI ') return { binary: true, mime: 'video/x-msvideo', kind: 'avi' };
+    if (f === 'WEBP') return { binary: true, mime: 'image/webp', kind: 'webp' };
+  }
+  // ISO BMFF（mp4 / mov / heic）：第 4..8 字节是 'ftyp'
+  if (buf.length >= 12 && fourcc(4) === 'ftyp') return { binary: true, mime: 'video/mp4', kind: 'mp4' };
+
+  // UTF-16 BOM：当前解码链只有 UTF-8 / GB18030，进来必乱码，保存必毁文件，按不可编辑处理
+  if ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff)) {
+    return { binary: true, mime: 'text/utf-16', kind: 'utf-16' };
+  }
+
+  // 采样（前 8KB）里的 NUL 与控制字符：文本几乎不会出现，二进制一定出现
+  const sample = buf.subarray(0, Math.min(buf.length, 8192));
+  let nul = 0, ctrl = 0;
+  for (const b of sample) {
+    if (b === 0) nul++;
+    else if (b < 0x09 || (b > 0x0d && b < 0x20)) ctrl++;
+  }
+  if (nul > 0) return { binary: true, mime: 'application/octet-stream', kind: 'nul' };
+  if (ctrl / sample.length > 0.1) return { binary: true, mime: 'application/octet-stream', kind: 'control' };
+  return text;
+}
+
 // 越权校验：任何路径必须落在 root 内部
 export function safeJoin(root, rel) {
   const r = path.resolve(root);
