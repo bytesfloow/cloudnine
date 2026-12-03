@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import {
   useStore, bus, openWindow, closeWindow, closeContextMenu, closePopover, openPopover, getState, showDialog, loadPlugins,
   minimizeWindow, minimizeAllWindows, toggleShowDesktop, toggleMaxWindow, restoreWindow,
-  openAltTab, cycleAltTab, commitAltTab, closeAltTab,
+  openAltTab, cycleAltTab, commitAltTab, closeAltTab, clampWindowsToViewport,
 } from '../store.js';
 import { installPasteUpload } from '../pasteUpload.js';
 import { refreshDisk } from '../App.jsx';
@@ -15,6 +15,24 @@ import { renderWindow } from '../windows/registry.jsx';
 
 export default function Desktop() {
   const s = useStore();
+
+  // SHELL-04：视口变小 / 变大后重新收敛所有窗口几何（不必刷新页面）。
+  // 挂载时也跑一次：视口切到 <768 会换成移动端外壳、桌面卸载；再切回来时
+  // 窗口还带着旧视口的矩形，这一下就是保证它们回到可视区的唯一时机。
+  // 只在一帧跑一次，resize 风暴里不会反复写 store / localStorage。
+  useEffect(() => {
+    let raf = 0;
+    const run = () => { raf = 0; clampWindowsToViewport(); };
+    const schedule = () => { if (!raf) raf = window.requestAnimationFrame(run); };
+    schedule();
+    window.addEventListener('resize', schedule);
+    window.visualViewport?.addEventListener('resize', schedule);
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', schedule);
+      window.visualViewport?.removeEventListener('resize', schedule);
+    };
+  }, []);
 
   // 全局键盘快捷键（Win11 语义，见 docs/win11-interaction-spec.md §3.1 / §3.2 / §3.3）。
   // R14：只挂在桌面壳内（本组件随登录后挂载），不要抽到 App.jsx ——

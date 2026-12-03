@@ -490,6 +490,64 @@ function restoreRectOf(w) {
   return { x: w.rect.x, y: w.rect.y, w: w.rect.w, h: w.rect.h };
 }
 
+// ---------- 视口收敛（SHELL-04）---------
+// 视口变小后，已开窗口的矩形必须重新收进可视区：窗口控制按钮在右/上沿，
+// 右缘一出屏就点不到 ✕。右/下各留 8px —— 贴边时仍看得见 1px 描边，
+// 也不至于把右下角缩放把手卡进屏幕缝里。
+const VIEWPORT_MARGIN = 8;
+
+// 与 App.jsx 的 detectMobile() 同一个布尔值：<768 或「触屏且 <900」走移动端外壳，
+// 那一刻桌面与窗口节点已经不存在了。桌面在卸载前还会收到一次 720 宽的 resize，
+// 若在那里收敛几何，窗口会被永久压成 712 宽；回桌面时反而回不到原尺寸。
+const MOBILE_SHELL_MQ = '(max-width: 767px), (pointer: coarse) and (max-width: 900px)';
+export const isMobileShell = () => window.matchMedia(MOBILE_SHELL_MQ).matches;
+
+export function fitRectToViewport(r, vw = window.innerWidth, vh = window.innerHeight) {
+  const w = Math.round(Math.min(r.w, Math.max(200, vw - VIEWPORT_MARGIN)));
+  const h = Math.round(Math.min(r.h, Math.max(120, vh - SHELL_BOTTOM_H - VIEWPORT_MARGIN)));
+  return {
+    w,
+    h,
+    x: Math.round(Math.min(Math.max(0, r.x), Math.max(0, vw - w - VIEWPORT_MARGIN))),
+    y: Math.round(Math.min(Math.max(SHELL_TOP_H, r.y), Math.max(SHELL_TOP_H, vh - SHELL_BOTTOM_H - h))),
+  };
+}
+
+const sameRect = (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+// 视口缩放（窗口大小变化 / 从移动端外壳切回桌面）后，把所有窗口重新收进可视区。
+// - 最大化窗口：几何由 CSS（100vw / 100vh）决定，只收敛它的 restoreRect；
+// - 吸附窗口：按当前视口重算半屏目标；
+// - 普通窗口：fitRectToViewport 收敛，并把结果写回几何库（与 openWindow 首帧限幅一致）。
+// 幂等：没有窗口需要动时直接返回，resize 风暴里不会反复写 store / localStorage。
+export function clampWindowsToViewport() {
+  if (typeof window === 'undefined') return;
+  if (isMobileShell()) return; // 移动端外壳不显示窗口，几何留给回到桌面时再收敛
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const saves = [];
+  let changed = false;
+  const windows = state.windows.map((w) => {
+    const fitRestore = w.restoreRect ? fitRectToViewport(w.restoreRect, vw, vh) : null;
+    const restoreChanged = !!w.restoreRect && !sameRect(w.restoreRect, fitRestore);
+    const restoreRect = restoreChanged ? { ...w.restoreRect, ...fitRestore } : w.restoreRect;
+    if (w.rect.max) {
+      if (!restoreChanged) return w;
+      changed = true;
+      return { ...w, restoreRect };
+    }
+    const target = w.snap ? snapTargetRect(w.snap) : fitRectToViewport(w.rect, vw, vh);
+    const rectChanged = !sameRect(w.rect, target);
+    if (!rectChanged && !restoreChanged) return w;
+    changed = true;
+    if (rectChanged && !w.snap) saves.push([w.geomKey || w.type, { ...w.rect, ...target }]);
+    return { ...w, rect: { ...w.rect, ...target }, restoreRect };
+  });
+  if (!changed) return;
+  setState({ windows });
+  // setState 之后再落盘：saveGeom 读的是整份几何库，先写 store 不会影响它
+  saves.forEach(([key, rect]) => saveGeom(key, rect));
+}
+
 // 吸附目标几何（docs §5.2）：左/右半屏，高度到任务栏上沿
 export function snapTargetRect(side) {
   const vw = window.innerWidth, vh = window.innerHeight;
@@ -522,6 +580,8 @@ export function restoreWindow(id) {
     windows: s.windows.map((w) => {
       if (w.id !== id) return w;
       if (!w.rect.max && !w.snap) return w;
+      // 还原 = 精确回到吸附前的 restoreRect（允许像拖动时一样稍微压在任务栏后面）。
+      // 视口变化过的话，restoreRect 已在 clampWindowsToViewport 里收敛好了。
       const r = w.restoreRect;
       return { ...w, snap: null, restoreRect: null, rect: r ? { ...r, max: false } : { ...w.rect, max: false } };
     }),
