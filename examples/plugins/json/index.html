@@ -12,36 +12,36 @@
      data-cn-host，兜底色随之失效），保证离线也能看清。
      ------------------------------------------------------------------------ */
   :root:not([data-cn-host]) {
-    --bg: #f3f3f3;
-    --text: #1b1b1b;
-    --text-2: #5a5a5a;
-    --text-3: #6f6f6f;
-    --panel-bg: #fafafa;
-    --input-bg: #ffffff;
-    --menu-bg: #ffffff;
-    --line: #e5e5e5;
-    --hover: rgba(0, 0, 0, 0.04);
-    --active: rgba(0, 0, 0, 0.07);
-    --accent: #0a7cff;
-    --accent-hover: #0a6ee0;
-    --accent-active: #0963c9;
-    --accent-text: #0a7cff;
-    --accent-soft: rgba(10, 124, 255, 0.12);
-    --accent-soft-solid: #dbe9fb;
-    --on-accent: #ffffff;
+    --bg: #F4F1EC;
+    --text: #1C1915;
+    --text-2: #5E594F;
+    --text-3: #6A6357;
+    --panel-bg: #EFEBE4;
+    --input-bg: #FFFCF8;
+    --menu-bg: #FFFCF8;
+    --line: #DDD8CF;
+    --hover: rgba(28, 25, 21, 0.055);
+    --active: rgba(28, 25, 21, 0.09);
+    --accent: #2C66FA;
+    --accent-hover: #1F5AE8;
+    --accent-active: #1849C9;
+    --accent-text: #1B50D8;
+    --accent-soft: #E8EEFF;
+    --accent-soft-solid: #DCE7FF;
+    --on-accent: #FFFFFF;
     --ok: #1f7d36;
     --ok-soft: #e6f4ea;
     --warn: #8a5a00;
     --warn-strong: #b45309;
     --warn-soft: #fdf3e0;
-    --danger: #c42b1c;
-    --danger-text: #c0271c;
-    --danger-soft: #fdeceb;
+    --danger: #C43C2C;
+    --danger-text: #B33424;
+    --danger-soft: #F8E8E5;
     --scrim: rgba(0, 0, 0, 0.32);
-    --radius-ctl: 4px;
-    --radius-win: 8px;
+    --radius-ctl: 6px;
+    --radius-win: 12px;
     --mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
-    --font: 'Segoe UI', system-ui, -apple-system, 'Microsoft YaHei', sans-serif;
+    --font: "Source Han Sans SC", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans", "Noto Sans", sans-serif;
     --scrollbar-thumb: rgba(127, 127, 140, 0.4);
     --shadow-modal: 0 32px 64px rgba(0, 0, 0, 0.16), 0 0 2px rgba(0, 0, 0, 0.1);
   }
@@ -75,13 +75,13 @@
     border-bottom: 1px solid var(--line);
   }
   .seg {
-    display: inline-flex; gap: 2px; padding: 2px;
-    border-radius: var(--radius-ctl, 4px);
+    display: inline-flex; gap: 2px; padding: 2px; height: 32px;
+    border-radius: var(--radius-ctl, 6px);
     background: var(--hover);
   }
   .seg button {
-    font: inherit; font-size: 12.5px;
-    padding: 4px 10px; border: 0; border-radius: calc(var(--radius-ctl, 4px) - 1px);
+    font: inherit; font-size: 13px;
+    height: 28px; padding: 0 10px; border: 0; border-radius: calc(var(--radius-ctl, 6px) - 2px);
     background: transparent; color: var(--text-2);
     cursor: pointer; transition: background .12s, color .12s;
   }
@@ -94,9 +94,9 @@
   .tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-    font: inherit; font-size: 12.5px; line-height: 1.4;
-    padding: 5px 11px;
-    border-radius: var(--radius-ctl, 4px);
+    font: inherit; font-size: 13px; line-height: 1;
+    height: 32px; padding: 0 12px;
+    border-radius: var(--radius-ctl, 6px);
     border: 1px solid var(--line);
     background: var(--hover); color: var(--text);
     cursor: pointer; white-space: nowrap;
@@ -110,13 +110,13 @@
   .btn.primary:active:not(:disabled) { background: var(--accent-active); }
   .btn.primary:disabled { background: var(--hover); color: var(--text-3); border-color: var(--line); }
   .btn.on { background: var(--accent-soft-solid, var(--accent-soft)); border-color: var(--accent); color: var(--text); }
-  .btn.icon { padding: 4px 7px; font-size: 13px; }
+  .btn.icon { padding: 0 9px; font-size: 13px; }
 
   select.indent-sel {
-    font: inherit; font-size: 12.5px;
-    padding: 5px 6px;
+    font: inherit; font-size: 13px;
+    height: 32px; padding: 0 8px;
     color: var(--text); background: var(--input-bg);
-    border: 1px solid var(--line); border-radius: var(--radius-ctl, 4px);
+    border: 1px solid var(--line); border-radius: var(--radius-ctl, 6px);
     outline: none;
   }
   select.indent-sel:focus { border-color: var(--accent); }
@@ -133,7 +133,8 @@
   .banner .bi { flex: none; font-weight: 700; }
   .banner .bt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .banner .bx { flex: none; display: flex; gap: 6px; }
-  .banner .bx .btn { padding: 2px 8px; font-size: 12px; background: transparent; }
+  /* 横幅内联动作保留紧凑档（24）：不把 32 的按钮塞进 12.5px 的行里 */
+  .banner .bx .btn { height: 24px; padding: 0 8px; font-size: 12px; background: transparent; }
   .banner.danger { background: var(--danger-soft); color: var(--danger-text); }
   .banner.warn { background: var(--warn-soft); color: var(--warn-strong); }
   .banner.ok { background: var(--ok-soft); color: var(--ok); }
@@ -149,10 +150,10 @@
   }
   .findbar input {
     flex: 1 1 auto; min-width: 0; max-width: 320px;
-    font: inherit; font-size: 12.5px;
-    padding: 4px 8px;
+    font: inherit; font-size: 13px;
+    height: 32px; padding: 0 10px;
     color: var(--text); background: var(--input-bg);
-    border: 1px solid var(--line); border-radius: var(--radius-ctl, 4px);
+    border: 1px solid var(--line); border-radius: var(--radius-ctl, 6px);
     outline: none;
   }
   .findbar input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
@@ -377,10 +378,10 @@
   }
   .modal-foot input {
     flex: 1 1 auto; min-width: 0;
-    font: 12.5px/1.5 var(--mono, Consolas, monospace);
-    padding: 5px 8px;
+    font: 13px/1.5 var(--mono, Consolas, monospace);
+    height: 32px; padding: 0 10px;
     color: var(--text); background: var(--input-bg);
-    border: 1px solid var(--line); border-radius: var(--radius-ctl, 4px);
+    border: 1px solid var(--line); border-radius: var(--radius-ctl, 6px);
     outline: none;
   }
   .modal-foot input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
@@ -408,8 +409,8 @@
   /* ---------------- 窄窗口 ---------------- */
   @media (max-width: 760px) {
     .topbar { padding: 7px 8px; gap: 6px; }
-    .btn { padding: 5px 9px; font-size: 12px; }
-    .seg button { padding: 4px 8px; }
+    .btn { padding: 0 10px; }
+    .seg button { padding: 0 8px; }
     .gutter { width: 44px; font-size: 11.5px; }
     .code-layer, .code-input { padding: 8px 10px; }
     .statusbar { padding: 5px 8px; gap: 6px; }

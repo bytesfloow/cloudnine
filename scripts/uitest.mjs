@@ -6042,8 +6042,53 @@ try {
     await shot('R3C-解压-替换后');
     await r3cCloseTop();
 
+    // ---- SHELL-15：Toast 离任务栏 12px；任务栏 48 / 40 两种配置都由同一个 token 驱动 ----
+    // 先关干净再开新窗：不然点固定项可能只是把上一段留下的 Finder 最小化。
+    await page.evaluate(() => document.querySelectorAll('.window .tc-close').forEach((b) => b.click()));
+    await page.waitForFunction(() => document.querySelectorAll('.window').length === 0, { timeout: 10000 }).catch(() => {});
+    await sleep(500);
+    await page.evaluate(() => document.querySelector('.tb-app[title="文件资源管理器"]')?.click());
+    await page.waitForSelector('.finder', { timeout: 10000 });
+    await sleep(1200);
+    // 造一条确定会出现的错误 Toast：把 a 改名成已存在的 b（409 → notify「重命名失败」）
+    const toastA = `r3c-toast-a-${stamp}.txt`;
+    const toastB = `r3c-toast-b-${stamp}.txt`;
+    for (const n of [toastA, toastB]) {
+      await apiFetch('POST', '/api/fs/write', { path: joinRel(n), content: 't\n' }, r3cAuth);
+    }
+    await r3cMenu('查看', '刷新');
+    await r3cClick(toastA);
+    await page.keyboard.press('F2');
+    await page.waitForSelector('.rename-input', { timeout: 5000 });
+    await page.keyboard.type(toastB.replace(/\.txt$/, ''));
+    await page.keyboard.press('Enter');
+    for (let i = 0; i < 12; i++) {
+      if (await page.evaluate(() => !!document.querySelector('.notification'))) break;
+      await sleep(250);
+    }
+    await sleep(250);
+    const r3cToastGap = () => page.evaluate(() => {
+      const n = [...document.querySelectorAll('.notification')].pop();
+      const tb = document.querySelector('.taskbar');
+      if (!n || !tb) return null;
+      const nb = n.getBoundingClientRect(), tbb = tb.getBoundingClientRect();
+      return { gap: Math.round(tbb.top - nb.bottom), taskbarH: Math.round(tbb.height), text: n.innerText.trim() };
+    });
+    const toast48 = await r3cToastGap();
+    await shot('R3C-Toast-距任务栏');
+    // 整站任务栏改成 40：任务栏与 Toast 必须一起动，间距仍是 12
+    await page.evaluate(() => document.documentElement.style.setProperty('--ui-taskbar-h', '40px'));
+    await sleep(500);
+    const toast40 = await r3cToastGap();
+    await page.evaluate(() => document.documentElement.style.removeProperty('--ui-taskbar-h'));
+    await sleep(300);
+    check('SHELL-15 Toast 离任务栏 12px（48px 任务栏）', !!toast48 && toast48.gap === 12 && toast48.taskbarH === 48, JSON.stringify(toast48));
+    check('SHELL-15 任务栏改成 40px 后 Toast 仍离任务栏 12px（同一个 --ui-taskbar-h 驱动）',
+      !!toast40 && toast40.gap === 12 && toast40.taskbarH === 40, JSON.stringify(toast40));
+    await r3cCloseTop();
+
     // ---- 清理本段固件（回收站条目已在上面清空） ----
-    for (const p of [r3cZip, r3cZipBase, `${r3cZipBase}(1)`, joinRel('r3c-unzip-src')]) {
+    for (const p of [r3cZip, r3cZipBase, `${r3cZipBase}(1)`, joinRel('r3c-unzip-src'), toastA, toastB]) {
       await apiFetch('POST', '/api/fs/delete', { paths: [joinRel(p)] }, r3cAuth).catch(() => {});
     }
     await apiFetch('POST', '/api/fs/delete', { paths: [joinRel(r3cDir)] }, r3cAuth).catch(() => {});
@@ -6054,9 +6099,11 @@ try {
   // ---------- 6. 控制台错误 ----------
   section('运行时健康');
 
-  // 已知且有意为之的负向用例：5GB 超限上传会拿到 413，浏览器把它当资源错误记进控制台。
-  // 这是断言「4xx 不重试」必须真实发出的那一次请求，不是 JS 代码错误。
-  const EXPECTED_CONSOLE = [/413 \(Payload Too Large\)/];
+  // 已知且有意为之的负向用例：
+  //   · 5GB 超限上传会拿到 413（断言「4xx 不重试」必须真实发出的请求）；
+  //   · SHELL-15 的 Toast 距离用「重命名成已存在的名字」触发 409（要一条真实错误 Toast）。
+  // 两者都是浏览器对失败响应的资源日志，不是 JS 代码错误。
+  const EXPECTED_CONSOLE = [/413 \(Payload Too Large\)/, /409 \(Conflict\)/];
   const realErrors = consoleErrors.filter((e) => !/favicon|404 \(Not Found\)|DevTools/i.test(e)
     && !EXPECTED_CONSOLE.some((re) => re.test(e)));
   check('浏览器控制台无 JS 错误', realErrors.length === 0, realErrors.slice(0, 3).join(' | '));

@@ -16,34 +16,35 @@
      就打上 data-cn-host，兜底色随之失效。
      ------------------------------------------------------------------------ */
   :root:not([data-cn-host]) {
-    --bg: #f3f3f3;
-    --text: #1b1b1b;
-    --text-2: #5a5a5a;
-    --text-3: #6f6f6f;
-    --panel-bg: #fafafa;
-    --input-bg: #ffffff;
-    --line: #e5e5e5;
-    --hover: rgba(0, 0, 0, 0.04);
-    --active: rgba(0, 0, 0, 0.07);
-    --accent: #0a7cff;
-    --accent-hover: #0a6ee0;
-    --accent-active: #0963c9;
-    --accent-soft: rgba(10, 124, 255, 0.12);
-    --accent-text: #0a7cff;
-    --on-accent: #ffffff;
-    --danger: #c42b1c;
-    --danger-text: #c0271c;
-    --danger-soft: #fdeceb;
-    --radius-ctl: 4px;
-    --radius-win: 8px;
+    --bg: #F4F1EC;
+    --text: #1C1915;
+    --text-2: #5E594F;
+    --text-3: #6A6357;
+    --panel-bg: #EFEBE4;
+    --input-bg: #FFFCF8;
+    --line: #DDD8CF;
+    --hover: rgba(28, 25, 21, 0.055);
+    --active: rgba(28, 25, 21, 0.09);
+    --accent: #2C66FA;
+    --accent-hover: #1F5AE8;
+    --accent-active: #1849C9;
+    --accent-soft: #E8EEFF;
+    --accent-text: #1B50D8;
+    --on-accent: #FFFFFF;
+    --danger: #C43C2C;
+    --danger-text: #B33424;
+    --danger-soft: #F8E8E5;
+    --radius-ctl: 6px;
+    --radius-win: 12px;
     --scrollbar-thumb: rgba(127, 127, 140, 0.4);
+    --font: "Source Han Sans SC", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans", "Noto Sans", sans-serif;
   }
 
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body {
     margin: 0;
-    font: 14px/1.5 "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+    font: 14px/1.5 var(--font, "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif);
     background: var(--bg);
     color: var(--text);
     overflow: hidden;
@@ -68,7 +69,7 @@
     background: var(--input-bg);
     border: 1px solid var(--line);
     border-radius: var(--radius-ctl);
-    padding: 8px 10px;
+    height: 32px; padding: 0 10px; font-size: 13px;
     transition: border-color .12s, box-shadow .12s;
   }
   .new-input::placeholder { color: var(--text-3); }
@@ -83,8 +84,8 @@
   .btn {
     flex: none;
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    font: inherit; line-height: 1.4;
-    padding: 7px 14px;
+    font: inherit; font-size: 13px; line-height: 1;
+    height: 32px; padding: 0 12px;
     border-radius: var(--radius-ctl);
     border: 1px solid transparent;
     background: transparent; color: var(--text);
@@ -109,14 +110,14 @@
     padding: 0 16px 10px;
   }
   .seg {
-    display: inline-flex; gap: 2px; padding: 2px;
+    display: inline-flex; gap: 2px; padding: 2px; height: 32px;
     border-radius: var(--radius-ctl);
     background: var(--hover);
   }
   .seg button {
     display: inline-flex; align-items: center; gap: 6px;
     font: inherit; font-size: 13px;
-    padding: 5px 10px; border: 0; border-radius: calc(var(--radius-ctl) - 1px);
+    height: 28px; padding: 0 10px; border: 0; border-radius: calc(var(--radius-ctl) - 2px);
     background: transparent; color: var(--text-2);
     cursor: pointer; transition: background .12s, color .12s;
   }
@@ -172,7 +173,7 @@
     background: var(--input-bg);
     border: 1px solid var(--accent);
     border-radius: var(--radius-ctl);
-    padding: 3px 8px;
+    height: 32px; padding: 0 8px; font-size: 13px;
     box-shadow: 0 0 0 2px var(--accent-soft);
     outline: none;
   }
@@ -224,8 +225,8 @@
   @media (max-width: 460px) {
     .new-bar { padding: 10px 10px 8px; }
     .toolbar { padding: 0 10px 8px; gap: 8px; }
-    .seg button { padding: 5px 8px; font-size: 12.5px; }
-    .toolbar .btn { padding: 6px 10px; font-size: 13px; }
+    .seg button { padding: 0 8px; }
+    .toolbar .btn { padding: 0 10px; }
     .list-wrap { padding: 0 6px 8px; }
     .foot { padding: 8px 10px; }
     .empty { padding: 28px 12px; }

@@ -545,6 +545,34 @@ async function main() {
     /\/pa\/[0-9a-f]{32}\/json\/index\.html$/.test(jsonBase), jsonBase);
   check('窗口初始尺寸取 manifest 的 980×660',
     Math.abs((attrs?.w || 0) - 980) <= 1 && Math.abs((attrs?.h || 0) - 660) <= 1, `${attrs?.w}×${attrs?.h}`);
+
+  // APPS-26：内置插件跟宿主一套 —— 安装副本版本 1.0.2（启动同步）+ 暖纸令牌 + 32/r6/13 控件
+  const r3dEntry = await page.evaluate(async () => {
+    const f = document.querySelector('.window iframe.plugin-frame');
+    if (!f) return null;
+    const res = await fetch(f.getAttribute('src'), { cache: 'no-store' });
+    return { status: res.status, version: res.headers.get('X-Plugin-Version') };
+  });
+  check('APPS-26 插件入口带 X-Plugin-Version=1.0.2（安装副本随启动同步刷新）',
+    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.0.2', JSON.stringify(r3dEntry));
+  const r3dSkin = frame ? await frame.evaluate(() => {
+    const hostBg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    const btn = [...document.querySelectorAll('.btn')].find((b) => b.offsetParent);
+    const bcs = btn ? getComputedStyle(btn) : null;
+    const bb = btn ? btn.getBoundingClientRect() : null;
+    return {
+      bg: getComputedStyle(document.body).backgroundColor,
+      hostBg,
+      btnH: bb ? Math.round(bb.height) : 0,
+      btnR: bcs?.borderRadius || '',
+      btnFs: bcs?.fontSize || '',
+      family: (getComputedStyle(document.body).fontFamily || '').split(',')[0].replace(/"/g, ''),
+    };
+  }) : null;
+  check('APPS-26 插件内部读宿主暖纸令牌（--bg 暖纸）且控件为 32 / r6 / 13',
+    !!r3dSkin && /244, 241, 236|35, 33, 29/.test(r3dSkin.bg)
+    && r3dSkin.btnH === 32 && r3dSkin.btnR === '6px' && r3dSkin.btnFs === '13px',
+    JSON.stringify(r3dSkin));
   const jsonToolbarUi = frame ? await frame.evaluate(() => {
     // 隐藏容器是 sr-only（absolute 1×1 + clip）；子节点文本仍可被状态代码读取
     const chip = document.getElementById('file-chip');
