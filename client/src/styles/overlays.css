@@ -58,9 +58,9 @@
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
 .dialog-actions.three { justify-content: space-between; }
 .dialog-actions .btn { min-width: 76px; font-size: var(--ui-fs-14); font-weight: 500; }
-/* 输入框用 3px 的 accent-soft 环（盒阴影），不再叠一层 2px 实线 outline；
-   按钮 / 链接仍保留键盘焦点环。 */
-.dialog button:focus-visible, .dialog a:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+/* 输入框用 3px 的 accent-soft 环（盒阴影），不再叠一层实线 outline；
+   按钮 / 链接只在键盘 :focus-visible 时出现 1px 细环（比主按钮低一档权重）。 */
+.dialog button:not(.np-close):focus-visible, .dialog a:focus-visible { outline: 1px solid var(--ui-accent); outline-offset: 2px; }
 .form-fields .field select { width: 100%; }
 
 .about-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; table-layout: fixed; }

@@ -119,7 +119,7 @@
 | surface | 迁移内容 |
 | --- | --- |
 | 窗口外壳 | `--ui-window / chrome / window-line / shadow-window`；标题栏 48、左对齐 16/600 + 22px 应用图标、控制 28×28 r8 gap4；窗口 r16；最大化 0 圆角/无外阴影；普通窗口聚焦阴影改用 `--ui-shadow-window-focus` |
-| 所有对话框 / 确认框 | 菜单层表面、r12、标题 16/600、输入/按钮 32/r6、按钮 14/500、焦点环 3px accent-soft |
+| 所有对话框 / 确认框 | 菜单层表面、r12、标题 16/600、输入/按钮 32/r6、按钮 14/500；初始焦点在对话框容器，鼠标/程序化打开无按钮焦点环，Tab 时 1px `:focus-visible` 细环（offset 2） |
 | 所有右键 / 上下文菜单 | 菜单层表面、r12、行 36/r8/13、禁用项 `--ui-text-3`、危险项 `--ui-danger-text`、移除 `backdrop-filter` |
 | 搜索面板 | 开始菜单搜索区：32/r6、3px 焦点环、结果行 36/r8；Finder 内搜索保持像素不变，只走令牌别名 |
 | 任务栏弹层 | 开始菜单、托盘弹层、通知中心、传输入口：r12 菜单层、系统条按钮 32/r6、通知行 13/r8、未读点亮红 |
@@ -141,6 +141,7 @@
 | 开始菜单搜索 | 36 / r4 / 2px 环 | 32 / r6 / 3px 环 |
 | 托盘弹层 / 通知 | r8 / 12.5px | r12 / 13px；通知行 r8 |
 | 登录主按钮 | 36 高 / r0 | 32 高 / r6 / 14px |
+| 对话框按钮焦点环 | 自动聚焦取消 → 2px 实线环 | 初始焦点容器；鼠标/程序化无环；Tab 时 1px ring + offset 2 |
 
 ---
 
@@ -185,7 +186,8 @@
 
 | 项 | 修复 |
 | --- | --- |
-| 对话框焦点 trap（SHELL-05） | 打开时焦点移入首个可聚焦控件；Tab / Shift+Tab 在 `[role=dialog]` 内循环；Esc 关闭；关闭后焦点还给触发者；背景 `.desktop` 加 `inert` + `aria-hidden`。实测 Tab×10 / Shift+Tab×8 全部在对话框内，序列为 `输入框 → 取消 → 好 → 输入框…`，不会到背景 −□✕ / 任务栏。 |
+| 对话框焦点 trap（SHELL-05） | 打开时焦点移到对话框容器（表单落到第一个输入），不预选「取消」；Tab / Shift+Tab 在 `[role=dialog]` 内循环；Esc 关闭；关闭后焦点还给触发者；背景 `.desktop` 加 `inert` + `aria-hidden`。实测 Tab×10 / Shift+Tab×8 全部在对话框内，序列为 `输入框 → 取消 → 好 → 输入框…`，不会到背景 −□✕ / 任务栏。 |
+| 对话框焦点环抢重点 | 取消按钮只在键盘 `:focus-visible` 时出现 1px 细环（offset 2）；鼠标打开时初始焦点在容器，取消无环，主按钮仍是唯一强调。深色环色 `#5B8AFF`。 |
 | 桌面可被滚走（SHELL-06） | `.desktop` 与 `.wallpaper` 改 `overflow: clip`；`scrollTop=72` 后仍为 0，`scrollHeight=clientHeight=900`，任务栏 top=852 贴底。 |
 
 ---
@@ -197,7 +199,7 @@
 | 快速回归 | **601/601**（core 506 + dev-plugin 36 + openwith 59） |
 | finder-toolbar | **210/210** |
 | desktop | **69/69** |
-| 本地行为验收 | **21/21**（冷启动旅程、焦点 trap、桌面滚动、菜单/对话框/开始菜单/托盘规格、重命名令牌、亮暗对比度） |
+| 本地行为验收 | **22/22**（冷启动旅程、焦点 trap、鼠标打开无环 / Tab 1px 环、桌面滚动、菜单/对话框/开始菜单/托盘规格、重命名令牌、亮暗对比度） |
 | 冷启动 + 全新浏览器 profile | 登录 → Finder → 新建文件夹对话框 → 桌面右键 → 切深色；无新控制台报错（仅 favicon 404） |
 | 背景模糊扫描 | 运行时 0 元素、打包 CSS 0 处 `backdrop-filter` |
 | 构建 | `vite build` 通过 |
@@ -224,6 +226,8 @@
 | `pairs/transfers-{light,dark}-2x.png` | 传输面板 |
 | `pairs/finder-icons-{light,dark}-2x.png` | Finder 图标视图（像素锁） |
 | `pairs/finder-list-{light,dark}-2x.png` | Finder 列表视图（列头对比度） |
+| `focus-ring-{light,dark}-2x.png` | 鼠标打开（无环） / Tab 到取消（1px 环）并排 |
+| `focus-ring-before-{light,dark}.png` | 修复前（自动聚焦取消，2px 环）留档 |
 | `finder-diff-{light,dark}.png` | Finder 像素差异热力图 |
 | `finder-pixel-diff.json` / `verify.json` | 原始统计 |
 
