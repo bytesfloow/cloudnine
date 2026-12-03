@@ -4156,7 +4156,7 @@ try {
     await setThemeViaUi('light');
     const termLightAgain = await termColors();
     check('终端配色跟随主题切换（亮 → 暗 → 亮，背景/前景立即变化）',
-      termLight.bg === 'rgb(255, 255, 255)' && termDark.bg === 'rgb(31, 31, 31)'
+      termLight.bg === 'rgb(248, 246, 242)' && termDark.bg === 'rgb(28, 27, 24)'
       && termLightAgain.bg === termLight.bg && termLight.fg !== termDark.fg,
       JSON.stringify({ termLight, termDark, termLightAgain }));
     await openWinMenu('.terminal-window .term-tab-menu');

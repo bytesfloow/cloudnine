@@ -13,7 +13,7 @@
 ## 0. 结论
 
 - 原来并存的三套表面（外科室冷白 `#FFFFFF/#F3F3F3/#202020`、Finder 暖纸 `#F4F1EC`、菜单暖色半透明）收敛为 **一套 `--ui-*` + 三级材质**。
-- 共定义 **78 个 `--ui-*` 变量**（亮/暗同名成对；含 45 个颜色/材质、10 个字号行高、7 个间距、5 个圆角、5 个高度、2 个动效、3 个阴影、1 个字体栈）。
+- 共定义 **84 个 `--ui-*` 变量**（R1 78 + R2 6；亮/暗同名成对；含 49 个颜色/材质、10 个字号行高、7 个间距、5 个圆角、7 个高度、2 个动效、3 个阴影、1 个字体栈）。
 - 两个强调蓝合并为 Finder 的 `#2F6BFF` 系：实心 `#2C66FA`（白字 4.79:1）、描边/焦点 `#2F6BFF`、浅底文字 `#1B50D8`（AA）。
 - 菜单层统一为 **不透明浮层**（`#FFFCF8 / #2E2B26`，r12，无 `backdrop-filter`）；只有窗口 / 面板 / 菜单三层材质，组件不再自己写半透明。
 - 控件统一 **32 高 / r6**，行 **36 / r8**，面板 **r12**，窗口 **r16**。
@@ -74,6 +74,7 @@
 | 圆角 | `--ui-r-ctl` / `-row` / `-cell` / `-panel` / `-window` | 6 / 8 / 10 / 12 / 16 |
 | 高度 | `--ui-ctl-h` / `-row-h` / `-title-h` / `-status-h` | 32 / 36 / 48 / 36 |
 | 紧凑控件 | `--ui-ctl-h-sm` | 24（内联重命名） |
+| 显式紧凑档 | `--ui-control-sm` / `--ui-control-sm-lh` | 26 / 18（`.btn-small` / `.btn-icon`，r6） |
 | 字号 | `--ui-fs-12…20` | 12 / 13 / 14 / 16 / 20 |
 | 行高 | `--ui-lh-12…20` | 16 / 20 / 22 / 24 / 28 |
 | 间距 | `--ui-sp-1…8` | 4 / 8 / 12 / 16 / 20 / 24 / 32 |
@@ -141,6 +142,7 @@
 | 开始菜单搜索 | 36 / r4 / 2px 环 | 32 / r6 / 3px 环 |
 | 托盘弹层 / 通知 | r8 / 12.5px | r12 / 13px；通知行 r8 |
 | 登录主按钮 | 36 高 / r0 | 32 高 / r6 / 14px |
+| 紧凑按钮 `.btn-small` | 26 高 / r4 / 12px（隐式例外） | 26 高 / r6 / 12px + 行高 18（`--ui-control-sm` 显式紧凑档） |
 | 对话框按钮焦点环 | 自动聚焦取消 → 2px 实线环 | 初始焦点容器；鼠标/程序化无环；Tab 时 1px ring + offset 2 |
 
 ---
@@ -244,3 +246,71 @@
 5. **窗口层级细节**：Finder 聚焦阴影与最大化/贴边圆角（SHELL-13 / 14）——需在 Finder 像素锁解除后做。
 6. **登录 / 初始化向导**：卡片、主按钮、错误条已随令牌变暖，可再统一直角/emoji 图标（SHELL-33）。
 7. **遮罩层级**：对话框遮罩与任务栏的层级/可点性（SHELL-27），涉及交互决策，单独一轮。
+
+---
+
+# R2 · 第二批：旧色收口、内容区、终端/CodeMirror 色板
+
+分支 `fix/ui-token-r2`，基线 `c1f3744`。不动布局骨架、窗口几何、桌面图标尺寸与插件首帧。
+
+## 11.1 8 处旧色：旧值 → 新值 → 对比度
+
+| # | 位置 | 旧值 | 新值 | 对比度（亮 / 暗） |
+| --- | --- | --- | --- | --- |
+| 1 | `icons.jsx` 线性应用图标 | `#0A7CFF`（写死） | `currentColor` + 使用处 `--ui-accent`（`#2F6BFF` / `#5B8AFF`） | 旧 3.84 / 3.58 → 新 4.40 / 4.38（图标非文本，≥3:1） |
+| 2 | `editor.css` `.editor-fallback-body` | `var(--content)` / `var(--stroke)`（均未定义 → 透明 / currentColor） | `--ui-content` / `--ui-stroke`；底 `#F8F6F2` / `#1C1B18`，边 `#DDD8CF` / `#3A3630` | 正文 6.45 / 7.89 |
+| 3 | 终端 `--term-*` | 底 `#FFFFFF` / `#1F1F1F`；字 `#1B1B1B` / `#E8E8EC`；光标 `#0A7CFF` / `#5BE07F`；选区旧蓝 | 底 `#F8F6F2` / `#1C1B18`；字 `#1C1915` / `#F3F0EA`；光标 `#2F6BFF` / `#5B8AFF`；选区 `rgba(47,107,255,.22)` / `rgba(91,138,255,.30)` | 字 16.22 / 15.14；光标 4.17 / 5.35 |
+| 4 | CodeMirror 画布 | oneDark `#282C34` / light `#FFFFFF` | `#1C1B18` / `#F8F6F2`（行号槽 `--ui-window`） | keyword / string / comment：亮 9.09 / 6.95 / 5.50；暗 5.85 / 8.54 / 5.86 |
+| 5 | 桌面内联重命名 | 边 `rgba(120,165,255,.9)`，底 `#0B1A33` | 边 `--desk-accent`（`#2F6BFF` / `#5B8AFF`），底 `--desk-task`（`#0C213C` / `#09101D`） | 文字 14.36 / 16.89；边 3.60 / 5.91（非文本） |
+| 6 | Finder 聚焦阴影 | 冷色 `0 16 32 rgba(0,0,0,.12)…` / `.46…` | `--ui-shadow-window-focus`：`0 32 80 rgba(6,12,28,.5), 0 6 20 rgba(6,12,28,.26)` / `rgba(0,0,0,.62)` / `.36` | n/a（阴影） |
+| 7 | 移动端 `.dp-confirm` | `#FFFFFF` on `#5B8AFF` | `--ui-on-accent`（`#0B1020`）on `--ui-accent-solid`（`#5B8AFF`）；亮色仍白字 | 旧 3.22 → 新 5.88（暗）；亮 4.79 |
+| 8 | 下拉箭头 `--select-arrow` | `#808088` / `#A6A6A6` | `#6A6357` / `#9C968B`（`--ui-text-3`） | 旧 3.92 / 5.82 → 新 5.81 / 4.80 |
+
+> 移动端 390×844 实测：`.dp-confirm` 4.79 / 5.88，目录行 16.22 / 15.14，上传目标文字 16.22 / 14.1，真机同宽截图见 `mobile-dirpicker-{light,dark}.png`。
+
+## 11.2 终端色板映射
+
+| 语义 | 令牌 | 亮色 | 暗色 |
+| --- | --- | --- | --- |
+| 画布底 | `--ui-term-bg` → `--term-bg` | `#F8F6F2` | `#1C1B18` |
+| 前景 | `--ui-term-fg` → `--term-fg` | `#1C1915` | `#F3F0EA` |
+| 光标 | `--ui-term-cursor` → `--term-cursor` | `#2F6BFF` | `#5B8AFF` |
+| 选区 | `--ui-term-selection` → `--term-selection` | `rgba(47,107,255,.22)` | `rgba(91,138,255,.30)` |
+
+- **ANSI 16 色完全不动**：xterm 默认调色板继续负责 ANSI 红/绿/蓝等语义色；外壳只换底/字/光标/选区。
+- ANSI 蓝是 `#2472C8` 一类终端语义色，与 UI 强调蓝 `#2C66FA` / `#5B8AFF` **不是同一个东西**，不做互相映射。
+- 终端截图 `terminal-ansi-{light,dark}.png`：提示符 ANSI 绿/蓝与 `printf` 输出的 R/G/B 仍可分辨。
+
+## 11.3 CodeMirror 色板映射
+
+| 层 | 旧 | 新 |
+| --- | --- | --- |
+| 画布底 | oneDark `#282C34` / light `#FFFFFF` | `--ui-content` `#1C1B18` / `#F8F6F2` |
+| 行号槽 | oneDark 冷灰 / light `#F5F5F5` | `--ui-window` + `--ui-text-3` + `--ui-stroke` 右边线 |
+| 当前行 / 选区 / 光标 | oneDark 自带冷色 | `--ui-hover` / `--ui-selection` / `--ui-accent` |
+| keyword | light `#770088` / dark `#C678DD` | **保留**（语义色） |
+| string | light `#AA1111` / dark `#98C379` | **保留** |
+| comment | light `#994400` / dark `#7D8799` | 映射到 `--ui-text-3`：`#6A6357` / `#9C968B`（`Prec.highest`，只为可读性） |
+| 定义/函数蓝 | light `#0000FF` / dark `#61AFEF` | **保留**，与 UI 强调蓝分开；亮 7.96 / 暗 7.29 |
+
+代码截图 `code-editor-{light,dark}.png`：同一份 `sample-code.js`，keyword / string / comment 三色在暖纸底上均可分辨；`defaultHighlightStyle` 只给亮色补默认语义色，深色继续保持 oneDark。
+
+## 11.4 内容区
+
+- 设置：分区导航项 36 / r8 / 13，侧栏 `--ui-panel`，卡片 `--ui-content`，插件行/空态/错误条全部 `--ui-*`；外观选择 32/r6；关于标题 16/600。
+- 传输：`--ui-panel`/`--ui-content` 表面、面板 r12、空态虚线 `--ui-stroke`；头部 `.btn-small` 正式定义为 **`--ui-control-sm: 26px` + `--ui-control-sm-lh: 18px` + `--ui-r-ctl`**，不再隐式偏离 32 标准。
+- 空态 / 错误态：`.empty-state` / `.empty-hint` / `.plug-empty` / `.win-error` / `.app-error` 统一 `--ui-*`，错误消息用面板 r12 + 细描边。
+- `EditorSkeleton`：窗口底、菜单/状态栏、骨架条全部 `--ui-*`，不改变 27px 结构与行数。
+
+## 11.5 验收
+
+| 项 | 结果 |
+| --- | --- |
+| fast | **626/626**（core 531 + dev-plugin 36 + openwith 59） |
+| finder-toolbar | **210/210** |
+| desktop | **69/69** |
+| 桌面 R2 证据 | **18/18**（设置、传输、重命名、下拉、终端、代码、fallback、图标、Finder 阴影，浅/深） |
+| 移动端窄屏对比度 | 全部 ≥4.5（`.dp-confirm` 4.79/5.88） |
+| 冷启动 + 全新 profile | 初始化 → 登录 → Finder → 对话框 → 右键 → 深色；仅 favicon 404 |
+
+截图目录：`shots/ui-token-r2/`（gitignored）：`settings-{plugins,appearance,about}-*`、`transfers-header-*`、`desktop-rename-*`、`select-dialog-*`、`terminal-ansi-*`、`code-editor-*`、`editor-fallback-*`、`startmenu-icons-*`、`mobile-dirpicker-*`、`finder-focus-shadow-*`，均为 2×。

@@ -7,9 +7,8 @@
   box-shadow: var(--ui-shadow-window); overflow: hidden; min-width: 200px; min-height: 120px;
 }
 /* 焦点窗口：同一窗口层阴影的更深一档，不靠颜色变化区分。
-   Finder 保留 file-manager 设计稿的聚焦阴影（像素锁），只有普通窗口换新 token。 */
-.window.focused { box-shadow: var(--shadow-win-focus); }
-.window.focused:not(.finder-win) { box-shadow: var(--ui-shadow-window-focus); }
+   Finder 与普通窗口统一使用 --ui-shadow-window-focus（R2 解除聚焦阴影像素锁）。 */
+.window.focused { box-shadow: var(--ui-shadow-window-focus); }
 .window.minimized { display: none; }
 /* 最大化 / 贴边：外壳不再画圆角与外阴影，避免屏幕四角露出壁纸缝 */
 .window.maximized, .window.maximized.focused { border-radius: 0; border-color: transparent; box-shadow: none; }
@@ -32,7 +31,7 @@
   border-bottom: 1px solid var(--ui-stroke); cursor: default; user-select: none;
   background: var(--ui-chrome);
 }
-.window-title-icon { display: inline-flex; flex: none; color: var(--ui-text-2); }
+.window-title-icon { display: inline-flex; flex: none; color: var(--ui-accent); }
 /* z-index：窗口控制按钮永远画在标题之上（标题万一被写坏也不许盖住 − □ ✕） */
 .win-controls { display: flex; gap: 4px; padding-right: 4px; margin-left: auto; align-self: center; position: relative; z-index: 2; }
 /* Windows 风格标题栏按钮：矩形平铺于右上角。
@@ -78,37 +77,39 @@
 /* ============ 窗口内菜单（规格 §1.6） ============ */
 /* 终端标签栏 ∨ / 记事本 文件·编辑：按钮只摆下拉，弹层与样式复用全局 ContextMenu */
 .winmenu-btn {
-  height: 24px; padding: 0 9px; border-radius: var(--radius-ctl); display: inline-flex; align-items: center;
-  gap: 4px; color: var(--text); font-size: 12.5px; white-space: nowrap; flex: none;
+  height: var(--ui-ctl-h-sm); padding: 0 9px; border-radius: var(--ui-r-ctl); display: inline-flex; align-items: center;
+  gap: 4px; color: var(--ui-text); font-size: var(--ui-fs-13); white-space: nowrap; flex: none;
 }
-.winmenu-btn:hover { background: var(--hover); }
-.winmenu-btn:active { background: var(--active); }
+.winmenu-btn:hover { background: var(--ui-hover); }
+.winmenu-btn:active { background: var(--ui-press); }
 .winmenu-icon { display: inline-flex; align-items: center; opacity: .7; }
 .winmenu-btn:hover .winmenu-icon { opacity: 1; }
 
 /* ============ 错误兜底（窗口级 / 整页级） ============ */
 .win-error {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-  height: 100%; padding: 24px; color: var(--text-2); text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--ui-sp-2);
+  height: 100%; padding: var(--ui-sp-6); color: var(--ui-text-2); text-align: center;
 }
 .win-error-icon { font-size: 26px; }
-.win-error-title { margin: 0; font-size: 14px; color: var(--text); }
+.win-error-title { margin: 0; font-size: var(--ui-fs-16); line-height: var(--ui-lh-16); font-weight: 600; color: var(--ui-text); }
 .win-error-msg {
   max-width: 100%; max-height: 140px; overflow: auto; margin: 0; padding: 8px 10px;
-  background: var(--hover); border-radius: var(--radius-win); font-size: 12px; color: var(--text-2);
+  background: var(--ui-hover); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
+  font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); color: var(--ui-text-2);
   white-space: pre-wrap; word-break: break-word;
 }
 .app-error { display: flex; align-items: center; justify-content: center; height: 100vh; padding: 24px; }
 .app-error-box {
-  display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 520px; padding: 28px 32px;
-  background: var(--win-bg); border: 1px solid var(--win-border); border-radius: var(--radius-win);
-  box-shadow: var(--shadow-modal); text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: var(--ui-sp-3); max-width: 520px; padding: 28px 32px;
+  background: var(--ui-menu); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
+  box-shadow: var(--ui-shadow-menu); text-align: center;
 }
 .app-error-icon { font-size: 32px; }
-.app-error-title { margin: 0; font-size: 16px; color: var(--text); }
+.app-error-title { margin: 0; font-size: var(--ui-fs-16); line-height: var(--ui-lh-16); font-weight: 600; color: var(--ui-text); }
 .app-error-msg {
   max-width: 100%; max-height: 200px; overflow: auto; margin: 0; padding: 8px 10px;
-  background: var(--hover); border-radius: var(--radius-win); font-size: 12px; color: var(--text-2);
+  background: var(--ui-hover); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
+  font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); color: var(--ui-text-2);
   white-space: pre-wrap; word-break: break-word;
 }
 

@@ -123,19 +123,16 @@
   --sheen: rgba(255, 255, 255, 0.4);
   --spinner-track: rgba(28, 25, 21, 0.18);
   /* 下拉箭头：data URI 里的描边色也必须跟着主题走，所以整条 url 做成令牌 */
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23808088' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  /* xterm 画布（JS 读令牌，见 Terminal.jsx 的 termTheme） */
-  --term-bg: #ffffff;
-  --term-fg: #1b1b1b;
-  --term-cursor: #0a7cff;
-  /* 选中高亮：xterm 默认取 rgba(255,255,255,.3)（为深色终端设计），在白色终端上
-     叠出来就是白色本身 —— 拖拽能选中但看不到任何高亮。必须跟着主题给实色。 */
-  --term-selection: rgba(10, 124, 255, 0.28);
-  /* 窗口 / 菜单阴影：窗口层与菜单层各一套（Finder 基准值）。
-     --shadow-win-focus 保持 Finder 现有聚焦阴影不变（Finder 像素锁），
-     普通窗口的聚焦阴影走 --ui-shadow-window-focus。 */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236A6357' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  /* xterm 画布（JS 读令牌，见 Terminal.jsx 的 termTheme）。
+     只映射外壳：背景 / 前景 / 光标 / 选中；ANSI 16 色仍由 xterm 默认调色板承担。 */
+  --term-bg: var(--ui-term-bg);
+  --term-fg: var(--ui-term-fg);
+  --term-cursor: var(--ui-term-cursor);
+  --term-selection: var(--ui-term-selection);
+  /* 窗口 / 菜单阴影：窗口层与菜单层各一套（Finder 基准值）。 */
   --shadow-win: var(--ui-shadow-window);
-  --shadow-win-focus: 0 16px 32px rgba(0, 0, 0, 0.12), 0 0 2px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.06);
+  --shadow-win-focus: var(--ui-shadow-window-focus);
   --shadow-modal: var(--ui-shadow-menu);
   --shadow-menu: var(--ui-shadow-menu);
   /* 兼容旧别名：仍指向各自语义的真实层级 */
@@ -198,13 +195,13 @@
   --scrollbar-thumb-hover: rgba(243, 240, 234, 0.45);
   --sheen: rgba(255, 255, 255, 0.16);
   --spinner-track: rgba(243, 240, 234, 0.18);
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23a6a6a6' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --term-bg: #1f1f1f;
-  --term-fg: #e8e8ec;
-  --term-cursor: #5be07f;
-  --term-selection: rgba(110, 170, 255, 0.34);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239C968B' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --term-bg: var(--ui-term-bg);
+  --term-fg: var(--ui-term-fg);
+  --term-cursor: var(--ui-term-cursor);
+  --term-selection: var(--ui-term-selection);
   --shadow-win: var(--ui-shadow-window);
-  --shadow-win-focus: 0 16px 32px rgba(0, 0, 0, 0.46), 0 0 2px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.34);
+  --shadow-win-focus: var(--ui-shadow-window-focus);
   --shadow-modal: var(--ui-shadow-menu);
   --shadow-menu: var(--ui-shadow-menu);
   --shadow: var(--shadow-modal);
@@ -255,5 +252,8 @@ a { color: var(--accent-text); text-decoration: none; }
 .btn-danger { background: var(--danger); border-color: transparent; color: var(--on-danger); }
 /* 主按钮禁用：退成中性灰块（与 Fluent 禁用按钮一致），不拿低透明度白字凑数 */
 .btn-primary:disabled { color: var(--text-3); background: var(--hover); border-color: var(--line); opacity: 1; }
-.btn-small { height: 26px; padding: 0 9px; font-size: 12px; }
-.btn-icon { width: 26px; height: 26px; padding: 0; }
+.btn-small {
+  height: var(--ui-control-sm); line-height: var(--ui-control-sm-lh);
+  padding: 0 9px; border-radius: var(--ui-r-ctl); font-size: 12px;
+}
+.btn-icon { width: var(--ui-control-sm); height: var(--ui-control-sm); padding: 0; }

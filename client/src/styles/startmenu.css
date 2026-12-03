@@ -48,7 +48,7 @@
   padding: 10px 4px 9px; border-radius: var(--ui-r-row); border: 1px solid transparent;
   color: var(--ui-text);
 }
-.sm-app svg { flex: none; }
+.sm-app svg { flex: none; color: var(--ui-accent); }
 .sm-app:hover { background: var(--ui-hover); }
 .sm-app.sel { background: var(--ui-accent-soft); border-color: var(--ui-stroke); }
 .sm-app-label {
@@ -82,7 +82,7 @@
 }
 .sm-result:hover { background: var(--ui-hover); }
 .sm-result.sel { background: var(--ui-accent-soft); }
-.sm-result-icon { display: inline-flex; flex: none; color: var(--ui-text-2); }
+.sm-result-icon { display: inline-flex; flex: none; color: var(--ui-accent); }
 .sm-result-label {
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; font-size: 12.5px;
@@ -125,7 +125,7 @@
 }
 .sm-plugin-app:hover { background: var(--ui-hover); }
 .sm-plugin-app.sel { background: var(--ui-accent-soft); border-color: var(--ui-stroke); }
-.sm-plugin-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; }
+.sm-plugin-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; color: var(--ui-accent); }
 .sm-plugin-label {
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px;
 }
