@@ -371,6 +371,125 @@ export function invalidatePluginSize(id) {
   sizeCache.delete(String(id));
 }
 
+// ================= 内置插件随版本刷新 =================
+//
+// 为什么要有这一段：插件是「安装」到 DATA_DIR/plugins 的一份拷贝，部署只更新仓库里的
+// examples/plugins。不刷新的话，内置插件的修复（比如工具条不再重复显示文件名）永远
+// 到不了已经装过旧副本的用户：浏览器每次拿到的都是几周前那一份。
+//
+// 边界（有意为之）：
+//   - 只刷新**已经装过**的内置插件：用户删掉的内置插件不会因为重启又冒出来。
+//   - 只碰 examples/plugins 里存在的 id：用户自己装的插件一个字节都不动。
+//   - 已安装版本比内置新时跳过，避免把用户手工升级的版本降级。
+//   - 内容完全一致时不动磁盘（不白改 mtime、不制造无意义的启动日志）。
+//   - 原子替换：整目录复制到临时目录 → 旧目录改名挪走 → 新目录 rename 到位 → 删旧目录。
+//     中途失败恢复旧目录，不会出现半个插件。
+const BUNDLED_PLUGINS_DIR = path.resolve(__dirname, '../../examples/plugins');
+
+/** 目录内容指纹：相对路径 → 内容 sha256。只用于「有没有变」的判断，不做安全校验。 */
+function dirDigest(dir) {
+  const out = new Map();
+  const walk = (abs, rel) => {
+    let entries;
+    try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const childAbs = path.join(abs, e.name);
+      const childRel = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(childAbs, childRel);
+      else if (e.isFile()) {
+        try { out.set(childRel, crypto.createHash('sha256').update(fs.readFileSync(childAbs)).digest('hex')); }
+        catch { /* 读不了就当作不存在，下次启动再看 */ }
+      }
+    }
+  };
+  walk(dir, '');
+  return out;
+}
+
+function sameDigest(a, b) {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (b.get(k) !== v) return false;
+  return true;
+}
+
+/** 只认 x.y.z（manifest 允许任意字母数字，解析不了就不比较版本） */
+function versionTuple(v) {
+  const m = String(v || '').match(/^(\d+)\.(\d+)\.(\d+)$/);
+  return m ? m.slice(1, 4).map(Number) : null;
+}
+
+function isNewerVersion(a, b) {
+  const x = versionTuple(a);
+  const y = versionTuple(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
+
+/**
+ * 启动时把「仓库里的内置插件」同步到安装目录，返回被更新的插件描述（便于日志/测试断言）。
+ * 不抛异常：单个插件同步失败只记日志，不能拖垮服务启动。
+ */
+export function syncBundledPlugins() {
+  let names;
+  try {
+    names = fs.readdirSync(BUNDLED_PLUGINS_DIR, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+      .map((d) => d.name)
+      .sort();
+  } catch (e) {
+    // 打包分发没有 examples/ 时不算错误：只是没有内置插件可同步
+    if (e.code !== 'ENOENT') console.error(`[plugins] 读取内置插件目录失败（${e.code || e.message}）：${BUNDLED_PLUGINS_DIR}`);
+    return [];
+  }
+
+  const updated = [];
+  for (const name of names) {
+    const src = path.join(BUNDLED_PLUGINS_DIR, name);
+    let bundled;
+    try {
+      bundled = readInstalledManifest(src, name);
+    } catch (e) {
+      console.error(`[plugins] 跳过无效的内置插件 ${name}：${e.message || e}`);
+      continue;
+    }
+
+    const dest = pluginDir(bundled.id);
+    // 没装过就不装：内置插件是「已安装才跟随升级」，删掉的插件不应该自己回来
+    if (!fs.existsSync(dest)) continue;
+
+    let installed = null;
+    try { installed = readInstalledManifest(dest, bundled.id); } catch { installed = null; }
+    if (installed && isNewerVersion(installed.version, bundled.version)) {
+      console.log(`[plugins] 保留 ${bundled.id} v${installed.version}（比内置的 v${bundled.version} 新）`);
+      continue;
+    }
+    if (installed && sameDigest(dirDigest(src), dirDigest(dest))) continue;
+
+    const tmp = path.join(config.pluginsDir, `.sync-${bundled.id}-${uid()}`);
+    const old = path.join(config.pluginsDir, `.old-${bundled.id}-${uid()}`);
+    try {
+      fs.cpSync(src, tmp, { recursive: true });
+      fs.renameSync(dest, old);
+      try {
+        fs.renameSync(tmp, dest);
+      } catch (e) {
+        fs.renameSync(old, dest); // 换不上就还原，至少还是旧版能用
+        throw e;
+      }
+      fs.rmSync(old, { recursive: true, force: true });
+      invalidatePluginSize(bundled.id);
+      const from = installed?.version || '?（manifest 读不出）';
+      console.log(`[plugins] 内置插件已刷新：${bundled.id} v${from} → v${bundled.version}`);
+      updated.push({ id: bundled.id, from, to: bundled.version });
+    } catch (e) {
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* 清不掉也不影响旧副本 */ }
+      console.error(`[plugins] 刷新内置插件 ${bundled.id} 失败：${e.message || e}（旧副本保留）`);
+    }
+  }
+  return updated;
+}
+
 // ================= zip 解包（安装用） =================
 
 const MAX_ENTRIES = 200;
@@ -673,6 +792,11 @@ pluginAssetRouter.get('/pa/:token/:id/*', (req, res) => {
   res.setHeader('Content-Length', st.size);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-cache');
+  // 「浏览器现在拿的是哪一份插件」——排查「修了但用户没变」时 curl -I 就能看出来。
+  // 版本读的是磁盘上的 manifest：内置插件刷新后这里会立刻跟着变。
+  try {
+    res.setHeader('X-Plugin-Version', readInstalledManifest(dir, id).version || '0');
+  } catch { /* manifest 坏了不影响发静态文件，列表接口会把它报成 invalid */ }
   // 纵深防御：就算有人绕过前端直接打开这个 URL，页面也是沙箱化的（无 cookie、无同源）
   res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms');
   // 全局中间件给了 X-Frame-Options: SAMEORIGIN；插件窗口本身是同一个源，
