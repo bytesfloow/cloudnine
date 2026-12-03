@@ -9,7 +9,7 @@ import { mediaRouter, cleanOrphanTmp } from './media.js';
 import { shareAdminRouter, sharePublicRouter } from './share.js';
 import { systemRouter } from './system.js';
 import { setupTerminal } from './terminal.js';
-import { pluginsRouter, pluginAssetRouter } from './plugins.js';
+import { pluginsRouter, pluginAssetRouter, syncBundledPlugins } from './plugins.js';
 import { serveStatic } from './static.js';
 import { saveDB } from './db.js';
 
@@ -52,6 +52,9 @@ process.on('unhandledRejection', (reason) => {
 });
 
 ensureDirs();
+// 内置插件随部署刷新：安装目录里的副本不会因为 git pull 自己变，不刷新的话
+// 插件修复永远到不了浏览器（用户看到的一直是安装当天的旧副本）。
+syncBundledPlugins();
 // 启动清理失败不能静默：否则遗留的 .cloudnine-tmp 会一直堆着没人知道
 cleanOrphanTmp().catch((e) => console.error('[media] 启动时清理遗留临时文件失败:', e.message));
 

@@ -215,6 +215,7 @@ GET /pa/<token>/<id>/<relpath>
 - `relpath` 经 `safeJoin` 校验，穿越返回 **400**；目标必须是**文件**，目录请求 404（`/pa` 不是文件浏览器）。
 - 响应头固定带：`X-Content-Type-Options: nosniff`、`Cache-Control: no-cache`、`Content-Security-Policy: sandbox allow-scripts allow-forms`。
   最后一条是纵深防御：就算有人把这个 URL 直接贴到地址栏，页面也是沙箱化的（没有同源、没有 cookie），顺手也就没法调宿主的接口。
+  另有 `X-Plugin-Version: <manifest.version>`：排查「修了但用户界面没变」时，`curl -I` 一条命令就能看出浏览器拿到的是哪一版。
 - MIME 由扩展名决定（`mime-types`），未知类型按 `application/octet-stream`。
 
 SDK 文件：
@@ -549,6 +550,30 @@ curl -b cookie.txt -X POST 'http://127.0.0.1:8480/api/plugins/install?overwrite=
 
 安装流程是「解到 `PLUGINS_DIR/.install-<随机>/` → 校验 → 同分区 `rename` 到 `PLUGINS_DIR/<id>`」，所以失败不会留下半个插件目录；
 `?overwrite=1` 会先删旧目录再换新（这一步不是原子的，覆盖安装期间插件窗口刷新会短暂 404）。
+
+### 内置插件随版本刷新
+
+`examples/plugins/` 里的插件（`md` / `json` / `todo` 等）是应用自带的内置插件。它们的安装副本在
+`PLUGINS_DIR` 里，**不会**因为部署 / `git pull` 自己变——所以服务每次启动会做一次同步：
+
+- 只更新**已经装过**的内置 id：用户删掉的内置插件不会因为重启又冒出来，用户自己装的其它 id 一个字节也不动。
+- 内容完全一致时不动磁盘；已安装版本比内置版本**新**时跳过（不降级）。
+- 刷新前旧副本会改名成 `.bak-<id>-v<旧版本>-<随机>/` 作为回滚备份，新目录 `rename` 到位后才删除；
+  中途失败会把旧副本放回原位（放不回就保留备份，下次启动先还原）。同步失败只记 warn，服务照常启动，
+  `/pa` 继续发旧副本——宁可旧一版，也不白屏。
+- 每次启动对每个内置插件记一行审计日志：`[plugins] sync <id>: skip|updated|failed …`（含旧版本 → 新版本），
+  只记版本和错误码，不打印文件内容。
+
+注意：
+
+- 内置 id 的安装副本是应用资产，**本地手改会在下次启动被覆盖**。要定制请改仓库 `examples/plugins/<id>/`，
+  或换一个新 id 自己打包。
+- **已经打开的插件窗口不会热更新**：`/pa` 响应是 `no-cache`，但 iframe 里的文档已经在内存里，
+  要关掉窗口重新打开才会拿到新 HTML。
+- 改完插件后让线上生效：提交并部署、重启服务即可（启动同步会把安装副本换成仓库版本）；
+  开发期直接跑 `node scripts/plugin-dev-install.mjs <id>` 立即覆盖。
+
+效果：升级应用后内置插件的修复会随服务重启生效，`curl -I /pa/...` 的 `X-Plugin-Version` 立刻能看到新版本号。
 
 ---
 

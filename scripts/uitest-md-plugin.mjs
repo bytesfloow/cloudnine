@@ -547,7 +547,7 @@ async function main() {
   }
   const apiPlugins = await (await fetch(`${URL_BASE}/api/plugins`, { headers: { cookie: `cloudnine_sid=${sid}` } })).json();
   const md = (apiPlugins.plugins || []).find((p) => p.id === 'md');
-  check('GET /api/plugins 里有 md，名字 / 版本正确', md && md.name === 'Markdown' && md.version === '1.0.0', JSON.stringify(md));
+  check('GET /api/plugins 里有 md，名字 / 版本正确', md && md.name === 'Markdown' && md.version === '1.0.1', JSON.stringify(md));
   check('fileTypes / defaultFor = .md .markdown .mdown（双击直接进本插件）',
     JSON.stringify(md?.fileTypes) === JSON.stringify(['.md', '.markdown', '.mdown'])
     && JSON.stringify(md?.defaultFor) === JSON.stringify(['.md', '.markdown', '.mdown']),
