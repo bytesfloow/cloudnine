@@ -588,6 +588,43 @@ async function main() {
   check('光标定位在骨架内部（行 2，列 3）', /行 2，列 3/.test(pos0), pos0);
   await closeAllWindows();
 
+  // ---------- APPS-24：从开始菜单启动，窗口标题 / 尺寸必须取 manifest（与桌面入口一致） ----------
+  section('开始菜单启动（标题 / 尺寸取 manifest）');
+  await closeAllWindows();
+  await page.evaluate(() => document.querySelector('.tray-clock, [aria-label="通知中心"]')?.click());
+  await sleep(400);
+  await page.evaluate(() => document.querySelector('.tray-sysbtn[title="开始菜单"]')?.click());
+  await page.waitForSelector('.startmenu', { timeout: 8000 });
+  const r3cSearched = await page.evaluate((q) => {
+    const inp = document.querySelector('.sm-search-input');
+    if (!inp) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(inp, q);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }, 'JSON');
+  await sleep(600);
+  const r3cRow = await page.evaluate((label) => {
+    const row = [...document.querySelectorAll('.sm-result')].find((r) => r.textContent.includes(label));
+    row?.click();
+    return !!row;
+  }, 'JSON 工具');
+  await page.waitForSelector('.window .plugin-frame', { timeout: 15000 }).catch(() => {});
+  await sleep(800);
+  const r3cFromStart = await page.evaluate(() => {
+    const f = document.querySelector('.window iframe.plugin-frame');
+    if (!f) return null;
+    const w = f.closest('.window');
+    const r = w.getBoundingClientRect();
+    return { title: w.querySelector('.window-title')?.innerText.trim() || '', w: Math.round(r.width), h: Math.round(r.height) };
+  });
+  check('APPS-24 从开始菜单启动：窗口标题 / 尺寸取 manifest（JSON 980×660），与桌面入口一致',
+    r3cSearched && r3cRow && r3cFromStart && r3cFromStart.title === 'JSON 工具'
+    && r3cFromStart.w === 980 && r3cFromStart.h === 660,
+    JSON.stringify(r3cFromStart));
+  await shot('开始菜单启动-标题尺寸');
+  await closeAllWindows();
+
   // ============================================================ 2. 文件关联
   section('文件关联：双击 .json 打开');
   await dblclickEntry('sample.json');

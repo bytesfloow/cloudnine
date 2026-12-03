@@ -122,6 +122,13 @@ export default function Dialogs() {
             <button className="btn btn-primary" onClick={() => resolveDialog('internal')}>{dlg.internalText || '粘贴内部文件'}</button>
           </div>
         )}
+        {dlg.kind === 'conflict' && (
+          <div className="dialog-actions three">
+            <button className="btn" onClick={() => resolveDialog(null)}>取消</button>
+            <button className="btn" onClick={() => resolveDialog('keep')}>保留两者</button>
+            <button className="btn btn-danger" onClick={() => resolveDialog('replace')}>{dlg.replaceText || '替换'}</button>
+          </div>
+        )}
         {dlg.kind === 'form' && <FormBody dlg={dlg} />}
         {dlg.kind === 'about' && <AboutBody />}
       </div>

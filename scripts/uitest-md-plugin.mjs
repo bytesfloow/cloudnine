@@ -664,6 +664,43 @@ async function main() {
   check('新建后窗口标题 = 文件名', titleAfterNew === 'welcome-new.md', titleAfterNew);
   await closeAllWindows();
 
+  // ---------- APPS-24：从开始菜单启动，窗口标题 / 尺寸必须取 manifest（与桌面入口一致） ----------
+  section('开始菜单启动（标题 / 尺寸取 manifest）');
+  await closeAllWindows();
+  await page.evaluate(() => document.querySelector('.tray-clock, [aria-label="通知中心"]')?.click());
+  await sleep(400);
+  await page.evaluate(() => document.querySelector('.tray-sysbtn[title="开始菜单"]')?.click());
+  await page.waitForSelector('.startmenu', { timeout: 8000 });
+  const r3cSearched = await page.evaluate((q) => {
+    const inp = document.querySelector('.sm-search-input');
+    if (!inp) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(inp, q);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }, 'Markdown');
+  await sleep(600);
+  const r3cRow = await page.evaluate((label) => {
+    const row = [...document.querySelectorAll('.sm-result')].find((r) => r.textContent.includes(label));
+    row?.click();
+    return !!row;
+  }, 'Markdown');
+  await page.waitForSelector('.window .plugin-frame', { timeout: 15000 }).catch(() => {});
+  await sleep(800);
+  const r3cFromStart = await page.evaluate(() => {
+    const f = document.querySelector('.window iframe.plugin-frame');
+    if (!f) return null;
+    const w = f.closest('.window');
+    const r = w.getBoundingClientRect();
+    return { title: w.querySelector('.window-title')?.innerText.trim() || '', w: Math.round(r.width), h: Math.round(r.height) };
+  });
+  check('APPS-24 从开始菜单启动：窗口标题 / 尺寸取 manifest（Markdown 1040×680），与桌面入口一致',
+    r3cSearched && r3cRow && r3cFromStart && r3cFromStart.title === 'Markdown'
+    && r3cFromStart.w === 1040 && r3cFromStart.h === 680,
+    JSON.stringify(r3cFromStart));
+  await shot('开始菜单启动-标题尺寸');
+  await closeAllWindows();
+
   // ---------- 4. 文件关联打开 ----------
   section('文件关联打开（双击 note.md → defaultFor）');
   // 首次渲染探针必须在双击前启动：标题 / 尺寸从窗口出现的第一帧记起，

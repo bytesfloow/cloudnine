@@ -4,7 +4,8 @@ import {
   bus, notify, setClipboard, openWindow, openFile, promptDialog, confirmDialog, focusWindow,
   getState, setState, basename, dirname, joinPath, fileCat, extname, TEXT_EDITABLE,
 } from './store.js';import { api } from './api.js';
-import { addUpload, pickFiles } from './transfers.js';
+import { addUploads, pickFiles } from './transfers.js';
+import { resolveConflictPolicy } from './conflicts.js';
 import {
   PLUGIN_WINDOW, pluginAppsForExt, defaultPluginForExt, pluginAppById,
 } from './apps/registry.jsx';
@@ -47,7 +48,7 @@ export const uploadTo = (cwd, folder = false) => pickFiles(cwd, folder);
 
 // 拖入的文件直接进上传队列
 export function uploadDropped(cwd, files, keepRelative = false) {
-  for (const f of files) addUpload(f, cwd, keepRelative ? (f.webkitRelativePath || f.name) : '');
+  return addUploads(files, cwd, (f) => (keepRelative ? (f.webkitRelativePath || f.name) : ''));
 }
 
 // ---------- 剪贴板 ----------
@@ -55,16 +56,47 @@ export function uploadDropped(cwd, files, keepRelative = false) {
 export const copyToClipboard = (paths, cwd) => setClipboard('copy', paths, cwd);
 export const cutToClipboard = (paths, cwd) => setClipboard('cut', paths, cwd);
 
+// 粘贴：先按目标目录里的同名项目问一次（替换 / 保留两者 / 取消），再带着策略发请求。
+// SHELL-26：旧实现静默生成「xxx(1)」，用户既不知道重名，也没法选择覆盖。
 export async function pasteInto(cwd) {
   const cb = getState().clipboard;
   if (!cb) return false;
+  const names = cb.paths.map((p) => basename(p));
+  const choice = await resolveConflictPolicy(cwd, names, {
+    title: cb.mode === 'cut' ? '移动同名项目' : '粘贴同名项目',
+    verb: cb.mode === 'cut' ? '移动' : '粘贴',
+  });
+  if (choice === null) return false; // 取消：源与目标都不动
+  const policy = choice === 'replace' ? 'overwrite' : 'rename';
+  // 「替换」时同目录内的复制/移动没有可替换的对象（源就是目标），逐项跳过：
+  // 否则复制会被服务端当「复制到自身目录」另存一份 (1)，和用户选的「替换」相反。
+  const paths = policy === 'overwrite'
+    ? cb.paths.filter((p) => dirname(p) !== cwd)
+    : cb.paths;
   try {
-    if (cb.mode === 'copy') await api.copy(cb.paths, cwd);
-    else await api.move(cb.paths, cwd);
-    if (cb.mode === 'cut') setClipboard(null);
+    if (!paths.length) {
+      notify({ type: 'info', title: '无需替换', body: '选中的项目已经在目标文件夹里' });
+      if (cb.mode === 'cut') setClipboard(null);
+      return true;
+    }
+    const r = cb.mode === 'copy'
+      ? await api.copy(paths, cwd, policy)
+      : await api.move(paths, cwd, policy);
+    const results = Array.isArray(r?.results) ? r.results : [];
+    const errors = results.filter((x) => x.action === 'error');
+    if (errors.length) {
+      notify({
+        type: 'error',
+        title: `粘贴有 ${errors.length} 项失败`,
+        body: errors.slice(0, 3).map((x) => `${x.name}：${x.error || '未知错误'}`).join('；'),
+      });
+    } else if (policy === 'overwrite') {
+      notify({ type: 'success', title: '已替换同名项目', body: `${results.length || paths.length} 项已覆盖` });
+    }
+    if (cb.mode === 'cut' && !errors.length) setClipboard(null);
     bus.emit('fs:changed', cwd);
     bus.emit('fs:changed', cb.cwd);
-    return true;
+    return !errors.length;
   } catch (e) {
     notify({ type: 'error', title: '粘贴失败', body: e.message });
     return false;

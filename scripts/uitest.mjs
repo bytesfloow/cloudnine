@@ -1057,10 +1057,21 @@ try {
     ![...document.querySelectorAll('.context-menu[data-ctx-level="0"] .dropdown-item')]
       .find((b) => b.dataset.label.startsWith('粘贴'))?.disabled));
   await ctxClick(0, '粘贴项目');
-  await sleep(1400);
+  await sleep(900);
+  // SHELL-26：同目录粘贴同名项不再静默生成 (1)，先弹「替换 / 保留两者 / 取消」。
+  // 这里走「保留两者」：行为与改造前一致（服务端 uniqueName 生成 (1)），但用户是知情选择的。
+  const sameNameDialog = await page.evaluate(() => {
+    const d = document.querySelector('.dialog');
+    return d ? [...d.querySelectorAll('.dialog-actions .btn')].map((b) => b.textContent) : null;
+  });
+  check('桌面粘贴同名项先弹三选一（替换 / 保留两者 / 取消）',
+    !!sameNameDialog && ['取消', '保留两者', '替换'].every((t) => sameNameDialog.includes(t)),
+    JSON.stringify(sameNameDialog));
+  await page.evaluate(() => [...document.querySelectorAll('.dialog-actions .btn')].find((b) => b.textContent === '保留两者')?.click());
+  await sleep(1600);
   const homeList = await apiFetch('GET', `/api/fs/list?path=${encodeURIComponent(homeRel)}`, undefined, `cloudnine_sid=${dsid}`);
   const copyEntry = (homeList.json?.entries || []).find((x) => /^uitest-desktop-.*\(1\)\.txt$/.test(x.name));
-  check('「粘贴」真的在桌面生成了一份副本', !!copyEntry, (homeList.json?.entries || []).map((x) => x.name).join(','));
+  check('「粘贴」选「保留两者」后在桌面生成一份副本', !!copyEntry, (homeList.json?.entries || []).map((x) => x.name).join(','));
   if (copyEntry) {
     await apiFetch('POST', '/api/fs/delete', { paths: [homeRel ? `${homeRel}/${copyEntry.name}` : copyEntry.name] }, `cloudnine_sid=${dsid}`);
   }
@@ -5605,6 +5616,346 @@ try {
     } finally {
       await p2.close().catch(() => {});
     }
+  }
+
+  // ---------- 6.6 第三批 C 回归（APPS-13/14/15/20、SHELL-17/26） ----------
+  // 断言看真实 UI 的几何/样式与 API 反查的磁盘结果；每条都能单独失败并打印实测值。
+  if (!MOBILE && sid) {
+    section('R3C 回归：简介 / CSV / 回收站 / 图标名 / 落点高亮 / 同名冲突');
+    const rsid = await loginViaApi();
+    const r3cAuth = `cloudnine_sid=${rsid}`;
+    const rhome = (await apiFetch('GET', '/api/fs/home', undefined, r3cAuth)).json?.homeRel || '';
+    const joinRel = (p) => (rhome ? `${rhome}/${p}` : p);
+    const stamp = Date.now();
+    const r3cDir = `r3c-verify-${stamp}`;
+    const r3cLongDir = `长目录名称也很长用来验证简介的路径行只做省略而不把窗口撑宽-${stamp}`;
+    const r3cSub = `子文件夹-${stamp}`;
+    const r3cLongName = '这是一个非常非常长的中文文件名用来验证简介窗口在四百像素宽度下是否还会横向溢出以及图标视图两行截断是否生效需要超过七十个汉字才能把整行撑满.txt';
+    const r3cCsv = `表格-${stamp}.csv`;
+    const r3cWide = `宽表-${stamp}.csv`;
+    const r3cSrc = `粘贴源-${stamp}`;
+    const r3cDst = `替换目标-${stamp}`;
+    const r3cSame = `同名-${stamp}.txt`;
+    const r3cTrash = [`r3c-trash-a-${stamp}.txt`, `r3c-trash-b-${stamp}.txt`];
+    const r3cDirs = [r3cDir, `${r3cDir}/${r3cLongDir}`, `${r3cDir}/${r3cLongDir}/${r3cSub}`, `${r3cDir}/${r3cSrc}`, `${r3cDir}/${r3cDst}`];
+    for (const d of r3cDirs) await apiFetch('POST', '/api/fs/mkdir', { path: joinRel(d) }, r3cAuth);
+    await apiFetch('POST', '/api/fs/write', {
+      path: joinRel(`${r3cDir}/${r3cLongDir}/${r3cLongName}`), content: 'x'.repeat(1024 * 1024),
+    }, r3cAuth);
+    await apiFetch('POST', '/api/fs/write', {
+      path: joinRel(`${r3cDir}/${r3cLongDir}/${r3cCsv}`),
+      content: '姓名,部门,城市,备注\n张三,研发,北京,"含逗号, 的备注"\n李四,设计,上海,无\n王五,运营,广州,无\n',
+    }, r3cAuth);
+    const wideRows = [Array.from({ length: 14 }, (_, i) => `列${i + 1}`).join(',')];
+    for (let r = 1; r <= 6; r++) wideRows.push(Array.from({ length: 14 }, (_, i) => `r${r}c${i + 1}`).join(','));
+    await apiFetch('POST', '/api/fs/write', {
+      path: joinRel(`${r3cDir}/${r3cLongDir}/${r3cWide}`), content: wideRows.join('\n') + '\n',
+    }, r3cAuth);
+    await apiFetch('POST', '/api/fs/write', { path: joinRel(`${r3cDir}/${r3cSrc}/${r3cSame}`), content: 'NEW CONTENT\n' }, r3cAuth);
+    await apiFetch('POST', '/api/fs/write', { path: joinRel(`${r3cDir}/${r3cDst}/${r3cSame}`), content: 'OLD CONTENT\n' }, r3cAuth);
+    for (const n of r3cTrash) await apiFetch('POST', '/api/fs/write', { path: joinRel(n), content: 't\n' }, r3cAuth);
+
+    const r3cCloseTop = async () => {
+      await page.evaluate(() => {
+        const ws = [...document.querySelectorAll('.window')];
+        const target = ws.find((w) => w.classList.contains('focused')) || ws[ws.length - 1];
+        target?.querySelector('.tc-close')?.click();
+      });
+      await sleep(700);
+    };
+    const r3cDbl = async (name) => {
+      await page.evaluate((n) => {
+        document.querySelector(`.finder-item[data-name="${n}"]`)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      }, name);
+      await sleep(1000);
+    };
+    const r3cClick = async (name) => {
+      await page.evaluate((n) => {
+        document.querySelector(`.finder-item[data-name="${n}"]`)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      }, name);
+      await sleep(350);
+    };
+    const r3cCmd = async (cmd) => {
+      const ok = await page.evaluate((c) => {
+        const b = document.querySelector(`.finder-toolbar [data-cmd="${c}"]`);
+        if (!b || b.disabled) return false;
+        b.click();
+        return true;
+      }, cmd);
+      await sleep(700);
+      return ok;
+    };
+    const r3cBack = async () => {
+      await page.keyboard.down('Alt'); await page.keyboard.press('ArrowLeft'); await page.keyboard.up('Alt');
+      await sleep(1000);
+    };
+    const r3cHas = (name) => page.evaluate((n) => !!document.querySelector(`.finder-item[data-name="${n}"]`), name);
+    const r3cMenu = async (menuCmd, label) => {
+      await page.evaluate((c) => document.querySelector(`.finder-toolbar [data-cmd="${c}"]`)?.click(), menuCmd);
+      await sleep(400);
+      await page.evaluate((l) => {
+        [...document.querySelectorAll('.fm-mi')].find((i) => new RegExp(l).test(i.textContent))?.click();
+      }, label);
+      await sleep(1800);
+    };
+    const r3cRead = async (rel) => (await apiFetch('GET', `/api/fs/read?path=${encodeURIComponent(joinRel(rel))}`, undefined, r3cAuth)).json?.content || '';
+    const r3cList = async (rel) => (await apiFetch('GET', `/api/fs/list?path=${encodeURIComponent(joinRel(rel))}`, undefined, r3cAuth)).json?.entries?.map((e) => e.name).sort() || [];
+
+    // 干净的窗口：前面的用例可能留着编辑器 / 预览 / 属性
+    await page.evaluate(() => document.querySelectorAll('.window .tc-close').forEach((b) => b.click()));
+    await page.waitForFunction(() => document.querySelectorAll('.window').length === 0, { timeout: 10000 }).catch(() => {});
+    await sleep(500);
+    await page.evaluate(() => document.querySelector('.tb-app[title="文件资源管理器"]')?.click());
+    await page.waitForSelector('.finder', { timeout: 15000 });
+    await sleep(1300);
+    await r3cMenu('查看', '刷新');
+    await r3cDbl(r3cDir);
+    await r3cDbl(r3cLongDir);
+    check('R3C 准备：进入长名字目录', await r3cHas(r3cLongName), r3cLongDir);
+
+    // ---- APPS-13：简介窗口 400 宽内不出现横向滚动（长名字 + 长路径） ----
+    await r3cClick(r3cLongName);
+    await page.keyboard.down('Alt'); await page.keyboard.press('Enter'); await page.keyboard.up('Alt');
+    await page.waitForSelector('.info-window', { timeout: 8000 });
+    await sleep(700);
+    const info13 = await page.evaluate(() => {
+      const box = document.querySelector('.info-window');
+      const h3 = document.querySelector('.info-head h3');
+      return {
+        win: box?.closest('.window')?.getBoundingClientRect().width || 0,
+        clientW: box?.clientWidth, scrollW: box?.scrollWidth,
+        h3H: Math.round(h3?.getBoundingClientRect().height || 0),
+        h3Clamp: h3 ? getComputedStyle(h3).webkitLineClamp || '' : '',
+      };
+    });
+    check('APPS-13 简介：长文件名不再撑出横向滚动（scrollWidth = clientWidth）',
+      info13.scrollW === info13.clientW, JSON.stringify(info13));
+    check('APPS-13 简介：名称最多两行（≤40px）并省略，窗口仍是 400 宽',
+      info13.h3H <= 40 && info13.h3Clamp === '2' && info13.win <= 410, JSON.stringify(info13));
+    await shot('R3C-简介-长名字');
+    await r3cCloseTop();
+
+    // ---- APPS-14：CSV 真的渲染表格 + 查看原文切换；宽表横向滚动只在表格容器 ----
+    await r3cClick(r3cCsv);
+    await r3cMenu('更多', '预览');
+    const csv14 = await page.evaluate(() => {
+      const td = document.querySelector('.preview-csv td');
+      return {
+        table: !!document.querySelector('.preview-csv .ui-table'),
+        headH: Math.round(document.querySelector('.preview-csv th')?.getBoundingClientRect().height || 0),
+        rowH: Math.round(td?.getBoundingClientRect().height || 0),
+        fs: td ? getComputedStyle(td).fontSize : '',
+        cols: document.querySelectorAll('.preview-csv thead th').length,
+        rows: document.querySelectorAll('.preview-csv tbody tr').length,
+        cells: [...document.querySelectorAll('.preview-csv tbody tr:first-child td')].map((x) => x.textContent),
+      };
+    });
+    check('APPS-14 CSV：渲染为全局表格（表头 36 / 行 40 / 13px），带引号字段不再被拆列',
+      csv14.table && csv14.headH === 36 && csv14.rowH === 40 && csv14.fs === '13px'
+      && csv14.cols === 4 && csv14.rows === 3 && csv14.cells[3] === '含逗号, 的备注', JSON.stringify(csv14));
+    await page.evaluate(() => [...document.querySelectorAll('.preview-csv-toolbar button')].find((b) => b.textContent === '查看原文')?.click());
+    await sleep(500);
+    const csvRaw = await page.evaluate(() => ({
+      pre: !!document.querySelector('.preview-csv .preview-pre'),
+      table: !!document.querySelector('.preview-csv .ui-table'),
+      text: (document.querySelector('.preview-csv .preview-pre')?.textContent || '').slice(0, 20),
+    }));
+    check('APPS-14 CSV：「查看原文」切回文本，原始逗号文本可见',
+      csvRaw.pre && !csvRaw.table && /姓名,部门/.test(csvRaw.text), JSON.stringify(csvRaw));
+    await shot('R3C-CSV-表格');
+    await r3cCloseTop();
+    await r3cClick(r3cWide);
+    await r3cMenu('更多', '预览');
+    const csvWide = await page.evaluate(() => {
+      const wrap = document.querySelector('.preview-csv .ui-table-wrap');
+      const win = document.querySelector('.preview-window');
+      return wrap ? {
+        wrapClientW: wrap.clientWidth, wrapScrollW: wrap.scrollWidth,
+        winScrollW: win.scrollWidth, winClientW: win.clientWidth,
+        cols: document.querySelectorAll('.preview-csv thead th').length,
+      } : null;
+    });
+    check('APPS-14 CSV：14 列时横向滚动只落在表格容器里（预览窗口不横向溢出）',
+      !!csvWide && csvWide.cols === 14 && csvWide.wrapScrollW > csvWide.wrapClientW
+      && csvWide.winScrollW === csvWide.winClientW, JSON.stringify(csvWide));
+    await shot('R3C-CSV-宽表');
+    await r3cCloseTop();
+
+    // ---- APPS-20：图标视图长文件名两行 clamp + 省略，且不撑破格子 ----
+    await r3cMenu('查看', '图标');
+    const icon20 = await page.evaluate((n) => {
+      const nm = [...document.querySelectorAll('.v-icons .nm')].find((e) => e.textContent.startsWith(n.slice(0, 6)));
+      const tile = nm?.closest('.finder-item');
+      if (!nm || !tile) return null;
+      const cs = getComputedStyle(nm);
+      const tb = tile.getBoundingClientRect();
+      const nb = nm.getBoundingClientRect();
+      return {
+        h: Math.round(nb.height), w: Math.round(nb.width), tileW: Math.round(tb.width),
+        clamp: cs.webkitLineClamp || '', overflow: cs.overflow, ellipsis: cs.textOverflow,
+        title: tile.getAttribute('title') === n,
+        inside: nb.left >= tb.left - 1 && nb.right <= tb.right + 1,
+      };
+    }, r3cLongName);
+    check('APPS-20 图标视图：长名字两行 clamp + 省略号，且不超出格子',
+      !!icon20 && icon20.h <= 40 && icon20.clamp === '2' && icon20.overflow === 'hidden'
+      && icon20.ellipsis === 'ellipsis' && icon20.inside && icon20.title, JSON.stringify(icon20));
+    await shot('R3C-图标视图-长名字');
+
+    // ---- SHELL-17：拖到文件夹格子有落点高亮；拖到文件/空白不亮 ----
+    const r3cDrag = (name, type) => page.evaluate(({ n, t }) => {
+      const el = document.querySelector(`.finder-item[data-name="${n}"]`);
+      if (!el) return false;
+      const dt = new DataTransfer();
+      dt.setData('application/x-cloudnine', JSON.stringify({ paths: ['x.txt'], cwd: '', mode: 'move' }));
+      el.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
+      return true;
+    }, { n: name, t: type });
+    await r3cDrag(r3cSub, 'dragenter');
+    await r3cDrag(r3cSub, 'dragover');
+    await sleep(300);
+    const hover17 = await page.evaluate((n) => {
+      const el = document.querySelector(`.finder-item[data-name="${n}"]`);
+      const cs = el ? getComputedStyle(el) : null;
+      return {
+        cls: el?.className || '', sel: el?.classList.contains('drop-target') || false,
+        bg: cs?.backgroundColor || '', border: cs?.borderTopColor || '',
+      };
+    }, r3cSub);
+    await r3cDrag(r3cSub, 'dragleave');
+    await sleep(300);
+    const afterLeave17 = await page.evaluate(() => document.querySelectorAll('.drop-target').length);
+    await r3cDrag(r3cCsv, 'dragover');
+    await sleep(300);
+    const file17 = await page.evaluate((n) => {
+      const el = document.querySelector(`.finder-item[data-name="${n}"]`);
+      return { sel: el?.classList.contains('drop-target') || false, count: document.querySelectorAll('.drop-target').length };
+    }, r3cCsv);
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.setData('Files', '');
+      document.querySelector('.finder-content')?.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    });
+    await sleep(300);
+    const blank17 = await page.evaluate(() => document.querySelectorAll('.drop-target').length);
+    check('SHELL-17 拖到文件夹格子有落点高亮（--ui-selection 底 + 选中色描边），离开即消失',
+      hover17.sel && hover17.border !== 'rgba(0, 0, 0, 0)' && hover17.bg !== 'rgba(0, 0, 0, 0)' && afterLeave17 === 0,
+      JSON.stringify({ hover17, afterLeave17 }));
+    check('SHELL-17 拖到文件 / 空白区都不出现落点高亮',
+      !file17.sel && file17.count === 0 && blank17 === 0, JSON.stringify({ file17, blank17 }));
+    await shot('R3C-拖放落点高亮');
+
+    // ---- SHELL-26：同名粘贴三选一（取消不误覆盖 / 保留两者 / 替换真的覆盖） ----
+    await r3cBack();
+    await r3cDbl(r3cSrc);
+    await r3cClick(r3cSame);
+    check('SHELL-26 准备：复制源文件', await r3cCmd('复制'), r3cSame);
+    await r3cBack();
+    await r3cDbl(r3cDst);
+    await r3cCmd('粘贴');
+    const dlg26 = await page.evaluate(() => {
+      const d = document.querySelector('.dialog');
+      return d ? {
+        title: d.querySelector('h3')?.textContent || '',
+        buttons: [...d.querySelectorAll('.dialog-actions .btn')].map((b) => b.textContent),
+      } : null;
+    });
+    check('SHELL-26 同名粘贴弹出三选一（替换 / 保留两者 / 取消）',
+      !!dlg26 && ['取消', '保留两者', '替换'].every((t) => dlg26.buttons.includes(t)), JSON.stringify(dlg26));
+    await shot('R3C-同名冲突-三选一');
+    const dstRel = `${r3cDir}/${r3cDst}`;
+    const before26 = await r3cList(dstRel);
+    await page.evaluate(() => [...document.querySelectorAll('.dialog-actions .btn')].find((b) => b.textContent === '取消')?.click());
+    await sleep(1200);
+    const afterCancel26 = await r3cList(dstRel);
+    const contentCancel26 = await r3cRead(`${dstRel}/${r3cSame}`);
+    check('SHELL-26 选「取消」：目录与文件内容都不变（不误覆盖）',
+      JSON.stringify(before26) === JSON.stringify(afterCancel26) && /OLD CONTENT/.test(contentCancel26),
+      JSON.stringify({ before26, afterCancel26, content: contentCancel26 }));
+    await r3cCmd('粘贴');
+    await sleep(500);
+    await page.evaluate(() => [...document.querySelectorAll('.dialog-actions .btn')].find((b) => b.textContent === '保留两者')?.click());
+    await sleep(1600);
+    const keep26 = await r3cList(dstRel);
+    check('SHELL-26 选「保留两者」：原文件保留，另存一份副本',
+      keep26.length === 2 && keep26.some((n) => /\(1\)/.test(n)), JSON.stringify(keep26));
+    await r3cCmd('粘贴');
+    await sleep(500);
+    await page.evaluate(() => [...document.querySelectorAll('.dialog-actions .btn')].find((b) => b.textContent === '替换')?.click());
+    await sleep(1800);
+    const contentReplace26 = await r3cRead(`${dstRel}/${r3cSame}`);
+    check('SHELL-26 选「替换」：原文件内容被真正覆盖（不是再存一份）',
+      /NEW CONTENT/.test(contentReplace26), contentReplace26.slice(0, 40));
+    // 上传路径同名：同一份确认；取消后不落盘、原文件不变
+    const uploadEntriesBefore = await r3cList(dstRel);
+    await page.evaluate((fileName) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['FROM UPLOAD\n'], fileName, { type: 'text/plain' }));
+      document.querySelector('.finder-content')?.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }, r3cSame);
+    await sleep(1400);
+    const uploadDlg26 = await page.evaluate(() => {
+      const d = document.querySelector('.dialog');
+      return d ? { title: d.querySelector('h3')?.textContent || '', buttons: [...d.querySelectorAll('.dialog-actions .btn')].map((b) => b.textContent) } : null;
+    });
+    await page.evaluate(() => [...document.querySelectorAll('.dialog-actions .btn')].find((b) => b.textContent === '取消')?.click());
+    await sleep(1600);
+    const uploadEntriesAfter = await r3cList(dstRel);
+    const uploadContent26 = await r3cRead(`${dstRel}/${r3cSame}`);
+    check('SHELL-26 上传同名也走同一份确认；取消后不落盘、不改原文件',
+      !!uploadDlg26 && uploadDlg26.title === '上传同名文件'
+      && JSON.stringify(uploadEntriesBefore) === JSON.stringify(uploadEntriesAfter)
+      && !/FROM UPLOAD/.test(uploadContent26),
+      JSON.stringify({ uploadDlg26, uploadEntriesBefore, uploadEntriesAfter, uploadContent26 }));
+    await shot('R3C-同名冲突-上传');
+    await r3cCloseTop();
+
+    // ---- APPS-15：清空回收站后选择集失效、按钮禁用、状态栏不显示选择计数 ----
+    await apiFetch('POST', '/api/fs/trash', { paths: r3cTrash.map((n) => joinRel(n)) }, r3cAuth);
+    await page.evaluate(() => document.querySelector('.tray-clock, [aria-label="通知中心"]')?.click());
+    await sleep(500);
+    await page.evaluate(() => document.querySelector('.tray-sysbtn[title="开始菜单"]')?.click());
+    await page.waitForSelector('.startmenu', { timeout: 5000 });
+    await sleep(400);
+    await page.evaluate(() => document.querySelector('.startmenu .sm-app[data-app="trash"]')?.click());
+    await page.waitForSelector('.finder', { timeout: 10000 });
+    await sleep(1600);
+    const trashRows15 = await page.evaluate(() => document.querySelectorAll('.finder-item').length);
+    await page.evaluate(() => {
+      const el = [...document.querySelectorAll('.finder-item')].find((x) => /r3c-trash-a/.test(x.dataset.name || ''));
+      el?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await sleep(400);
+    const selBefore15 = await page.evaluate(() => ({
+      status: (document.querySelector('.finder-statusbar')?.innerText || '').replace(/\n/g, ' | '),
+      restore: document.querySelector('.finder-toolbar [data-cmd="还原"]')?.disabled,
+      purge: document.querySelector('.finder-toolbar [data-cmd="彻底删除"]')?.disabled,
+    }));
+    await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="清空回收站"]')?.click());
+    await sleep(500);
+    await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('.dialog-actions .btn')];
+      (btns.find((b) => /清空/.test(b.textContent)) || btns[btns.length - 1])?.click();
+    });
+    await sleep(1800);
+    const after15 = await page.evaluate(() => ({
+      rows: document.querySelectorAll('.finder-item').length,
+      status: (document.querySelector('.finder-statusbar')?.innerText || '').replace(/\n/g, ' | '),
+      restore: document.querySelector('.finder-toolbar [data-cmd="还原"]')?.disabled,
+      purge: document.querySelector('.finder-toolbar [data-cmd="彻底删除"]')?.disabled,
+      toast: [...document.querySelectorAll('.notification')].map((n) => n.innerText).join(' / '),
+    }));
+    check('APPS-15 清空回收站后：0 项时状态栏不再显示选择计数，还原/彻底删除禁用',
+      trashRows15 >= 1 && /已选择 1 个/.test(selBefore15.status)
+      && after15.rows === 0 && !/已选择/.test(after15.status)
+      && after15.restore === true && after15.purge === true,
+      JSON.stringify({ trashRows15, selBefore15, after15 }));
+    check('APPS-15 清空回收站后给出结果通知（不是静默）', /回收站已清空/.test(after15.toast), after15.toast);
+    await shot('R3C-回收站清空');
+    await r3cCloseTop();
+
+    // ---- 清理本段固件（回收站条目已在上面清空） ----
+    await apiFetch('POST', '/api/fs/delete', { paths: [joinRel(r3cDir)] }, r3cAuth).catch(() => {});
   }
 
   } // end !MOBILE

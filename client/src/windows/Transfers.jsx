@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useStore, bus, getState, fmtSpeed, notify } from '../store.js';
-import { pauseUpload, resumeUpload, cancelUpload, clearFinishedUploads, fmtProgress, fmtUploaded, addUpload } from '../transfers.js';
+import { pauseUpload, resumeUpload, cancelUpload, clearFinishedUploads, fmtProgress, fmtUploaded, addUploads } from '../transfers.js';
 import { api } from '../api.js';
 import { FileIcon } from '../icons.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -13,7 +13,7 @@ function pickUpload(folder, destDir) {
   input.multiple = true;
   if (folder) input.webkitdirectory = true;
   input.onchange = () => {
-    for (const f of input.files) addUpload(f, destDir, folder ? (f.webkitRelativePath || f.name) : '');
+    addUploads(input.files, destDir, (f) => (folder ? (f.webkitRelativePath || f.name) : ''));
   };
   input.click();
 }

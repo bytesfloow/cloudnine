@@ -20,7 +20,7 @@ function cmp(a, b) {
 
 export default function DataTable({
   columns, rows, rowKey, initialSort = null, compact = false, layout = 'fixed',
-  ariaLabel = '数据表', selectedKey, onSelect,
+  ariaLabel = '数据表', selectedKey, onSelect, minWidth = 0,
 }) {
   const [sort, setSort] = useState(initialSort);
   const [localSel, setLocalSel] = useState(null);
@@ -45,7 +45,12 @@ export default function DataTable({
 
   return (
     <div className={`ui-table-wrap${compact ? ' is-compact' : ''}`}>
-      <table className={`ui-table${compact ? ' table-compact' : ''}${layout === 'auto' ? ' layout-auto' : ''}`} aria-label={ariaLabel}>
+      {/* 列多时表格按 minWidth 变宽，横向滚动只落在 .ui-table-wrap 里（APPS-14） */}
+      <table
+        className={`ui-table${compact ? ' table-compact' : ''}${layout === 'auto' ? ' layout-auto' : ''}`}
+        aria-label={ariaLabel}
+        style={minWidth ? { minWidth } : undefined}
+      >
         {layout !== 'auto' && (
           <colgroup>
             {columns.map((c) => <col key={c.key} style={c.width ? { width: c.width } : undefined} />)}

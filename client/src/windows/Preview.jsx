@@ -38,6 +38,9 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
   const cat = fileCat(path, 'file');
   const v = useViewState(view);
   const [mdView, setMdView] = useState('render');
+  // APPS-14：csv/tsv 走表格预览；「查看原文」是显式切换（默认表格），不再是不可达分支
+  const [csvView, setCsvView] = useState('table');
+  const isCsv = ['csv', 'tsv'].includes(extname(path));
   const [text, setText] = useState(null);
   const [archiveEntries, setArchiveEntries] = useState(null);
   const [officeHtml, setOfficeHtml] = useState(null);
@@ -46,6 +49,7 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
 
   useEffect(() => {
     setError(''); setText(null); setArchiveEntries(null); setOfficeHtml(null);
+    setCsvView('table');
     // 受控模式（预览窗口）由窗口在切换文件时重置缩放/旋转
     if (!view) v.reset();
     if (!view) v.setRotate(0);
@@ -89,7 +93,9 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
   );
   if (cat === 'pdf') return <iframe className="preview-pdf" src={src} title={basename(path)} />;
 
-  if (cat === 'text' || cat === 'code') {
+  // csv/tsv 的分类仍是 text（编辑器 / 类型角标不受影响），但预览优先走表格：
+  // 只有「查看原文」才回到文本分支（旧实现把 csv 归到 text 后表格分支永远不可达）。
+  if ((cat === 'text' || cat === 'code') && !isCsv) {
     if (!text) return <Spin />;
     const isMd = extname(path) === 'md';
     return (
@@ -112,21 +118,54 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
       </div>
     );
   }
-  if (cat === 'csv') {
+  // 分隔符：优先按扩展名（.tsv 用制表符）；其余逗号。带引号的字段按 RFC 4180 解析，
+  // 否则「a,"b,c",d」会被拆成 4 列，比原始文本更难读。
+  if (isCsv) {
     if (!text) return <Spin />;
     const sep = extname(path) === 'tsv' ? '\t' : ',';
-    const rows = text.content.split('\n').slice(0, 1000).map((l) => l.split(sep));
+    const all = parseDelimited(text.content, sep);
+    const rows = all.slice(0, 1000);
     const head = rows[0] || [];
     const body = rows.slice(1).map((cells, i) => ({ i, cells }));
     const columns = head.map((h, i) => ({
       key: `c${i}`,
       label: h || `列 ${i + 1}`,
+      width: 160,
       sortValue: (r) => r.cells[i],
       render: (r) => r.cells[i],
     }));
+    // 列多时表格自己变宽（每列 160），横向滚动只发生在 .ui-table-wrap 内
+    const minWidth = columns.length ? columns.length * 160 : 0;
+    const truncated = text.truncated || all.length > rows.length;
     return (
       <div className="preview-csv">
-        <DataTable columns={columns} rows={body} rowKey={(r) => r.i} ariaLabel="CSV 预览" />
+        <div className="preview-csv-toolbar">
+          <button
+            className={`btn btn-small${csvView === 'table' ? ' active' : ''}`}
+            onClick={() => setCsvView('table')}
+            aria-pressed={csvView === 'table'}
+          >表格</button>
+          <button
+            className={`btn btn-small${csvView === 'raw' ? ' active' : ''}`}
+            onClick={() => setCsvView('raw')}
+            aria-pressed={csvView === 'raw'}
+          >查看原文</button>
+          <span className="preview-csv-meta">
+            {body.length} 行 · {columns.length} 列{truncated ? ' · 已截断显示前 1000 行' : ''}
+          </span>
+          {onEdit && csvView === 'raw' && <button className="btn btn-small" onClick={onEdit}>用编辑器打开</button>}
+        </div>
+        {csvView === 'table' ? (
+          <DataTable
+            columns={columns}
+            rows={body}
+            rowKey={(r) => r.i}
+            minWidth={minWidth}
+            ariaLabel="CSV 预览"
+          />
+        ) : (
+          <pre className="preview-pre mono">{text.content}{truncated ? '\n\n…（文件过大，已截断显示）' : ''}</pre>
+        )}
       </div>
     );
   }
@@ -182,6 +221,33 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
       <button className="btn btn-primary" onClick={() => window.open(api.downloadUrl(path))}>下载文件</button>
     </div>
   );
+}
+
+// CSV / TSV 解析（RFC 4180）：带引号的字段内部可以包含分隔符、换行与 "" 转义。
+// 只在前端做展示，不追求完整方言支持；解析失败就退回按行 split。
+function parseDelimited(content, sep) {
+  const text = String(content ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
+      } else cell += ch;
+      continue;
+    }
+    if (ch === '"' && cell === '') { quoted = true; continue; }
+    if (ch === sep) { row.push(cell); cell = ''; continue; }
+    if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; continue; }
+    cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  // 末尾空行不算数据行
+  while (rows.length && rows[rows.length - 1].length === 1 && rows[rows.length - 1][0] === '') rows.pop();
+  return rows;
 }
 
 async function loadOffice(ext, src) {

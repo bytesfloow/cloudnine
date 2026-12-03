@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { joinPath } from '../../store.js';
 import { FileTypeIcon, IconChevUp10, IconChevDown10 } from './FinderIcons.jsx';
 import { fmSize, fmTypeName, fmDate } from './fmFormat.js';
@@ -25,11 +25,15 @@ function ColumnHead({ k, label, sort, setSort, cls }) {
   );
 }
 
+// SHELL-17：列表视图同样只给「文件夹行」画落点高亮（与图标视图共用 .drop-target）
+const isFileDrag = (dt) => !!dt && (dt.types.includes('Files') || dt.types.includes('application/x-cloudnine'));
+
 export default function FinderListView({
   shown, sel, renaming, cwd, clickItem, openEntry, itemMenu,
   onItemDragStart, onDropToDir, submitRename, setRenaming, sort, setSort,
 }) {
   const selSet = new Set(sel);
+  const [dropName, setDropName] = useState(null);
   const items = shown.map((entry, idx) => {
     const isSel = selSet.has(entry.name);
     const prevSel = idx > 0 && selSet.has(shown[idx - 1].name);
@@ -56,14 +60,26 @@ export default function FinderListView({
             role="option"
             aria-label={entry.name}
             aria-selected={selSet.has(entry.name)}
-            className={`finder-item item${cls ? ` ${cls}` : ''}`}
+            className={`finder-item item${cls ? ` ${cls}` : ''}${dropName === entry.name ? ' drop-target' : ''}`}
             onClick={(e) => clickItem(e, entry, idx)}
             onDoubleClick={() => openEntry(entry)}
             onContextMenu={(e) => itemMenu(e, entry)}
             draggable={!renaming}
             onDragStart={(e) => !entry.trashId && onItemDragStart(e, entry)}
-            onDragOver={(e) => { if (entry.type === 'dir' && !entry.isRecent) { e.preventDefault(); e.stopPropagation(); } }}
-            onDrop={(e) => { if (entry.type === 'dir' && !entry.isRecent) onDropToDir(e, joinPath(cwd, entry.name)); }}
+            onDragOver={(e) => {
+              if (entry.type !== 'dir' || entry.isRecent || !isFileDrag(e.dataTransfer)) return;
+              e.preventDefault(); e.stopPropagation();
+              setDropName((n) => (n === entry.name ? n : entry.name));
+            }}
+            onDragLeave={(e) => {
+              if (e.currentTarget.contains(e.relatedTarget)) return;
+              setDropName((n) => (n === entry.name ? null : n));
+            }}
+            onDrop={(e) => {
+              if (entry.type !== 'dir' || entry.isRecent) return;
+              setDropName(null);
+              onDropToDir(e, joinPath(cwd, entry.name));
+            }}
             title={entry.name}
           >
             <div className="c c-name">
