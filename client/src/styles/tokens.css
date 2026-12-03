@@ -1,0 +1,174 @@
+/* ============================================================================
+   设计令牌 · 唯一来源（UI Token System · R1）
+   ----------------------------------------------------------------------------
+   基准：文件管理器 Finder（client/src/styles/finder.css 的 --fm-* 设计稿取值）。
+   本文件把 Finder 的真实值抽成全站唯一一套 --ui-* 令牌：
+     · 颜色 / 三级材质（窗口 · 面板 · 菜单）/ 描边 / 文字
+     · 圆角档位 / 控件高度 / 行高 / 间距 / 动效
+   亮暗两套键名完全一致；组件只准引用 --ui-*（或下面 base.css 的旧名别名），
+   不允许再在组件里写 rgba() 表面 / 半透明 / backdrop-filter。
+
+   三级材质（只有这三层，禁止组件各自发明第四套）：
+     1. 窗口 window：--ui-window（窗口底）/ --ui-chrome（标题栏、状态栏）/
+        --ui-content（内容底）——同一窗口层的深浅变体；
+     2. 面板 panel：--ui-panel（侧栏 / 面板 / 凹槽）；
+     3. 菜单 menu：--ui-menu（右键菜单 / 对话框 / 开始菜单 / 托盘弹层 / Toast）
+        ——不透明浮层，不模糊。Finder 的菜单基准就是 #FFFCF8 / #2E2B26 实色。
+
+   旧变量 → 新 token 的映射表见 docs/ui-token-system.md。
+   ============================================================================ */
+
+:root {
+  /* ---------- 字体 / 字号 / 行高（Finder 设计稿 13/20） ---------- */
+  --ui-font: "Source Han Sans SC", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans", "Noto Sans", sans-serif;
+  --ui-fs-12: 12px; --ui-fs-13: 13px; --ui-fs-14: 14px; --ui-fs-16: 16px; --ui-fs-20: 20px;
+  --ui-lh-12: 16px; --ui-lh-13: 20px; --ui-lh-14: 22px; --ui-lh-16: 24px; --ui-lh-20: 28px;
+
+  /* ---------- 间距栅格（4 的倍数） ---------- */
+  --ui-sp-1: 4px; --ui-sp-2: 8px; --ui-sp-3: 12px; --ui-sp-4: 16px;
+  --ui-sp-5: 20px; --ui-sp-6: 24px; --ui-sp-8: 32px;
+
+  /* ---------- 圆角档位（只允许这五档） ---------- */
+  --ui-r-ctl: 6px;      /* 控件：按钮 / 输入框 / 复选 / 小图标按钮 */
+  --ui-r-row: 8px;      /* 行：菜单项 / 列表行 / 侧栏项 / 工具提示 */
+  --ui-r-cell: 10px;    /* 格子：桌面 / 图标视图 */
+  --ui-r-panel: 12px;   /* 面板：菜单 / 对话框 / 开始菜单 / 托盘弹层 / Toast */
+  --ui-r-window: 16px;  /* 窗口外壳 */
+
+  /* ---------- 控件高度 / 行高 ---------- */
+  --ui-ctl-h: 32px;     /* 按钮 / 输入框 / 搜索框 */
+  --ui-row-h: 36px;     /* 菜单行 / 列表头 / 列表行 */
+  --ui-title-h: 48px;   /* 窗口标题栏 */
+  --ui-status-h: 36px;  /* 状态栏 / 侧栏项 */
+  --ui-ctl-h-sm: 24px;  /* 内联重命名等紧凑控件（Finder 基准 24） */
+
+  /* ---------- 动效 ---------- */
+  --ui-dur: 140ms;
+  --ui-ease: cubic-bezier(.2, .8, .2, 1);
+
+  /* ---------- 材质：菜单层不透明、不模糊 ---------- */
+  --ui-menu-blur: none;
+
+  /* ---------- 徽标 / 强调填充上的固定前景（两套主题同值） ---------- */
+  --ui-badge-bg: #2F6BFF;
+  --ui-badge-fg: #FFFFFF;
+  /* 危险填充：两套主题都用更深一档，白字 5.2:1（暗色不用 #E06A5C 做实底） */
+  --ui-danger-solid: #C43C2C;
+  --ui-on-danger: #FFFFFF;
+  /* 任务栏上的未读点：两套主题都用亮红（深 navy 任务栏上 ≥7.9:1） */
+  --ui-danger-dot: #FF99A4;
+}
+
+:root[data-theme='light'] {
+  /* 1) 窗口层 */
+  --ui-window: #F4F1EC;   /* 窗口底 */
+  --ui-chrome: #EFEBE4;   /* 标题栏 / 状态栏 / 工具栏 */
+  --ui-bar: #EDE9E2;      /* 工具栏（Finder 第二档） */
+  --ui-content: #F8F6F2;  /* 内容区底 */
+  /* 2) 面板层 */
+  --ui-panel: #E8E4DC;    /* 侧栏 / 面板 / 凹槽 */
+  /* 3) 菜单层 */
+  --ui-menu: #FFFCF8;     /* 菜单 / 对话框 / 弹层（不透明） */
+
+  --ui-stroke: #DDD8CF;
+  --ui-stroke-2: #C9C3B8;
+  --ui-window-line: rgba(20, 16, 10, .12);
+  --ui-menu-line: rgba(28, 25, 21, .12);
+
+  --ui-text: #1C1915;
+  --ui-text-2: #5E594F;
+  /* 三级文字：Finder 设计值 #8A847A 在内容底上只有 3.44:1，
+     这里按 AA 4.5:1 修正到 #6A6357（最暗的面板底 #E8E4DC 上 4.68:1）。 */
+  --ui-text-3: #6A6357;
+  --ui-text-dis: #B0AAA0;
+
+  --ui-accent: #2F6BFF;          /* 描边 / 焦点 / 选中线 */
+  --ui-accent-solid: #2C66FA;    /* 实心按钮（白字 4.79:1） */
+  --ui-accent-text: #1B50D8;     /* 浅底上的强调文字（≥4.5:1） */
+  --ui-accent-hover: #1F5AE8;
+  --ui-accent-press: #1849C9;
+  --ui-on-accent: #FFFFFF;
+  --ui-accent-soft: #E8EEFF;
+  --ui-accent-soft-solid: #DCE7FF; /* Aero Snap 预览要求实色 */
+  --ui-selection: #E8EEFF;
+  --ui-selection-line: #2F6BFF;
+
+  --ui-hover: rgba(28, 25, 21, .055);
+  --ui-active: rgba(28, 25, 21, .08);
+  --ui-press: rgba(28, 25, 21, .1);
+
+  --ui-danger: #C43C2C;
+  --ui-danger-hover: #A83326;
+  --ui-danger-text: #B33424; /* 浅底上的危险文字，≥4.5:1 */
+  --ui-danger-soft: #F8E8E5;
+  --ui-ok: #1B6E30;
+  --ui-ok-soft: #E6F4EA;
+  --ui-warn: #8A5A00;
+  --ui-warn-strong: #B45309;
+  --ui-warn-soft: #FDF3E0;
+
+  --ui-shadow-window: 0 24px 64px rgba(6, 12, 28, .42), 0 4px 16px rgba(6, 12, 28, .22);
+  --ui-shadow-window-focus: 0 32px 80px rgba(6, 12, 28, .5), 0 6px 20px rgba(6, 12, 28, .26);
+  --ui-shadow-menu: 0 12px 32px rgba(28, 25, 21, .16), 0 2px 8px rgba(28, 25, 21, .08);
+  --ui-shadow-panel: var(--ui-shadow-menu);
+
+  --ui-scrim: rgba(0, 0, 0, .32);
+  --ui-scrollbar: rgba(28, 25, 21, .28);
+}
+
+:root[data-theme='dark'] {
+  /* 1) 窗口层 */
+  --ui-window: #23211D;
+  --ui-chrome: #2A2723;
+  --ui-bar: #2A2723;
+  --ui-content: #1C1B18;
+  /* 2) 面板层 */
+  --ui-panel: #252320;
+  /* 3) 菜单层 */
+  --ui-menu: #2E2B26;
+
+  --ui-stroke: #3A3630;
+  --ui-stroke-2: #524D45;
+  --ui-window-line: rgba(255, 255, 255, .08);
+  --ui-menu-line: rgba(255, 255, 255, .10);
+
+  --ui-text: #F3F0EA;
+  --ui-text-2: #B4AFA6;
+  /* 三级文字：设计值 #8A847A 在菜单底 #2E2B26 上只有 3.80:1，
+     提到 #9C968B（最亮的面板底 #2E2B26 上 4.80:1）。 */
+  --ui-text-3: #9C968B;
+  --ui-text-dis: #6A655C;
+
+  --ui-accent: #5B8AFF;
+  --ui-accent-solid: #5B8AFF;   /* 深色实心按钮配 --ui-on-accent 深字（5.88:1） */
+  --ui-accent-text: #7AA0FF;    /* 深色底上的强调文字（≥5.5:1） */
+  --ui-accent-hover: #7AA0FF;
+  --ui-accent-press: #3D74F0;
+  --ui-on-accent: #0B1020;
+  --ui-accent-soft: #1C2C56;
+  --ui-accent-soft-solid: #1C2C56;
+  --ui-selection: #1C2C56;
+  --ui-selection-line: #5B8AFF;
+
+  --ui-hover: rgba(243, 240, 234, .06);
+  --ui-active: rgba(243, 240, 234, .08);
+  --ui-press: rgba(243, 240, 234, .1);
+
+  --ui-danger: #E06A5C;
+  --ui-danger-hover: #F08A7C;
+  --ui-danger-text: #F08A7C; /* 深色底上的危险文字，≥5.7:1 */
+  --ui-danger-soft: #3A2420;
+  --ui-ok: #5BB56F;
+  --ui-ok-soft: #24382B;
+  --ui-warn: #E0A85A;
+  --ui-warn-strong: #FFB066;
+  --ui-warn-soft: #3A3126;
+
+  --ui-shadow-window: 0 24px 64px rgba(0, 0, 0, .55), 0 4px 16px rgba(0, 0, 0, .3);
+  --ui-shadow-window-focus: 0 32px 80px rgba(0, 0, 0, .62), 0 6px 20px rgba(0, 0, 0, .36);
+  --ui-shadow-menu: 0 12px 32px rgba(0, 0, 0, .4);
+  --ui-shadow-panel: var(--ui-shadow-menu);
+
+  --ui-scrim: rgba(0, 0, 0, .55);
+  --ui-scrollbar: rgba(243, 240, 234, .28);
+}

@@ -44,5 +44,9 @@
 .strength { display: flex; align-items: center; gap: 5px; margin: -4px 0 8px; }
 .strength i { width: 34px; height: 4px; border-radius: 2px; background: var(--accent); }
 .strength span { font-size: 11px; color: var(--text-2); }
-.btn-primary.wide, .auth-card .btn-primary { width: 100%; margin-top: 10px; padding: 9px; font-size: 13.5px; }
+/* 登录 / 初始化主按钮：并入全站控件族（32 高 / r6 / 14px），不再直角 36 */
+.btn-primary.wide, .auth-card .btn-primary {
+  width: 100%; margin-top: 10px; height: var(--ui-ctl-h); padding: 0 16px;
+  border-radius: var(--ui-r-ctl); font-size: var(--ui-fs-14); font-weight: 500;
+}
 

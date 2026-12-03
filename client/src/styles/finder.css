@@ -1,12 +1,11 @@
 /* ============================================================================
    文件资源管理器 · 窗口外壳 + 设计系统（阶段 A）
    ----------------------------------------------------------------------------
-   设计令牌全部限定在文件窗口作用域（.finder-win = 文件窗口根节点），
-   不碰全局主题令牌（--text-2 / --hover / --accent / --radius-ctl 等）。
-   其它应用（编辑器 / 终端 / 设置）读的仍是 base.css 里的全局令牌，一像素不变。
-
-   令牌命名方案：--fm-*（fm = file manager），亮色在 .finder-win 上定义，
-   暗色在 :root[data-theme='dark'] .finder-win 上覆盖，两套键名完全一致。
+   Finder 是全站设计语言的唯一基准：它的真实取值已抽到 tokens.css 的 --ui-*。
+   本文件保留 --fm-* 这层文件窗口语义名，但全部指向 --ui-*（Finder 自身像素不变：
+   字号 / 行高 / 间距 / 圆角 / 表面 / 文字 / 强调色逐值一致；
+   仅 --fm-text-3 与 toast 链接色按对比度要求有意修正，见 docs/ui-token-system.md）。
+   其它应用（编辑器 / 终端 / 设置）不再有第二套令牌，只是尚未逐屏迁移视觉。
 
    结构分层（对应可交互原型 index.html）：
      标题栏 48px（文件夹图标 + 16/600 名称 + 28×28 r8 控制按钮 + 独立拖拽区）
@@ -15,52 +14,43 @@
      状态栏 36px（N 个项目 · 已选择 K 个 · 选中合计大小）
    ============================================================================ */
 
-/* ---------- 设计令牌（仅 .finder-win 作用域） ---------- */
+/* ---------- 设计令牌（Finder 是唯一基准，值全部别名到 tokens.css） ----------
+   Finder 自身像素不变：字号 / 行高 / 间距 / 圆角 / 表面 / 文字 / 强调色的取值与
+   改造前逐值一致；只有两处按对比度要求有意修正（--fm-text-3 / toast 链接色）。
+   旧名 → 新 token 映射见 docs/ui-token-system.md。 */
 .finder-win {
   --fm-font: "Source Han Sans SC", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans", "Noto Sans", sans-serif;
-  --fm-fs-12: 12px; --fm-fs-13: 13px; --fm-fs-14: 14px; --fm-fs-16: 16px; --fm-fs-20: 20px;
-  --fm-lh-12: 16px; --fm-lh-13: 20px; --fm-lh-14: 22px; --fm-lh-16: 24px; --fm-lh-20: 28px;
-  --fm-sp-1: 4px; --fm-sp-2: 8px; --fm-sp-3: 12px; --fm-sp-4: 16px; --fm-sp-5: 20px; --fm-sp-6: 24px; --fm-sp-8: 32px;
-  --fm-r-sm: 6px; --fm-r-md: 10px; --fm-r-lg: 16px;
-  --fm-dur: 140ms; --fm-ease: cubic-bezier(.2,.8,.2,1);
+  --fm-fs-12: var(--ui-fs-12); --fm-fs-13: var(--ui-fs-13); --fm-fs-14: var(--ui-fs-14); --fm-fs-16: var(--ui-fs-16); --fm-fs-20: var(--ui-fs-20);
+  --fm-lh-12: var(--ui-lh-12); --fm-lh-13: var(--ui-lh-13); --fm-lh-14: var(--ui-lh-14); --fm-lh-16: var(--ui-lh-16); --fm-lh-20: var(--ui-lh-20);
+  --fm-sp-1: var(--ui-sp-1); --fm-sp-2: var(--ui-sp-2); --fm-sp-3: var(--ui-sp-3); --fm-sp-4: var(--ui-sp-4); --fm-sp-5: var(--ui-sp-5); --fm-sp-6: var(--ui-sp-6); --fm-sp-8: var(--ui-sp-8);
+  --fm-r-sm: var(--ui-r-ctl); --fm-r-md: var(--ui-r-cell); --fm-r-lg: var(--ui-r-window);
+  --fm-dur: var(--ui-dur); --fm-ease: var(--ui-ease);
 
-  /* 表面（亮色，与原型 :root 一致） */
-  --fm-title: #EFEBE4; --fm-bar: #EDE9E2; --fm-sidebar: #E8E4DC; --fm-content: #F8F6F2; --fm-surface: #F4F1EC; --fm-flyout: #FFFCF8; --fm-foot: #EFEBE4;
-  --fm-stroke: #DDD8CF; --fm-stroke-2: #C9C3B8; --fm-win-line: rgba(20,16,10,.12);
-  --fm-text: #1C1915; --fm-text-2: #5E594F; --fm-text-3: #8A847A; --fm-text-dis: #B0AAA0;
-  --fm-accent: #2F6BFF; --fm-accent-hover: #1F5AE8; --fm-accent-press: #1849C9; --fm-on-accent: #FFF; --fm-accent-soft: #E8EEFF;
-  /* 实心强调按钮（新建 / 空态主按钮）专用底：与 --fm-accent 同色系，只深 4%——
-     设计稿的白字在 #2F6BFF 上只有 4.49:1（WCAG AA 要 4.5），这里提到 4.79:1。
-     这是对设计稿的**有意偏离**（同样的偏离也用于侧栏分组名，见 .side-h）。
-     其余用到 --fm-accent 的地方（选中描边 / 焦点环 / 链接）仍与设计稿逐值一致。 */
-  --fm-accent-solid: #2C66FA;
-  --fm-danger: #C43C2C; --fm-danger-hover: #A83326; --fm-danger-soft: #F8E8E5;
+  /* 表面：窗口 / 面板 / 菜单三级材质 */
+  --fm-title: var(--ui-chrome); --fm-bar: var(--ui-bar); --fm-sidebar: var(--ui-panel); --fm-content: var(--ui-content); --fm-surface: var(--ui-window); --fm-flyout: var(--ui-menu); --fm-foot: var(--ui-chrome);
+  --fm-stroke: var(--ui-stroke); --fm-stroke-2: var(--ui-stroke-2); --fm-win-line: var(--ui-window-line);
+  --fm-text: var(--ui-text); --fm-text-2: var(--ui-text-2); --fm-text-3: var(--ui-text-3); --fm-text-dis: var(--ui-text-dis);
+  --fm-accent: var(--ui-accent); --fm-accent-hover: var(--ui-accent-hover); --fm-accent-press: var(--ui-accent-press); --fm-on-accent: var(--ui-on-accent); --fm-accent-soft: var(--ui-accent-soft);
+  /* 实心强调按钮（新建 / 空态主按钮）专用底：设计稿的白字在 #2F6BFF 上只有 4.49:1，
+     用 #2C66FA 提到 4.79:1（Finder 的有意偏离，已保留）。 */
+  --fm-accent-solid: var(--ui-accent-solid);
+  /* 浅底上的强调文字（toast 操作）：原 --fm-accent 只有 4.4:1，统一到 AA 的 accent-text */
+  --fm-accent-text: var(--ui-accent-text);
+  --fm-danger: var(--ui-danger); --fm-danger-hover: var(--ui-danger-hover); --fm-danger-soft: var(--ui-danger-soft);
   --fm-ok: #2A8A4A;
-  --fm-sel: #E8EEFF; --fm-sel-line: #2F6BFF;
-  --fm-hover: rgba(28,25,21,.055); --fm-press: rgba(28,25,21,.1);
+  --fm-sel: var(--ui-selection); --fm-sel-line: var(--ui-selection-line);
+  --fm-hover: var(--ui-hover); --fm-press: var(--ui-press);
   --fm-focus: var(--fm-accent);
   --fm-mark: #F3D9A4;
-  --fm-scroll: rgba(28,25,21,.28);
-  --fm-shadow-win: 0 24px 64px rgba(6,12,28,.42), 0 4px 16px rgba(6,12,28,.22);
-  --fm-shadow-fly: 0 12px 32px rgba(28,25,21,.16), 0 2px 8px rgba(28,25,21,.08);
+  --fm-scroll: var(--ui-scrollbar);
+  --fm-shadow-win: var(--ui-shadow-window);
+  --fm-shadow-fly: var(--ui-shadow-menu);
 }
 
-/* 暗色（原型的 :root[data-theme="dark"] 块，键名与亮色一一对应） */
+/* 暗色只覆盖 Finder 独有的两处语义色（其余别名随 --ui-* 自动切换） */
 :root[data-theme='dark'] .finder-win {
-  --fm-title: #2A2723; --fm-bar: #2A2723; --fm-sidebar: #252320; --fm-content: #1C1B18; --fm-surface: #23211D; --fm-flyout: #2E2B26; --fm-foot: #2A2723;
-  --fm-stroke: #3A3630; --fm-stroke-2: #524D45; --fm-win-line: rgba(255,255,255,.08);
-  --fm-text: #F3F0EA; --fm-text-2: #B4AFA6; --fm-text-3: #8A847A; --fm-text-dis: #6A655C;
-  --fm-accent: #5B8AFF; --fm-accent-hover: #7AA0FF; --fm-accent-press: #3D74F0; --fm-on-accent: #0B1020; --fm-accent-soft: #1C2C56;
-  --fm-accent-solid: var(--fm-accent); /* 暗色白字换成深字，本身已有 5.9:1，不需加深 */
-  --fm-danger: #E06A5C; --fm-danger-hover: #F08A7C; --fm-danger-soft: #3A2420;
   --fm-ok: #5BB56F;
-  --fm-sel: #1C2C56; --fm-sel-line: #5B8AFF;
-  --fm-hover: rgba(243,240,234,.06); --fm-press: rgba(243,240,234,.1);
-  --fm-focus: var(--fm-accent);
   --fm-mark: #6A5420;
-  --fm-scroll: rgba(243,240,234,.28);
-  --fm-shadow-win: 0 24px 64px rgba(0,0,0,.55), 0 4px 16px rgba(0,0,0,.3);
-  --fm-shadow-fly: 0 12px 32px rgba(0,0,0,.4);
 }
 
 /* 文件窗口外壳表面：圆角 16、暖纸色表面、独立描边与投影（仅文件窗口） */
@@ -354,8 +344,14 @@
 
 /* ---------- 就地重命名 ---------- */
 .rename-input {
-  min-width: 0; height: 24px; padding: 0 6px; border: 1px solid var(--fm-accent); border-radius: 4px;
-  background: var(--fm-flyout); outline: none; font-size: var(--fm-fs-13); box-shadow: 0 0 0 3px var(--fm-accent-soft);
+  min-width: 0; height: 24px; padding: 0 6px; border: 1px solid var(--fm-accent); border-radius: var(--fm-r-sm);
+  background: var(--fm-flyout); outline: none; font-size: var(--fm-fs-13); color: var(--fm-text); box-shadow: 0 0 0 3px var(--fm-accent-soft);
+}
+/* 全局 input:focus（0,1,1）高于 .rename-input（0,1,0）：在 Finder 作用域内把聚焦态
+   按设计稿钉回来（r6 / accent 边框 / accent-soft 环 / 正文色），不让外壳令牌泄漏。 */
+.finder-win .rename-input:focus {
+  border-color: var(--fm-accent); border-radius: var(--fm-r-sm);
+  box-shadow: 0 0 0 3px var(--fm-accent-soft); color: var(--fm-text);
 }
 .v-icons .rename-input { width: 112px; text-align: center; }
 .v-list .rename-input { flex: 1; min-width: 0; text-align: left; }
@@ -426,7 +422,7 @@
 }
 .finder-toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .finder-toast .toast-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.finder-toast .toast-act { color: var(--fm-accent); font-weight: 600; width: auto; padding: 0 8px; height: 28px; display: inline-flex; align-items: center; border-radius: var(--fm-r-sm); flex: none; }
+.finder-toast .toast-act { color: var(--fm-accent-text); font-weight: 600; width: auto; padding: 0 8px; height: 28px; display: inline-flex; align-items: center; border-radius: var(--fm-r-sm); flex: none; }
 .finder-toast .toast-act:hover { background: var(--fm-hover); }
 .finder-toast .toast-x { width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--fm-r-sm); color: var(--fm-text-2); }
 .finder-toast .toast-x:hover { background: var(--fm-hover); color: var(--fm-text); }

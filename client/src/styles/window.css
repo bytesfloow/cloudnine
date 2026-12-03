@@ -1,14 +1,18 @@
 /* ============ 窗口 ============ */
 .window {
   position: absolute; display: flex; flex-direction: column;
-  /* 纯色材质：不透明表面 + 1px 描边，不加背景模糊（docs §0 决策 6） */
-  background: var(--win-bg);
-  border: 1px solid var(--win-border); border-radius: var(--radius-win);
-  box-shadow: var(--shadow-win); overflow: hidden; min-width: 200px; min-height: 120px;
+  /* 窗口层材质：Finder 暖纸底 + 1px 窗线 + 窗口层阴影（不透明、无模糊） */
+  background: var(--ui-window);
+  border: 1px solid var(--ui-window-line); border-radius: var(--ui-r-window);
+  box-shadow: var(--ui-shadow-window); overflow: hidden; min-width: 200px; min-height: 120px;
 }
-/* 焦点窗口：阴影第二层（悬停焦点），不靠颜色变化区分 */
+/* 焦点窗口：同一窗口层阴影的更深一档，不靠颜色变化区分。
+   Finder 保留 file-manager 设计稿的聚焦阴影（像素锁），只有普通窗口换新 token。 */
 .window.focused { box-shadow: var(--shadow-win-focus); }
+.window.focused:not(.finder-win) { box-shadow: var(--ui-shadow-window-focus); }
 .window.minimized { display: none; }
+/* 最大化 / 贴边：外壳不再画圆角与外阴影，避免屏幕四角露出壁纸缝 */
+.window.maximized, .window.maximized.focused { border-radius: 0; border-color: transparent; box-shadow: none; }
 
 /* 桌面/窗口的界面文字不参与浏览器原生拖选。
    双击打开文件夹时窗口在 dblclick 里同步挂载，若紧接着按住左键甩鼠标，
@@ -23,45 +27,41 @@
   .finder-empty, .transfer-list, .shares-table-wrap
 ) { user-select: text; -webkit-user-select: text; }
 .window-titlebar {
-  /* 39px：扣除 1px 底边框后内容高度为偶数 38px，Windows 风格按钮可整格占满，无半像素 */
-  height: 39px; flex: none; display: flex; align-items: center; padding: 0 0 0 12px;
-  border-bottom: 1px solid var(--line); cursor: default; user-select: none;
-  background: var(--bar-bg);
+  /* 与 Finder 标题栏同高：48px（控制按钮区 28×28、gap 4、右内边距 4） */
+  height: var(--ui-title-h); flex: none; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--ui-stroke); cursor: default; user-select: none;
+  background: var(--ui-chrome);
 }
+.window-title-icon { display: inline-flex; flex: none; color: var(--ui-text-2); }
 /* z-index：窗口控制按钮永远画在标题之上（标题万一被写坏也不许盖住 − □ ✕） */
-.win-controls { display: flex; margin-left: auto; align-self: stretch; position: relative; z-index: 2; }
+.win-controls { display: flex; gap: 4px; padding-right: 4px; margin-left: auto; align-self: center; position: relative; z-index: 2; }
 /* Windows 风格标题栏按钮：矩形平铺于右上角。
    图标统一用 FinderIcons 的 16 视框 SVG（IconMin / IconMax / IconRestore / IconClose），
    与文件窗口同一图标源、同一描边（1.4）、同一 hover/active 配色；
    以前这里用 CSS mask 画 14px 字形（描边 1.0），与 Finder 的 16px/1.4 是两套实现，已删除。 */
 .tc {
-  width: 46px; position: relative; padding: 0;
+  width: 28px; height: 28px; flex: none; position: relative; padding: 0; border-radius: var(--ui-r-row);
   display: inline-flex; align-items: center; justify-content: center;
-  color: var(--cap-glyph);
-  transition: background-color .08s ease;
+  color: var(--ui-text-2);
+  transition: background-color .08s ease, color .08s ease;
 }
-.tc:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.tc:hover { background: var(--hover); }
-.tc:active { background: var(--pressed); }
+.tc:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; border-radius: var(--ui-r-ctl); }
+.tc:hover { background: var(--ui-hover); color: var(--ui-text); }
+.tc:active { background: var(--ui-press); }
 /* 关闭键的红底是 Win11 官方取值（#c42b1c / 按下 #b92718），两套主题同色（docs §6 W3），
    色值收在 --danger / --danger-active 里，暗色下不会退化成亮红 */
 .tc-close:hover { background: var(--danger); }
 .tc-close:active { background: var(--danger-active); }
 .tc-close:hover, .tc-close:active { color: var(--on-danger); } /* SVG 图标跟 currentColor 变白 */
-.window:not(.focused) .tc { color: color-mix(in srgb, var(--cap-glyph) 45%, transparent); }
-.window:not(.focused) .tc:hover { color: var(--cap-glyph); }
+/* 失焦控制按钮降灰阶；Finder 有自己的 --fm-text-2，不被这条全局规则覆盖 */
+.window:not(.focused):not(.finder-win) .tc { color: var(--ui-text-3); }
+.window:not(.focused):not(.finder-win) .tc:hover { color: var(--ui-text); }
 .window-title {
-  position: absolute; left: 0; right: 0; text-align: center; pointer-events: none;
-  font-weight: 600; font-size: 13px; color: var(--text-2);
-  /* 长标题（UI-01）：标题只在「控制按钮区之外」排版，超出一律单行省略号。
-     控制区 = 3 × 46px（.tc 的定宽）+ 10px 安全边距 = 148px，左右对称留白
-     ⇒ 内容盒宽度 = 标题栏宽 − 296，文字右端最多停在「✕ 左边 10px」。
-     左右留白对称是为了不改动绝对定位 + text-align:center 的居中语义：
-     放得下的标题位置一个像素都不变，只有放不下的才开始省略。 */
-  padding: 0 calc(3 * 46px + 10px);
+  flex: 1 1 auto; min-width: 0; text-align: left; pointer-events: none;
+  font-weight: 600; font-size: var(--ui-fs-16); line-height: var(--ui-lh-16); color: var(--ui-text-2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.window.focused .window-title { color: var(--text); }
+.window.focused .window-title { color: var(--ui-text); }
 .window-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .window-body > * { min-height: 0; }
 .resize-handle { position: absolute; z-index: 10; }
@@ -73,7 +73,7 @@
 .rh-nw { top: -4px; left: -4px; width: 14px; height: 14px; cursor: nwse-resize; }
 .rh-se { bottom: -4px; right: -4px; width: 14px; height: 14px; cursor: nwse-resize; }
 .rh-sw { bottom: -4px; left: -4px; width: 14px; height: 14px; cursor: nesw-resize; }
-.win-missing { padding: 30px; color: var(--text-2); }
+.win-missing { padding: 30px; color: var(--ui-text-2); }
 
 /* ============ 窗口内菜单（规格 §1.6） ============ */
 /* 终端标签栏 ∨ / 记事本 文件·编辑：按钮只摆下拉，弹层与样式复用全局 ContextMenu */

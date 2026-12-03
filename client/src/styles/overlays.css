@@ -5,13 +5,13 @@
 .dropdown-sep { height: 1px; background: var(--menu-line); margin: 5px 4px; }
 .dropdown-item {
   display: flex; align-items: center; width: 100%; text-align: left;
-  height: var(--menu-row-h, 36px); padding: 0 10px; gap: 10px;
-  border-radius: 8px; font-size: 13px;
+  height: var(--ui-row-h); padding: 0 10px; gap: 10px;
+  border-radius: var(--ui-r-row); font-size: var(--ui-fs-13);
 }
-.dropdown-item:hover:not(:disabled) { background: var(--hover); }
-.dropdown-item:active:not(:disabled) { background: var(--pressed); }
-.dropdown-item:disabled { color: var(--text-3); cursor: default; pointer-events: none; } /* 不接事件：让 hover 落到面板上，菜单高亮才能跟着指针走（禁用项本身不高亮） */
-.dropdown-item.danger { color: var(--danger-text); }
+.dropdown-item:hover:not(:disabled) { background: var(--ui-hover); }
+.dropdown-item:active:not(:disabled) { background: var(--ui-press); }
+.dropdown-item:disabled { color: var(--ui-text-3); cursor: default; pointer-events: none; } /* 不接事件：让 hover 落到面板上，菜单高亮才能跟着指针走（禁用项本身不高亮） */
+.dropdown-item.danger { color: var(--ui-danger-text); }
 .dropdown-item.danger:hover:not(:disabled) { background: var(--danger-soft); }
 /* 图标槽：与 FinderMenu 的 .fm-mi-ic 同尺寸（16×16，grid 居中），
    勾选态用同一枚 IconCheck 覆盖（不再用文字「✓」，字宽/基线不可控）。 */
@@ -21,13 +21,11 @@
 
 .context-menu {
   position: fixed; min-width: 200px; max-width: 300px; z-index: 12000;
-  /* 与 FinderMenu 同一套面板规格 + Win11 半透明：rgba 表面 + 14px 浊化；
-     亮暗两套令牌在 base.css（--menu-surface / --menu-line / --menu-shadow）。 */
-  background: var(--menu-surface);
-  -webkit-backdrop-filter: blur(var(--menu-blur, 14px)) saturate(1.15);
-  backdrop-filter: blur(var(--menu-blur, 14px)) saturate(1.15);
-  border: 1px solid var(--menu-line); border-radius: 12px; box-shadow: var(--menu-shadow);
-  padding: 6px; animation: menu-in 140ms cubic-bezier(.2, .8, .2, 1);
+  /* 菜单层材质：与 FinderMenu 同一套不透明浮层（r12 / padding 6 / 不模糊）。
+     材质只在这里写一次，其它弹层引用同一组 --ui-menu-* 令牌。 */
+  background: var(--ui-menu);
+  border: 1px solid var(--ui-menu-line); border-radius: var(--ui-r-panel); box-shadow: var(--ui-shadow-menu);
+  padding: 6px; animation: menu-in var(--ui-dur) var(--ui-ease);
   max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain;
 }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
@@ -36,8 +34,8 @@
   content: '\203A'; margin-left: auto; padding-left: 14px; opacity: .75;
 }
 /* 键盘高亮与鼠标悬浮同一套观感（Finder 同色，不再用整行 accent 填充） */
-.context-menu .dropdown-item.ctx-active:not(:disabled) { background: var(--hover); }
-.context-menu .dropdown-item.ctx-active.danger:not(:disabled) { background: var(--danger-soft); }
+.context-menu .dropdown-item.ctx-active:not(:disabled) { background: var(--ui-hover); }
+.context-menu .dropdown-item.ctx-active.danger:not(:disabled) { background: var(--ui-danger-soft); }
 
 /* ============ 对话框 ============ */
 .dialog-overlay {
@@ -48,24 +46,28 @@
 }
 .dialog {
   width: 420px; max-width: 94vw; max-height: 86vh; overflow: auto;
-  background: var(--menu-bg);
-  border: 1px solid var(--line); border-radius: var(--radius-win); box-shadow: var(--shadow-modal);
-  padding: 20px; animation: dialog .18s ease-out;
+  /* 菜单层材质：不透明暖纸浮层（与右键菜单同一组 token） */
+  background: var(--ui-menu); color: var(--ui-text);
+  border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel); box-shadow: var(--ui-shadow-menu);
+  padding: 20px 22px; animation: dialog .18s ease-out;
 }
 .dialog.wide { width: 520px; }
 @keyframes dialog { from { opacity: 0; transform: scale(.94); } }
-.dialog h3 { font-size: 15px; margin-bottom: 8px; }
-.dialog-message { color: var(--text-2); font-size: 13px; margin-bottom: 14px; word-break: break-all; }
+.dialog h3 { font-size: var(--ui-fs-16); line-height: var(--ui-lh-16); font-weight: 600; margin-bottom: 12px; }
+.dialog-message { color: var(--ui-text-2); font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); margin-bottom: 16px; word-break: break-all; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
 .dialog-actions.three { justify-content: space-between; }
-.dialog-actions .btn { min-width: 76px; }
+.dialog-actions .btn { min-width: 76px; font-size: var(--ui-fs-14); font-weight: 500; }
+/* 输入框用 3px 的 accent-soft 环（盒阴影），不再叠一层 2px 实线 outline；
+   按钮 / 链接仍保留键盘焦点环。 */
+.dialog button:focus-visible, .dialog a:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 .form-fields .field select { width: 100%; }
 
-.about-table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left; table-layout: fixed; }
-.about-table td { padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.about-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; table-layout: fixed; }
+.about-table td { padding: 6px 8px; border-bottom: 1px solid var(--ui-stroke); }
 /* 第一列固定 42% 且不折行，第二列（文件根目录这类长路径）自己断词；
    否则长路径会把首列挤成一字一行的竖排 */
-.about-table td:first-child { color: var(--text-2); width: 42%; white-space: nowrap; }
+.about-table td:first-child { color: var(--ui-text-2); width: 42%; white-space: nowrap; }
 .about-table td:last-child { word-break: break-all; }
 
 /* ============ 通知 ============ */
@@ -84,18 +86,18 @@
 }
 .notification {
   pointer-events: auto;
-  background: var(--menu-bg);
-  border: 1px solid var(--line); border-radius: var(--radius-win); box-shadow: var(--shadow-menu);
-  padding: 11px 13px; animation: slidein .25s ease-out; cursor: pointer;
+  background: var(--ui-menu);
+  border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel); box-shadow: var(--ui-shadow-menu);
+  padding: 12px 14px; animation: slidein .25s ease-out; cursor: pointer;
 }
 @keyframes slidein { from { opacity: 0; transform: translateX(24px); } }
-.n-title { font-weight: 700; font-size: 13px; }
-.n-body { color: var(--text-2); font-size: 12px; margin-top: 3px; word-break: break-all; }
+.n-title { font-weight: 600; font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); }
+.n-body { color: var(--ui-text-2); font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); margin-top: 4px; word-break: break-all; }
 .notification.n-success .n-title { color: var(--ok); }
 .notification.n-error .n-title { color: var(--danger-text); }
 /* 提示类（如「最近」里的文件已不存在）：琥珀色提醒，不是红色报错 */
 .notification.n-warn .n-title { color: var(--warn); }
 /* 可点击通知（如「开始上传」）的轻量提示，暗示点击可打开传输窗口 */
-.notification.n-actionable:hover { border-color: var(--accent); }
-.n-action { margin-top: 7px; font-size: 11.5px; font-weight: 600; color: var(--accent-text); }
+.notification.n-actionable:hover { border-color: var(--ui-accent); }
+.n-action { margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--ui-accent-text); }
 
