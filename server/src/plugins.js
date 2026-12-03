@@ -379,11 +379,16 @@ export function invalidatePluginSize(id) {
 //
 // 边界（有意为之）：
 //   - 只刷新**已经装过**的内置插件：用户删掉的内置插件不会因为重启又冒出来。
-//   - 只碰 examples/plugins 里存在的 id：用户自己装的插件一个字节都不动。
+//   - 只碰 examples/plugins 里存在的 id：用户自己装的插件、plugin-data 一个字节都不动。
 //   - 已安装版本比内置新时跳过，避免把用户手工升级的版本降级。
 //   - 内容完全一致时不动磁盘（不白改 mtime、不制造无意义的启动日志）。
-//   - 原子替换：整目录复制到临时目录 → 旧目录改名挪走 → 新目录 rename 到位 → 删旧目录。
-//     中途失败恢复旧目录，不会出现半个插件。
+//   - 同步失败只记 warn，旧副本原样保留；启动流程不因为插件同步失败而中断。
+//
+// 替换顺序（每一步失败都能回到旧副本）：
+//   整目录复制到 .sync-<id>-<随机> → 旧目录改名成 .bak-<id>-v<旧版本>-<随机>
+//   → 新目录 rename 到位 → 删除备份。
+// 备份放在 PLUGINS_DIR 下的隐藏目录里（不是插件目录内部）：放进插件目录会被 /pa 当成
+// 插件资源发出去，也会让下一次「内容比对」永远不相等。
 const BUNDLED_PLUGINS_DIR = path.resolve(__dirname, '../../examples/plugins');
 
 /** 目录内容指纹：相对路径 → 内容 sha256。只用于「有没有变」的判断，不做安全校验。 */
@@ -426,9 +431,59 @@ function isNewerVersion(a, b) {
   return false;
 }
 
+/** PLUGINS_DIR 下以 prefix 开头的目录，按 mtime 从新到旧 */
+function syncLeftovers(prefix) {
+  let names;
+  try { names = fs.readdirSync(config.pluginsDir); } catch { return []; }
+  const out = [];
+  for (const name of names) {
+    if (!name.startsWith(prefix)) continue;
+    const abs = path.join(config.pluginsDir, name);
+    try { out.push({ name, abs, mtime: fs.statSync(abs).mtimeMs }); } catch { /* 刚被删掉 */ }
+  }
+  return out.sort((a, b) => b.mtime - a.mtime);
+}
+
 /**
- * 启动时把「仓库里的内置插件」同步到安装目录，返回被更新的插件描述（便于日志/测试断言）。
- * 不抛异常：单个插件同步失败只记日志，不能拖垮服务启动。
+ * 上次启动如果死在替换中间，把现场收拾干净：
+ *   - .sync-* 是复制到一半的临时目录，直接删；
+ *   - .bak-* 是旧副本：安装目录还在就删掉多余备份；安装目录丢了就把最新备份放回去。
+ * 返回 false 表示现场收拾不了，这次不要动这个插件（宁可旧，不可白屏）。
+ */
+function recoverSyncLeftovers(id) {
+  for (const x of syncLeftovers(`.sync-${id}-`)) {
+    try { fs.rmSync(x.abs, { recursive: true, force: true }); } catch { /* 下次再清 */ }
+  }
+  const baks = syncLeftovers(`.bak-${id}-`);
+  if (!baks.length) return true;
+
+  const dest = pluginDir(id);
+  if (!fs.existsSync(dest)) {
+    try {
+      fs.renameSync(baks[0].abs, dest);
+      console.warn(`[plugins] sync ${id}: restored backup ${baks[0].name}`);
+    } catch (e) {
+      console.warn(`[plugins] sync ${id}: failed (restore backup ${baks[0].name}: ${e.message || e}) · old copy left as is`);
+      return false;
+    }
+  }
+  // 安装目录在（原本就在，或刚还原）→ 剩下的备份都是多余的
+  for (const x of syncLeftovers(`.bak-${id}-`)) {
+    try { fs.rmSync(x.abs, { recursive: true, force: true }); } catch { /* 收拾不掉也不影响使用 */ }
+  }
+  return true;
+}
+
+/** 审计日志：每个内置插件每次启动恰好一行，动作 = skip / updated / failed（不含文件内容） */
+function audit(id, action, detail) {
+  const line = `[plugins] sync ${id}: ${action}${detail ? ` ${detail}` : ''}`;
+  if (action === 'failed') console.warn(line);
+  else console.log(line);
+}
+
+/**
+ * 启动时把「仓库里的内置插件」同步到安装目录，返回被更新的插件描述。
+ * 绝不抛异常：单个插件同步失败只记 warn，服务照常启动。
  */
 export function syncBundledPlugins() {
   let names;
@@ -439,7 +494,7 @@ export function syncBundledPlugins() {
       .sort();
   } catch (e) {
     // 打包分发没有 examples/ 时不算错误：只是没有内置插件可同步
-    if (e.code !== 'ENOENT') console.error(`[plugins] 读取内置插件目录失败（${e.code || e.message}）：${BUNDLED_PLUGINS_DIR}`);
+    if (e.code !== 'ENOENT') console.warn(`[plugins] sync: failed (read ${BUNDLED_PLUGINS_DIR}: ${e.code || e.message})`);
     return [];
   }
 
@@ -450,41 +505,61 @@ export function syncBundledPlugins() {
     try {
       bundled = readInstalledManifest(src, name);
     } catch (e) {
-      console.error(`[plugins] 跳过无效的内置插件 ${name}：${e.message || e}`);
+      audit(name, 'failed', `(bundled manifest: ${e.message || e}) · installed copy untouched`);
       continue;
     }
+    const id = bundled.id;
 
-    const dest = pluginDir(bundled.id);
-    // 没装过就不装：内置插件是「已安装才跟随升级」，删掉的插件不应该自己回来
-    if (!fs.existsSync(dest)) continue;
-
-    let installed = null;
-    try { installed = readInstalledManifest(dest, bundled.id); } catch { installed = null; }
-    if (installed && isNewerVersion(installed.version, bundled.version)) {
-      console.log(`[plugins] 保留 ${bundled.id} v${installed.version}（比内置的 v${bundled.version} 新）`);
-      continue;
-    }
-    if (installed && sameDigest(dirDigest(src), dirDigest(dest))) continue;
-
-    const tmp = path.join(config.pluginsDir, `.sync-${bundled.id}-${uid()}`);
-    const old = path.join(config.pluginsDir, `.old-${bundled.id}-${uid()}`);
     try {
-      fs.cpSync(src, tmp, { recursive: true });
-      fs.renameSync(dest, old);
-      try {
-        fs.renameSync(tmp, dest);
-      } catch (e) {
-        fs.renameSync(old, dest); // 换不上就还原，至少还是旧版能用
-        throw e;
+      const dest = pluginDir(id);
+      // 先收拾上次替换中断的现场：安装目录丢了但备份还在时，要靠备份把插件还原回来
+      if (!recoverSyncLeftovers(id)) {
+        audit(id, 'failed', '(previous backup could not be restored) · installed copy untouched');
+        continue;
       }
-      fs.rmSync(old, { recursive: true, force: true });
-      invalidatePluginSize(bundled.id);
-      const from = installed?.version || '?（manifest 读不出）';
-      console.log(`[plugins] 内置插件已刷新：${bundled.id} v${from} → v${bundled.version}`);
-      updated.push({ id: bundled.id, from, to: bundled.version });
+      // 没装过就不装：内置插件是「已安装才跟随升级」，删掉的插件不应该自己回来
+      if (!fs.existsSync(dest)) {
+        audit(id, 'skip', '(not installed)');
+        continue;
+      }
+
+      let installed = null;
+      try { installed = readInstalledManifest(dest, id); } catch { installed = null; }
+
+      if (installed && isNewerVersion(installed.version, bundled.version)) {
+        audit(id, 'skip', `(installed v${installed.version} newer than bundled v${bundled.version})`);
+        continue;
+      }
+      if (installed && sameDigest(dirDigest(src), dirDigest(dest))) {
+        audit(id, 'skip', `(unchanged v${bundled.version})`);
+        continue;
+      }
+
+      const from = installed?.version || '?';
+      const tmp = path.join(config.pluginsDir, `.sync-${id}-${uid()}`);
+      const safeFrom = String(from).replace(/[^0-9A-Za-z._-]/g, '_');
+      const bak = path.join(config.pluginsDir, `.bak-${id}-v${safeFrom}-${uid()}`);
+      try {
+        fs.cpSync(src, tmp, { recursive: true });
+        fs.renameSync(dest, bak); // 旧副本 = 回滚备份
+        try {
+          fs.renameSync(tmp, dest);
+        } catch (e) {
+          fs.renameSync(bak, dest); // 换不上就原样放回
+          throw e;
+        }
+        fs.rmSync(bak, { recursive: true, force: true }); // 成功后才清备份
+        invalidatePluginSize(id);
+        updated.push({ id, from, to: bundled.version });
+        audit(id, 'updated', `v${from} → v${bundled.version}`);
+      } catch (e) {
+        // 失败路径：安装目录必须还是旧副本（rename 前失败 = 没动过；rename 后失败 = 上面已放回）
+        try { if (!fs.existsSync(dest) && fs.existsSync(bak)) fs.renameSync(bak, dest); } catch { /* 备份留到下次启动恢复 */ }
+        try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* 清不掉也不影响旧副本 */ }
+        audit(id, 'failed', `(v${from} kept: ${e.code || e.message})`);
+      }
     } catch (e) {
-      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* 清不掉也不影响旧副本 */ }
-      console.error(`[plugins] 刷新内置插件 ${bundled.id} 失败：${e.message || e}（旧副本保留）`);
+      audit(id, 'failed', `(${e.code || e.message}) · installed copy untouched`);
     }
   }
   return updated;
