@@ -280,7 +280,7 @@ async function main() {
     return name;
   };
 
-  // 插件页现在是注入 __CN_BOOT__ 的 blob:（<base> 指回 /pa entryUrl）
+  // 插件页直接加载 /pa entryUrl（首帧载荷走 cn:hello/cn:boot，不再有 blob 外壳）
   const frameHref = (f) => f.evaluate(() => document.querySelector('base')?.href || location.href).catch(() => '');
   const findFrame = async (seg, tries = 60) => {
     for (let i = 0; i < tries; i++) {
@@ -393,7 +393,7 @@ async function main() {
   check('sandbox 不含 allow-same-origin', iframeAttrs && !iframeAttrs.sameOrigin);
   check('referrerpolicy=no-referrer', iframeAttrs?.referrer === 'no-referrer', iframeAttrs?.referrer);
   check('iframe title = 插件名', iframeAttrs?.title === '你好 CloudNine', iframeAttrs?.title);
-  check('iframe src 是首帧启动页（blob:），base 指回服务端 entryUrl（含 /pa token）', /^blob:/.test(iframeAttrs?.src || ''), iframeAttrs?.src);
+  check('iframe src 直接是服务端 entryUrl（含 /pa token，不再经 blob:）', /^\/pa\/[0-9a-f]{32}\//.test(iframeAttrs?.src || ''), iframeAttrs?.src);
   check('窗口标题 = 插件名', iframeAttrs?.winTitle === '你好 CloudNine', iframeAttrs?.winTitle);
   await shot('插件窗口-已打开');
 

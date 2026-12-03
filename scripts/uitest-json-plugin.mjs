@@ -328,7 +328,7 @@ async function main() {
     await sleep(400);
   };
 
-  // 插件窗口现在是首帧启动 blob: 页面：用 <base>（指回 /pa entryUrl）认插件
+  // 插件窗口直接加载 /pa entryUrl（首帧载荷走 cn:boot）；用 <base> 兜底认插件
   const frameHref = (f) => f.evaluate(() => document.querySelector('base')?.href || location.href).catch(() => '');
   const pluginFrames = async () => {
     const out = [];
@@ -538,10 +538,10 @@ async function main() {
   });
   check('iframe sandbox 恰为 "allow-scripts allow-forms"（没有 allow-same-origin）',
     attrs?.sandbox === 'allow-scripts allow-forms', attrs?.sandbox);
-  check('iframe src 是首帧启动页（blob:），base 是服务端拼好的 entryUrl（/pa/<token>/json/index.html）',
-    /^blob:/.test(attrs?.src || ''), attrs?.src);
+  check('iframe 直接加载服务端 entryUrl（/pa/<token>/json/index.html，不再经 blob:）',
+    /^\/pa\/[0-9a-f]{32}\/json\/index\.html$/.test(attrs?.src || ''), attrs?.src);
   const jsonBase = frame ? await frameHref(frame) : '';
-  check('插件启动页 base = 服务端 entryUrl（/pa/<token>/json/index.html）',
+  check('插件页地址 = 服务端 entryUrl（/pa/<token>/json/index.html）',
     /\/pa\/[0-9a-f]{32}\/json\/index\.html$/.test(jsonBase), jsonBase);
   check('窗口初始尺寸取 manifest 的 980×660',
     Math.abs((attrs?.w || 0) - 980) <= 1 && Math.abs((attrs?.h || 0) - 660) <= 1, `${attrs?.w}×${attrs?.h}`);

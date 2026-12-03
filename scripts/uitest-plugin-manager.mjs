@@ -605,8 +605,8 @@ async function main() {
       const b = await f.evaluate(() => document.querySelector('base')?.href || '').catch(() => '');
       if (b.includes('/notes/')) { base = b; break; }
     }
-    check('插件窗口启动页 base 指向该插件的 /pa entryUrl',
-      /^blob:/.test(src) && /\/pa\/[0-9a-f]{32}\/notes\/index\.html$/.test(base), `${src} ${base}`);
+    check('插件窗口直接加载该插件的 /pa entryUrl（不再经 blob:）',
+      /^\/pa\/[0-9a-f]{32}\/notes\/index\.html$/.test(src) && /\/pa\/[0-9a-f]{32}\/notes\/index\.html$/.test(base), `${src} ${base}`);
     const sandbox = await page.evaluate(() => document.querySelector('.window .plugin-window iframe.plugin-frame')?.getAttribute('sandbox') || '');
     check('插件 iframe 仍然没有 allow-same-origin', sandbox === 'allow-scripts allow-forms', sandbox);
   }

@@ -315,8 +315,8 @@ async function main() {
     await sleep(200);
   };
 
-  // 插件窗口现在是「注入了 __CN_BOOT__ 的 blob: 页面」，frame.url() 不再含 /pa/；
-  // 用注入的 <base> 判断它属于哪个插件（base 指回服务端签名 entryUrl）。
+  // 插件窗口直接加载 /pa entryUrl（首帧载荷走 cn:boot），frame.url() 就是 /pa/...；
+  // 仍然用 <base> 兜底判断它属于哪个插件（base 指回服务端签名 entryUrl）。
   const frameBase = (f) => f.evaluate(() => {
     const base = document.querySelector('base')?.href || '';
     return base || location.href;
