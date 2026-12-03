@@ -398,6 +398,31 @@ async function main() {
   });
   check('窗口标题 = 「待办事项」', attrs?.winTitle === '待办事项', attrs?.winTitle);
   check('iframe title = 插件名', attrs?.title === '待办事项', attrs?.title);
+
+  // APPS-26：内置插件随宿主暖纸一套 —— 安装副本版本 1.0.2 + 暖纸令牌 + 32/r6/13 控件
+  const r3dEntry = await page.evaluate(async () => {
+    const f = document.querySelector('.window iframe.plugin-frame');
+    if (!f) return null;
+    const res = await fetch(f.getAttribute('src'), { cache: 'no-store' });
+    return { status: res.status, version: res.headers.get('X-Plugin-Version') };
+  });
+  check('APPS-26 插件入口带 X-Plugin-Version=1.0.2（安装副本随启动同步刷新）',
+    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.0.2', JSON.stringify(r3dEntry));
+  const r3dSkin = frame ? await frame.evaluate(() => {
+    const btn = [...document.querySelectorAll('.btn')].find((b) => b.offsetParent);
+    const bcs = btn ? getComputedStyle(btn) : null;
+    const bb = btn ? btn.getBoundingClientRect() : null;
+    return {
+      bg: getComputedStyle(document.body).backgroundColor,
+      btnH: bb ? Math.round(bb.height) : 0,
+      btnR: bcs?.borderRadius || '',
+      btnFs: bcs?.fontSize || '',
+    };
+  }) : null;
+  check('APPS-26 插件内部读宿主暖纸令牌且控件为 32 / r6 / 13',
+    !!r3dSkin && /244, 241, 236|35, 33, 29/.test(r3dSkin.bg)
+    && r3dSkin.btnH === 32 && r3dSkin.btnR === '6px' && r3dSkin.btnFs === '13px',
+    JSON.stringify(r3dSkin));
   check('iframe sandbox 恰为 "allow-scripts allow-forms"', attrs?.sandbox === 'allow-scripts allow-forms', attrs?.sandbox);
   check('iframe src 直接是服务端 entryUrl（/pa/<token>/todo/index.html，不再经 blob:）', /^\/pa\/[0-9a-f]{32}\/todo\/index\.html$/.test(attrs?.src || ''), attrs?.src);
   const todoBase = frame ? await frameHref(frame) : '';

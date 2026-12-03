@@ -49,8 +49,8 @@
   --desk-sel-solid: var(--ui-selection);
   --desk-badge-ring: #0B1A33;
   --desk-wall-scrim: transparent;
-  /* 任务栏高度：桌面图标区与窗口几何都以它为准（base.css 里是 40，桌面层抬到 48） */
-  --taskbar-h: 48px;
+  /* 任务栏高度统一取 tokens.css 的 --ui-taskbar-h（48）；桌面层不再自己写一份，
+     否则挂在 .desktop 外的浮层（Toast）读不到同一个值（SHELL-15）。 */
 }
 
 /* 暗色：任务栏再沉一档（同样是合成值）、壁纸压一层极淡冷色（同一张画，不是另一张） */

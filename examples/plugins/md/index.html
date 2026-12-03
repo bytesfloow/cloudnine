@@ -19,32 +19,32 @@
      绝对不能改 font-weight、font-style、font-family、font-size、padding、letter-spacing。
      ------------------------------------------------------------------------ */
   :root:not([data-cn-host]) {
-    --bg: #f3f3f3;
-    --text: #1b1b1b;
-    --text-2: #5a5a5a;
-    --text-3: #6f6f6f;
-    --panel-bg: #fafafa;
-    --sidebar-bg: #f0f0f0;
-    --input-bg: #ffffff;
-    --menu-bg: #ffffff;
-    --line: #e5e5e5;
-    --hover: rgba(0, 0, 0, 0.04);
-    --active: rgba(0, 0, 0, 0.07);
-    --accent: #0a7cff;
-    --accent-hover: #0a6ee0;
-    --accent-active: #0963c9;
-    --accent-soft: rgba(10, 124, 255, 0.12);
-    --accent-text: #0a7cff;
-    --on-accent: #ffffff;
-    --danger: #c42b1c;
-    --danger-text: #c0271c;
-    --danger-soft: #fdeceb;
+    --bg: #F4F1EC;
+    --text: #1C1915;
+    --text-2: #5E594F;
+    --text-3: #6A6357;
+    --panel-bg: #EFEBE4;
+    --sidebar-bg: #E8E4DC;
+    --input-bg: #FFFCF8;
+    --menu-bg: #FFFCF8;
+    --line: #DDD8CF;
+    --hover: rgba(28, 25, 21, 0.055);
+    --active: rgba(28, 25, 21, 0.09);
+    --accent: #2C66FA;
+    --accent-hover: #1F5AE8;
+    --accent-active: #1849C9;
+    --accent-soft: #E8EEFF;
+    --accent-text: #1B50D8;
+    --on-accent: #FFFFFF;
+    --danger: #C43C2C;
+    --danger-text: #B33424;
+    --danger-soft: #F8E8E5;
     --ok: #1f7d36;
     --warn: #8a5a00;
     --warn-soft: #fdf3e2;
-    --radius-ctl: 4px;
-    --radius-win: 8px;
-    --font: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+    --radius-ctl: 6px;
+    --radius-win: 12px;
+    --font: "Source Han Sans SC", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans", "Noto Sans", sans-serif;
     --mono: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace;
     --scrollbar-thumb: rgba(127, 127, 140, 0.4);
   }
@@ -94,15 +94,15 @@
 
   .seg {
     flex: none;
-    display: inline-flex; gap: 2px; padding: 2px;
+    display: inline-flex; gap: 2px; padding: 2px; height: 32px;
     border-radius: var(--radius-ctl);
     background: var(--hover);
   }
   .seg button {
     display: inline-flex; align-items: center; gap: 5px;
-    font: inherit; font-size: 12.5px;
-    padding: 4px 9px;
-    border: 0; border-radius: calc(var(--radius-ctl) - 1px);
+    font: inherit; font-size: 13px;
+    height: 28px; padding: 0 9px;
+    border: 0; border-radius: calc(var(--radius-ctl) - 2px);
     background: transparent; color: var(--text-2);
     cursor: pointer;
     transition: background .12s, color .12s;
@@ -115,8 +115,8 @@
   .btn {
     flex: none;
     display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-    font: inherit; font-size: 12.5px; line-height: 1.4;
-    padding: 5px 10px;
+    font: inherit; font-size: 13px; line-height: 1;
+    height: 32px; padding: 0 12px;
     border-radius: var(--radius-ctl);
     border: 1px solid transparent;
     background: transparent; color: var(--text);
@@ -442,7 +442,7 @@
     font: inherit; font-size: 13px; color: var(--text);
     background: var(--input-bg);
     border: 1px solid var(--line); border-radius: var(--radius-ctl);
-    padding: 7px 10px;
+    height: 32px; padding: 0 10px;
   }
   .new-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
   .welcome-hint { margin: 16px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-3); }
@@ -480,9 +480,9 @@
   /* ---------------- 窄窗口（插件最小 560px） ---------------- */
   @media (max-width: 760px) {
     .toolbar { padding: 6px 8px; gap: 6px; }
-    .seg button { padding: 4px 7px; }
+    .seg button { padding: 0 7px; }
     .btn .btn-label { display: none; }
-    .btn { padding: 5px 7px; }
+    .btn { padding: 0 8px; }
     /* 窄窗口里大纲改成「抽屉」：默认不占位，点「大纲」按钮才浮出来 */
     .outline { display: none; }
     .app.outline-drawer .outline {

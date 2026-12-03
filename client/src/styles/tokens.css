@@ -45,6 +45,10 @@
   --ui-title-h: 48px;   /* 窗口标题栏 */
   --ui-status-h: 36px;  /* 状态栏 / 侧栏项 */
   --ui-ctl-h-sm: 24px;  /* 内联重命名 / 状态栏图标按钮（Finder 基准 24） */
+  /* 底部任务栏高度：**唯一来源**。任务栏本身、桌面/窗口的底部留白、以及挂在
+     .desktop 外的浮层（Toast）都读它 —— 以前 :root 写 40、.desktop 覆盖 48，
+     Toast 在 .desktop 外只看到 40，于是离任务栏只剩 4px（SHELL-15）。 */
+  --ui-taskbar-h: 48px;
 
   /* ---------- 应用内容区几何（R3B：编辑器 / 终端 / 预览 / 传输） ---------- */
   --ui-statusbar-h: 36px; /* 窗口底部状态/操作条：与 --ui-row-h 同源（编辑器 / 图片预览 / Finder） */

@@ -70,7 +70,9 @@
 /* ============ 通知 ============ */
 /* Win11 位置：视口右下角、任务栏正上方（≥768px，与 App 的移动端判定对齐；
    窄屏保留原来的顶部位置，不把移动端 toast 压到 Dock 上）。
-   - 桌面端 bottom 预留 --taskbar-h + 12px，永远不压任务栏；
+   - 桌面端 bottom 预留 --ui-taskbar-h + 12px：与任务栏同一个值（48 / 或整站改成 40
+     时同步跟随），离任务栏恒为 12px；不读 .desktop 作用域内的 --taskbar-h，因为本组件
+     挂在 .desktop 之外（登录页也要能出 Toast）。
    - z-index 故意低于任务栏（10000）：任务栏托盘弹层展开时盖住 toast，弹层内每一项都点得到；
    - 容器 pointer-events: none，只有单条 toast 接收点击，空白区域不挡桌面。
    单条 toast 的外观（材质 / 字号 / 圆角 / 阴影）在 components.css 的共用件里定义。 */
@@ -80,7 +82,7 @@
   pointer-events: none;
 }
 @media (min-width: 768px) {
-  .notification-stack { top: auto; bottom: calc(var(--taskbar-h) + 12px); }
+  .notification-stack { top: auto; bottom: calc(var(--ui-taskbar-h) + 12px); }
 }
 @keyframes slidein { from { opacity: 0; transform: translateX(24px); } }
 
