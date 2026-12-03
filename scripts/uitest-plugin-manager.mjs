@@ -600,7 +600,13 @@ async function main() {
       .then(() => true).catch(() => false);
     check('点「打开」启动插件窗口', winOk);
     const src = await page.evaluate(() => document.querySelector('.window .plugin-window iframe.plugin-frame')?.getAttribute('src') || '');
-    check('插件窗口 iframe 指向该插件的 /pa entryUrl', /\/pa\/[0-9a-f]{32}\/notes\/index\.html$/.test(src), src);
+    let base = '';
+    for (const f of page.frames().filter((x) => x !== page.mainFrame())) {
+      const b = await f.evaluate(() => document.querySelector('base')?.href || '').catch(() => '');
+      if (b.includes('/notes/')) { base = b; break; }
+    }
+    check('插件窗口启动页 base 指向该插件的 /pa entryUrl',
+      /^blob:/.test(src) && /\/pa\/[0-9a-f]{32}\/notes\/index\.html$/.test(base), `${src} ${base}`);
     const sandbox = await page.evaluate(() => document.querySelector('.window .plugin-window iframe.plugin-frame')?.getAttribute('sandbox') || '');
     check('插件 iframe 仍然没有 allow-same-origin', sandbox === 'allow-scripts allow-forms', sandbox);
   }
