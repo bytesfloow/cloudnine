@@ -660,6 +660,20 @@ async function main() {
   })) : null;
   check('cn:init 的 file.rel = note.md，插件自己用 fs.readText 读了内容',
     opened?.doc?.rel === 'note.md' && opened?.textLen > 500, JSON.stringify(opened));
+  const mdToolbarUi = frame ? await frame.evaluate(() => {
+    const name = document.getElementById('doc-name');
+    const r = name ? name.getBoundingClientRect() : null;
+    const toolbar = document.querySelector('.toolbar');
+    return {
+      hasDocBlock: !!document.querySelector('.toolbar .doc, .toolbar .doc-icon'),
+      nameW: r ? r.width : -1,
+      nameH: r ? r.height : -1,
+      first: toolbar?.firstElementChild?.className || '',
+    };
+  }) : null;
+  check('工具条不再重复显示文件名（窗口标题已是文件名），首个控件是视图切换',
+    mdToolbarUi?.hasDocBlock === false && mdToolbarUi.nameW <= 1 && mdToolbarUi.nameH <= 1
+    && /seg/.test(mdToolbarUi.first || ''), JSON.stringify(mdToolbarUi));
   check('编辑器内容与磁盘原文一致', frame && (await frame.evaluate(() => document.getElementById('editor').value)) === NOTE_MD);
   const titleOpened = await page.evaluate(() => document.querySelector('.window .window-title')?.innerText.trim() || '');
   check('窗口标题变成文件名，未标脏没有 *', titleOpened === 'note.md', titleOpened);

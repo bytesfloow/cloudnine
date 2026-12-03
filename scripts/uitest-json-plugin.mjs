@@ -545,6 +545,21 @@ async function main() {
     /\/pa\/[0-9a-f]{32}\/json\/index\.html$/.test(jsonBase), jsonBase);
   check('窗口初始尺寸取 manifest 的 980×660',
     Math.abs((attrs?.w || 0) - 980) <= 1 && Math.abs((attrs?.h || 0) - 660) <= 1, `${attrs?.w}×${attrs?.h}`);
+  const jsonToolbarUi = frame ? await frame.evaluate(() => {
+    // 隐藏容器是 sr-only（absolute 1×1 + clip）；子节点文本仍可被状态代码读取
+    const chip = document.getElementById('file-chip');
+    const r = chip ? chip.getBoundingClientRect() : null;
+    const topbar = document.querySelector('.topbar');
+    return {
+      hasChip: !!document.querySelector('.topbar .file-chip'),
+      nameW: r ? r.width : -1,
+      nameH: r ? r.height : -1,
+      first: topbar?.firstElementChild?.className || '',
+    };
+  }) : null;
+  check('顶栏不再重复显示文件名（窗口标题已显示），首个控件是视图切换',
+    jsonToolbarUi?.hasChip === false && jsonToolbarUi.nameW <= 1 && jsonToolbarUi.nameH <= 1
+    && /seg/.test(jsonToolbarUi.first || ''), JSON.stringify(jsonToolbarUi));
   const welcome = await frame.evaluate(() => ({
     visible: !document.getElementById('pane-welcome').hidden,
     text: document.getElementById('pane-welcome').innerText,

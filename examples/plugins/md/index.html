@@ -90,14 +90,6 @@
     background: var(--panel-bg);
     min-width: 0;
   }
-  .doc { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 0 1 auto; }
-  .doc-icon { flex: none; color: var(--accent-text); display: flex; }
-  .doc-name {
-    font-size: 13px; color: var(--text);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    max-width: 260px;
-  }
-  .doc-name.muted { color: var(--text-2); }
   .toolbar .spacer { flex: 1 1 auto; min-width: 0; }
 
   .seg {
@@ -488,7 +480,6 @@
   /* ---------------- 窄窗口（插件最小 560px） ---------------- */
   @media (max-width: 760px) {
     .toolbar { padding: 6px 8px; gap: 6px; }
-    .doc-name { max-width: 130px; }
     .seg button { padding: 4px 7px; }
     .btn .btn-label { display: none; }
     .btn { padding: 5px 7px; }
@@ -505,27 +496,17 @@
     .statusbar { gap: 10px; padding: 5px 8px; }
   }
   @media (max-width: 620px) {
-    .doc-name { max-width: 96px; }
     #st-cursor { display: none; }
   }
 </style>
 </head>
 <body>
 <h1 class="sr-only">Markdown 编辑器</h1>
+<!-- 文件名已由窗口标题展示；这里只留一份给读屏 / 状态代码用的隐藏文本，不再占工具条 -->
+<span class="sr-only" id="doc-name">未打开文件</span>
 
 <div class="app mode-split" id="app">
   <div class="toolbar">
-    <span class="doc">
-      <span class="doc-icon" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-          <rect x="3.2" y="4.6" width="17.6" height="14.8" rx="3" stroke="currentColor" stroke-width="1.6" />
-          <path d="M6.6 15.4V9l2.9 3.3L12.4 9v6.4M16.2 9v4.6M14.4 12l1.8 2 1.8-2"
-                stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </span>
-      <span class="doc-name muted" id="doc-name">未打开文件</span>
-    </span>
-
     <div class="seg" role="group" aria-label="视图模式">
       <button type="button" data-mode="edit" aria-pressed="false" title="只显示编辑器">编辑</button>
       <button type="button" data-mode="split" aria-pressed="true" title="编辑器 + 预览（可拖动中间分割条）">分栏</button>
