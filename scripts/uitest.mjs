@@ -5954,7 +5954,98 @@ try {
     await shot('R3C-回收站清空');
     await r3cCloseTop();
 
+    // ---- SHELL-26 解压路径：同一份三选一；取消零变化，「保留两者」副本 / 「替换」真覆盖 ----
+    const r3cZipBase = `r3c-zip-${stamp}`;
+    const r3cZip = `${r3cZipBase}.zip`;
+    await apiFetch('POST', '/api/fs/mkdir', { path: joinRel('r3c-unzip-src') }, r3cAuth);
+    await apiFetch('POST', '/api/fs/write', { path: joinRel('r3c-unzip-src/内容.txt'), content: 'NEW FROM ZIP\n' }, r3cAuth);
+    await apiFetch('POST', '/api/fs/mkdir', { path: joinRel(r3cZipBase) }, r3cAuth);
+    await apiFetch('POST', '/api/fs/write', { path: joinRel(`${r3cZipBase}/内容.txt`), content: 'OLD TARGET\n' }, r3cAuth);
+    await apiFetch('POST', '/api/archive/create', { paths: [joinRel('r3c-unzip-src/内容.txt')], format: 'zip', name: r3cZipBase, destDir: rhome }, r3cAuth);
+    const r3cJobDone = async (label, ms = 30000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        const r = await apiFetch('GET', '/api/jobs', undefined, r3cAuth);
+        const hit = (r.json?.jobs || []).find((j) => String(j.label || '').includes(label));
+        if (hit && (hit.status === 'done' || hit.status === 'error')) return hit;
+        await sleep(300);
+      }
+      return null;
+    };
+    const r3cZipJob = await r3cJobDone(r3cZipBase);
+    const r3cZipSize = async () => (await apiFetch('GET', `/api/fs/stat?path=${encodeURIComponent(joinRel(r3cZip))}`, undefined, r3cAuth)).json?.size ?? -1;
+    const r3cZipSize0 = await r3cZipSize();
+    // 打开文件窗口并选中压缩包（前一段把窗口都关了）
+    await page.evaluate(() => document.querySelector('.tb-app[title="文件资源管理器"]')?.click());
+    await page.waitForSelector('.finder', { timeout: 10000 });
+    await sleep(1300);
+    await r3cMenu('查看', '刷新');
+    await r3cClick(r3cZip);
+    const r3cExtractTo = async () => {
+      await page.evaluate(() => document.querySelector('.finder-toolbar [data-cmd="更多"]')?.click());
+      await sleep(350);
+      await page.evaluate(() => [...document.querySelectorAll('.fm-mi')].find((i) => /解压到/.test(i.textContent))?.click());
+      await sleep(600);
+      await page.evaluate(() => {
+        const btns = [...document.querySelectorAll('.dialog-actions .btn')];
+        (btns.find((b) => /开始解压/.test(b.textContent)) || btns[btns.length - 1])?.click();
+      });
+      await sleep(900);
+      return page.evaluate(() => {
+        const d = document.querySelector('.dialog');
+        return d ? {
+          title: d.querySelector('h3')?.textContent || '',
+          buttons: [...d.querySelectorAll('.dialog-actions .btn')].map((b) => b.textContent),
+        } : null;
+      });
+    };
+    const r3cDlgExtract = await r3cExtractTo();
+    const r3cRootBefore = await r3cList('');
+    // 取消：目标目录、源压缩包、根目录都零变化；不产生 (1) 目录与临时文件
+    await page.evaluate(() => [...document.querySelectorAll('.dialog-actions .btn')].find((b) => b.textContent === '取消')?.click());
+    await sleep(1400);
+    const r3cCancelExtract = {
+      content: await r3cRead(`${r3cZipBase}/内容.txt`),
+      rootSame: JSON.stringify(r3cRootBefore) === JSON.stringify(await r3cList('')),
+      zipSame: (await r3cZipSize()) === r3cZipSize0,
+      copyDir: (await r3cList('')).some((n) => /r3c-zip-.*\(1\)$/.test(n)),
+      temps: (await r3cList('')).filter((n) => /\.cloudnine-tmp$|\.part$|\.tmp$/.test(n)),
+    };
+    check('SHELL-26 解压同名走同一个三选一；选「取消」目标目录/压缩包零变化、无副本与临时文件',
+      !!r3cZipJob && r3cZipJob.status === 'done'
+      && !!r3cDlgExtract && ['取消', '保留两者', '替换'].every((t) => r3cDlgExtract.buttons.includes(t))
+      && /OLD TARGET/.test(r3cCancelExtract.content)
+      && r3cCancelExtract.rootSame && r3cCancelExtract.zipSame
+      && !r3cCancelExtract.copyDir && r3cCancelExtract.temps.length === 0,
+      JSON.stringify({ job: r3cZipJob?.status, dlg: r3cDlgExtract, cancel: r3cCancelExtract }));
+    await shot('R3C-解压-三选一');
+    // 保留两者：原目录 OLD 不动，另存「包名(1)」= NEW
+    await r3cExtractTo();
+    await page.evaluate(() => [...document.querySelectorAll('.dialog-actions .btn')].find((b) => b.textContent === '保留两者')?.click());
+    let r3cKeepCopy = '';
+    for (let i = 0; i < 40 && !r3cKeepCopy; i++) {
+      r3cKeepCopy = await r3cRead(`${r3cZipBase}(1)/内容.txt`);
+      if (!r3cKeepCopy) await sleep(300);
+    }
+    const r3cAfterKeep = await r3cRead(`${r3cZipBase}/内容.txt`);
+    // 替换：同名目录内容换成包内版本（不是再存一份）
+    await r3cExtractTo();
+    await page.evaluate(() => [...document.querySelectorAll('.dialog-actions .btn')].find((b) => b.textContent === '替换')?.click());
+    let r3cAfterReplace = '';
+    for (let i = 0; i < 40 && !/NEW FROM ZIP/.test(r3cAfterReplace); i++) {
+      r3cAfterReplace = await r3cRead(`${r3cZipBase}/内容.txt`);
+      if (!/NEW FROM ZIP/.test(r3cAfterReplace)) await sleep(300);
+    }
+    check('SHELL-26 解压：保留两者另存 (1) 且原目录不变；替换后原目录被包内版本真正覆盖',
+      /OLD TARGET/.test(r3cAfterKeep) && /NEW FROM ZIP/.test(r3cKeepCopy) && /NEW FROM ZIP/.test(r3cAfterReplace),
+      JSON.stringify({ keepBase: r3cAfterKeep, keepCopy: r3cKeepCopy.slice(0, 20), replaced: r3cAfterReplace.slice(0, 20) }));
+    await shot('R3C-解压-替换后');
+    await r3cCloseTop();
+
     // ---- 清理本段固件（回收站条目已在上面清空） ----
+    for (const p of [r3cZip, r3cZipBase, `${r3cZipBase}(1)`, joinRel('r3c-unzip-src')]) {
+      await apiFetch('POST', '/api/fs/delete', { paths: [joinRel(p)] }, r3cAuth).catch(() => {});
+    }
     await apiFetch('POST', '/api/fs/delete', { paths: [joinRel(r3cDir)] }, r3cAuth).catch(() => {});
   }
 

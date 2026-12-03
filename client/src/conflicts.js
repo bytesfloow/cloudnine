@@ -35,7 +35,7 @@ export async function resolveConflictPolicy(destDir, names, { title = '同名项
   const choice = await showDialog({
     kind: 'conflict',
     title,
-    message: `${where} 中已有同名项目：${preview}。`
+    message: `${where}中已有同名项目：${preview}。`
       + `选择「替换」会用新内容覆盖原项目（不可撤销），「保留两者」会另存一份副本。`,
     conflictNames: conflicts,
     verb,

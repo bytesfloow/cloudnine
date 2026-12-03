@@ -215,6 +215,27 @@ export async function compressItems(paths, destDir) {
   }
 }
 
+// 压缩包基名（去掉 .zip / .tar.gz / …）：与 server/src/media.js 的解压目标命名同一口径
+const ARCHIVE_EXT_RE = /\.(zip|tar\.gz|tgz|tar\.bz2|tar\.xz|tar|gz|bz2|xz|7z|rar)$/i;
+export const archiveBaseName = (p) => basename(p).replace(ARCHIVE_EXT_RE, '');
+
+// 解压会碰到哪些同名项：解压到子目录 = 那个目录本身；解压到当前目录 = 包内顶层条目。
+// 列不出条目时（7z/rar 依赖系统工具、或包已损坏）返回 null —— 不擅自拦，交给服务端默认策略。
+async function archiveTopNames(path) {
+  const ext = extname(path);
+  if (['gz', 'bz2', 'xz'].includes(ext)) return [basename(path).replace(new RegExp(`\\.${ext}$`, 'i'), '')];
+  if (['7z', 'rar'].includes(ext)) return null;
+  try {
+    const r = await api.archiveList(path);
+    const names = new Set();
+    for (const e of r?.entries || []) {
+      const top = String(e.name || '').replace(/^\/+/, '').split('/')[0];
+      if (top) names.add(top);
+    }
+    return [...names];
+  } catch { return null; }
+}
+
 export async function extractItem(path, destDir) {
   const v = await promptDialog({
     title: `解压 ${basename(path)}`,
@@ -226,8 +247,18 @@ export async function extractItem(path, destDir) {
     okText: '开始解压',
   });
   if (!v) return false;
+  const intoSubdir = !!v.intoSubdir;
+  const parent = v.destDir || destDir;
+  // SHELL-26 解压路径：与粘贴/上传共用同一个「取消 / 保留两者 / 替换」确认框与文案。
+  const names = intoSubdir ? [archiveBaseName(path)] : await archiveTopNames(path);
+  let conflictPolicy = 'overwrite';
+  if (names && names.length) {
+    const choice = await resolveConflictPolicy(parent, names, { title: '解压同名项目', verb: '解压' });
+    if (choice === null) return false; // 取消：不发起任务，目标目录与压缩包都不动
+    conflictPolicy = choice === 'replace' ? 'overwrite' : 'rename';
+  }
   try {
-    await api.archiveExtract({ path, destDir: v.destDir || destDir, intoSubdir: !!v.intoSubdir });
+    await api.archiveExtract({ path, destDir: parent, intoSubdir, conflictPolicy });
     notify({ type: 'info', title: '解压任务已开始', body: '进度可在传输窗口查看' });
     openWindow('transfers');
     return true;
