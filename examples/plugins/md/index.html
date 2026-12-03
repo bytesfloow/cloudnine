@@ -1611,12 +1611,27 @@
     return state.mode === 'preview' || state.mode === 'split';
   }
 
+  // 首帧内容已上屏：告诉宿主「可以撤首帧遮罩了」。
+  // 宿主盖着与窗口同色的遮罩等这一下，所以这里必须是「用户真能看到内容」的时刻，
+  // 不能是 ready 刚回来的那一刻（那时正文还在异步读，露出的是欢迎页）。
+  function signalPainted() {
+    try {
+      if (!state.loaded || !el.welcome || !el.welcome.hidden) return;
+      // 只认「当前可见的那块面板已经有内容」：纯预览模式要等预览 DOM 画出来，
+      // 纯编辑模式要等编辑区有正文，分栏模式两块都可见（编辑区先有内容即可）
+      if (state.mode === 'preview' && !el.preview.innerHTML) return;
+      if (state.mode === 'edit' && !ta.value) return;
+      if (window.cloudnine && cloudnine.painted) cloudnine.painted();
+    } catch (e) { /* 老宿主没有这个 API：靠 SDK 自己的兜底信号 */ }
+  }
+
   function renderPreview() {
     if (!previewVisible()) { el.preview.innerHTML = ''; state.map = []; return; }
     el.preview.innerHTML = previewHtml(state.blocks || []);
     wirePreview();
     buildScrollMap();
     updatePlainHint();
+    signalPainted();
   }
 
   function wirePreview() {
@@ -1846,6 +1861,10 @@
     renderAll();
     if (state.mode !== 'preview') focusIfAllowed(ta);
     updateDirtyState();
+    // 编辑区已填好正文、欢迎页已隐藏：这就是用户该看到的第一帧
+    signalPainted();
+    // 预览要等 schedulePreview 的定时器；预览模式下这一帧才算首帧，补一次信号
+    if (previewVisible()) setTimeout(signalPainted, 0);
   }
 
   function showBanner(text) {

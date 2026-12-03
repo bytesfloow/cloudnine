@@ -459,7 +459,10 @@ async function main() {
               guard: document.documentElement.getAttribute('data-cn-boot') || '',
             };
           });
-          if (s) log.push({ t: Date.now() - started, ...s });
+          // 宿主首帧遮罩：盖着的时候插件里的欢迎态 / 旧文件名用户看不到，不算「闪」
+          const covered = await page.evaluate(() => !!document.querySelector('.plugin-window .plugin-cover'))
+            .catch(() => false);
+          if (s) log.push({ t: Date.now() - started, covered, ...s });
         } catch { /* frame 正在导航 / 已拆除 */ }
       }
       await sleep(8);
@@ -578,6 +581,39 @@ async function main() {
   await page.waitForSelector('.desktop-icon[data-entry="note.md"]', { timeout: 15000 }).catch(() => {});
   await shot('桌面-图标');
 
+  // ---------- 2.5 冷启动首次打开即正文（线上空窗事故回归） ----------
+  section('冷启动首次打开即正文（回归：首次双击 .md 不得是空白窗）');
+  // 口径（必须“第一次”，不能预热）：
+  //   - 浏览器 profile 全新：没有 localStorage / 没有 HTTP 缓存，也没有打开过任何插件窗口；
+  //   - 页面加载完成（桌面图标就位）后，**第一次** 双击 .md；
+  //   - 通过：双击后 2s 内插件 frame 的 #editor 已载入目标正文首行，欢迎页不可见，
+  //           且宿主首帧遮罩 .plugin-cover 已撤（正文区对用户可见）；
+  //   - 失败（任一条都算）：只有窗口标题、正文区空白 / 仍被遮罩、露出「新建」欢迎页、
+  //           编辑器为空或张冠李戴（不是 note.md 的内容）。
+  const coldT0 = Date.now();
+  const coldFrame = await openFileEntry('note.md');
+  const coldMs = Date.now() - coldT0;
+  const coldState = coldFrame ? await coldFrame.evaluate(() => {
+    const ta = document.getElementById('editor');
+    const w = document.getElementById('welcome');
+    return {
+      docName: document.getElementById('doc-name')?.textContent.trim() || '',
+      welcomeVisible: !!w && !w.hidden,
+      head: (ta?.value || '').slice(0, 40),
+      guard: document.documentElement.getAttribute('data-cn-boot') || '',
+      booted: !!(window.cloudnine && window.cloudnine.ready),
+    };
+  }) : null;
+  const coldCover = await page.evaluate(
+    () => !!document.querySelector('.window .plugin-window .plugin-cover'));
+  check('冷启动首次双击 .md：2s 内出目标正文（不是空白窗 / 不是欢迎页）',
+    !!coldState && !coldState.welcomeVisible && /^# CloudNine Markdown 自测/.test(coldState.head)
+    && coldState.docName === 'note.md' && coldMs <= 2000,
+    `${coldMs}ms ${JSON.stringify(coldState)}`);
+  check('冷启动首次双击 .md：首帧遮罩已撤（正文区对用户可见）', coldCover === false, `cover=${coldCover}`);
+  await shot('冷启动首次打开');
+  await closeAllWindows();
+
   // ---------- 3. 欢迎态（file === null） ----------
   section('欢迎态（从桌面图标启动，file 为 null）');
   let frame = await openPluginApp();
@@ -638,11 +674,11 @@ async function main() {
   const firstPaintLog = await firstPaintP;
   const firstFrames = await page.evaluate(() => window.__firstFrameLog || []);
   check('首次渲染即预览：note.md 打开过程中没有任何一帧显示「新建 / 欢迎」面板',
-    firstPaintLog.length > 0 && firstPaintLog.every((s) => !s.welcomeVisible),
+    firstPaintLog.length > 0 && firstPaintLog.every((s) => !s.welcomeVisible || s.covered),
     JSON.stringify(firstPaintLog.slice(0, 6)));
   check('首次渲染的可见文档名已是 note.md（没有先显示「未打开文件」）',
     firstPaintLog.some((s) => s.docName === 'note.md')
-    && firstPaintLog.filter((s) => s.guard !== '1').every((s) => s.docName === 'note.md'),
+    && firstPaintLog.filter((s) => s.guard !== '1' && !s.covered).every((s) => s.docName === 'note.md'),
     JSON.stringify(firstPaintLog.slice(0, 6)));
   check('窗口标题 / 尺寸第一帧就是目标文件（没有先显示插件名 / 默认几何）',
     firstFrames.length > 0 && firstFrames[0].title === 'note.md'
@@ -1374,7 +1410,7 @@ async function main() {
   const hugePaintLog = await hugePaintP;
   const hugeFirstFrames = await page.evaluate(() => window.__firstFrameLog || []);
   check('大文件（>8MB）首帧也不闪「新建 / 欢迎」面板，标题仍是 huge.md',
-    hugePaintLog.length > 0 && hugePaintLog.every((s) => !s.welcomeVisible)
+    hugePaintLog.length > 0 && hugePaintLog.every((s) => !s.welcomeVisible || s.covered)
     && hugeFirstFrames.length > 0 && hugeFirstFrames.every((x) => x.title === 'huge.md'),
     JSON.stringify({ paint: hugePaintLog.slice(0, 4), host: hugeFirstFrames.slice(0, 3) }));
   const hugeLoaded = await frame.waitForFunction(() => window.__mdState && window.__mdState().readOnly,
