@@ -62,11 +62,12 @@ export const api = {
   home: () => request('/api/fs/home'),
 
   // 上传
-  uploadInit: (data) => post('/api/upload/init', data),
-  uploadChunk: (id, blob) => request(`/api/upload/chunk/${id}`, { method: 'PUT', body: blob, headers: { 'Content-Type': 'application/octet-stream' } }),
-  uploadFinish: (id) => post(`/api/upload/finish/${id}`),
+  // opts.signal：取消上传时要能真的掐断在飞的请求（只改队列状态的话，请求还会继续跑完）
+  uploadInit: (data, opts) => post('/api/upload/init', data, opts),
+  uploadChunk: (id, blob, opts) => request(`/api/upload/chunk/${id}`, { method: 'PUT', body: blob, headers: { 'Content-Type': 'application/octet-stream' }, ...opts }),
+  uploadFinish: (id, opts) => post(`/api/upload/finish/${id}`, undefined, opts),
   uploadAbort: (id) => post(`/api/upload/abort/${id}`),
-  uploadStatus: (id) => request(`/api/upload/status/${id}`),
+  uploadStatus: (id, opts) => request(`/api/upload/status/${id}`, opts),
 
   // 下载
   downloadUrl: (path, inline) => `/api/download?path=${encodeURIComponent(path)}${inline ? '&inline=1' : ''}`,

@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { useStore, setWindowTitle, updateWindowProps, openWindow, notify, basename, fmtSize, fmtTime, fileCat, extname } from '../store.js';
+import { useStore, setWindowTitle, updateWindowProps, notify, basename, fmtSize, fmtTime, fileCat, extname } from '../store.js';
 import { api } from '../api.js';
 import { FileIcon } from '../icons.jsx';
 import { IconChevLeft, IconChevRight } from './finder/FinderIcons.jsx';
 import ImageViewer, { useImageView, MIN_ZOOM, MAX_ZOOM } from './ImageViewer.jsx';
+import { openInEditor } from '../fsops.js';
 
 // 图片缩放/旋转工具组：预览窗口底部统一操作条与移动端预览共用
 // onDownload：移动端预览把「下载」并入本工具条（旋转右侧），桌面预览窗口不用
@@ -221,8 +222,10 @@ export default function PreviewWindow({ win }) {
   };
 
   const isImage = fileCat(path, 'file') === 'image';
-  // 「用编辑器打开」只有一条路径：文本/Markdown 视图与图片视图共用
-  const openInEditor = () => openWindow('editor', { path, name: basename(path) });
+  // 「用编辑器打开」只有一条路径：文本/Markdown 视图与图片视图共用。
+  // 必须走 fsops.openInEditor 的入口守卫：图片/压缩包等非文本会被拦下并给出提示，
+  // 而不是直接把 PNG 当文本塞进编辑器（旧实现绕过守卫，乱码且能保存，会写坏原图）。
+  const openInEditorGuarded = () => openInEditor(path, basename(path));
 
   return (
     <div className="preview-window">
@@ -237,14 +240,14 @@ export default function PreviewWindow({ win }) {
         <PreviewContent
           path={path}
           view={view}
-          onEdit={openInEditor}
+          onEdit={openInEditorGuarded}
         />
       </div>
       {/* 统一操作条：缩放/旋转 与 下载/复制路径 收拢在一起（文件名只在窗口标题栏出现一次） */}
       <div className="preview-actions">
         {isImage && <ZoomTools view={view} />}
         {isImage && <span className="preview-sep" />}
-        {isImage && <button className="btn btn-small" onClick={openInEditor}>用编辑器打开</button>}
+        {isImage && <button className="btn btn-small" onClick={openInEditorGuarded}>用编辑器打开</button>}
         <button className="btn btn-small" onClick={() => window.open(api.downloadUrl(path))}>下载</button>
         <button className="btn btn-small" onClick={() => navigator.clipboard?.writeText('/' + path).then(() => notify({ title: '路径已复制' }))}>复制路径</button>
       </div>

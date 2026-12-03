@@ -367,6 +367,10 @@ export const isArchive = (entry) => entry.type !== 'dir' && fileCat(entry.name) 
 // 于是一个 512KB 的 .zip 会被当文本读进来，CodeMirror + markdown 解析器对着一条 512K 字符的
 // 「行」死循环 —— 页面直接 wedge（双击 .zip 走预览是正常的，所以只有这条路卡）。
 // 现在：非文本扩展名一律不进编辑器，给 toast + 可测标记 <html data-editor-block>。
+//
+// 二次加固（2026-12 UI 审计 APPS-01）：扩展名会撒谎（PNG 改名成 .txt 照样混进来），
+// 所以真正的类型判定在服务端按魔数做（/api/fs/read 返回 binary），编辑器自己不挂
+// CodeMirror、不给保存；这里只负责拦住「明显不是文本」的入口，让用户当场得到提示。
 // 返回 true = 已开编辑器，false = 已拦截。
 const markEditorBlock = (reason, name) => {
   if (typeof document === 'undefined') return;
@@ -388,7 +392,7 @@ export function openInEditor(path, name = basename(path)) {
     notify({
       type: 'warning',
       title: `已拦截：${name} 不是文本文件`,
-      body: `.${ext} 不能进内置编辑器（二进制内容会卡住页面），请用预览、打开方式或下载查看。`,
+      body: `.${ext} 是二进制/非文本文件，不能在文本编辑器里打开（只会显示乱码，保存还会破坏原文件）。请用预览查看，或下载后处理。`,
     });
     return false;
   }
