@@ -280,19 +280,14 @@ async function main() {
     return name;
   };
 
-  // 插件页现在是注入 __CN_BOOT__ 的 blob:（<base> 指回 /pa entryUrl）
-  const frameHref = (f) => f.evaluate(() => document.querySelector('base')?.href || location.href).catch(() => '');
-  const findFrame = async (seg, tries = 60) => {
-    for (let i = 0; i < tries; i++) {
-      for (const f of page.frames().filter((x) => x !== page.mainFrame())) {
-        const href = await frameHref(f);
-        if (href && href.includes(seg)) return f;
-      }
+  const pluginFrame = async () => {
+    for (let i = 0; i < 60; i++) {
+      const f = page.frames().find((x) => x.url().includes('/pa/') && x.url().includes('/hello/'));
+      if (f) return f;
       await sleep(200);
     }
     return null;
   };
-  const pluginFrame = () => findFrame('/hello/');
   const winRect = () => page.evaluate(() => {    const w = document.querySelector('.window');
     if (!w) return null;
     const r = w.getBoundingClientRect();
@@ -393,16 +388,14 @@ async function main() {
   check('sandbox 不含 allow-same-origin', iframeAttrs && !iframeAttrs.sameOrigin);
   check('referrerpolicy=no-referrer', iframeAttrs?.referrer === 'no-referrer', iframeAttrs?.referrer);
   check('iframe title = 插件名', iframeAttrs?.title === '你好 CloudNine', iframeAttrs?.title);
-  check('iframe src 是首帧启动页（blob:），base 指回服务端 entryUrl（含 /pa token）', /^blob:/.test(iframeAttrs?.src || ''), iframeAttrs?.src);
+  check('iframe src 用服务端 entryUrl（含 /pa token）', /^\/pa\/[0-9a-f]{32}\/hello\/index\.html$/.test(iframeAttrs?.src || ''), iframeAttrs?.src);
   check('窗口标题 = 插件名', iframeAttrs?.winTitle === '你好 CloudNine', iframeAttrs?.winTitle);
   await shot('插件窗口-已打开');
 
   // ---------- c. 主题注入 ----------
   section('cn:init / 主题变量注入');
   const frame = await pluginFrame();
-  check('插件 iframe 已加载（base 指向 /pa/.../hello/）', !!frame, page.frames().map((f) => f.url()).join(' | '));
-  const helloBase = frame ? await frameHref(frame) : '';
-  check('插件启动页 base = 服务端 entryUrl（/pa/<token>/hello/index.html）', /\/pa\/[0-9a-f]{32}\/hello\/index\.html$/.test(helloBase), helloBase);
+  check('插件 iframe 已加载（能找到 /pa/.../hello/ 的 frame）', !!frame, page.frames().map((f) => f.url()).join(' | '));
   let theme = null;
   if (frame) {
     // 插件自己在 cn:ready 后把 pid 写上，等到它非空 = 宿主 cn:init 已经送达并被 SDK 应用
@@ -676,7 +669,11 @@ async function main() {
     });
     await dblclickAt(box3.x, box3.y);
     await page.waitForSelector('.window .plugin-window iframe.plugin-frame', { timeout: 15000 }).catch(() => {});
-    let frameP = await findFrame('/probe/');
+    let frameP = null;
+    for (let i = 0; i < 60 && !frameP; i++) {
+      frameP = page.frames().find((x) => x.url().includes('/probe/')) || null;
+      if (!frameP) await sleep(200);
+    }
     check('探针插件窗口已打开', !!frameP, page.frames().map((f) => f.url()).join(' | '));
 
     const readLog = async () => {

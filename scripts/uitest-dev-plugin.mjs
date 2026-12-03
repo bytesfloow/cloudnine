@@ -352,15 +352,10 @@ async function main() {
     await dblclickAt(box.x, box.y);
     await page.waitForSelector('.window .plugin-window iframe.plugin-frame', { timeout: 15000 }).catch(() => {});
   };
-  // 首帧启动通道把插件页放进 blob:（base 指回服务端 entryUrl），frame.url() 不再是 /pa/。
-  // 用 base 认插件，仍然验证 dev 代理下的 /pa entryUrl 是真正被加载的入口。
-  const frameHref = (f) => f.evaluate(() => document.querySelector('base')?.href || location.href).catch(() => '');
   const frameOf = async (id) => {
     for (let i = 0; i < 80; i++) {
-      for (const f of page.frames().filter((x) => x !== page.mainFrame())) {
-        const href = await frameHref(f);
-        if (href && href.includes(`/${id}/`)) return f;
-      }
+      const f = page.frames().find((x) => x.url().includes('/pa/') && x.url().includes(`/${id}/`));
+      if (f) return f;
       await sleep(200);
     }
     return null;
@@ -472,14 +467,13 @@ async function main() {
 
     await openPlugin('json');
     const jsonFrame = await frameOf('json');
-    check('双击后 iframe 已创建并指向 /pa/…/json/index.html', !!jsonFrame, page.frames().map((f) => f.url()).join(' | '));
+    check('双击后 iframe 已创建指向 /pa/…/json/index.html', !!jsonFrame, page.frames().map((f) => f.url()).join(' | '));
     const jsonAttrs = await page.evaluate(() => {
       const f = document.querySelector('.window .plugin-window iframe.plugin-frame');
       return f ? { src: f.getAttribute('src'), sandbox: f.getAttribute('sandbox') } : null;
     });
-    const jsonBase = jsonFrame ? await frameHref(jsonFrame) : '';
-    check('iframe 启动页 base 指向服务端 entryUrl（/pa/<32hex>/json/index.html）',
-      /^blob:/.test(jsonAttrs?.src || '') && /\/pa\/[0-9a-f]{32}\/json\/index\.html$/.test(jsonBase), `${jsonAttrs?.src} ${jsonBase}`);
+    check('iframe src 用服务端 entryUrl（/pa/<32hex>/json/index.html）',
+      /^\/pa\/[0-9a-f]{32}\/json\/index\.html$/.test(jsonAttrs?.src || ''), jsonAttrs?.src);
     check('iframe 仍是沙箱（allow-scripts allow-forms，无 allow-same-origin）',
       jsonAttrs?.sandbox === 'allow-scripts allow-forms', jsonAttrs?.sandbox);
 
@@ -525,7 +519,7 @@ async function main() {
     check('桌面出现 plugin:todo 图标', todoIcon);
     await openPlugin('todo');
     const todoFrame = await frameOf('todo');
-    check('双击后 todo 的 iframe 启动页指向 /pa/…/todo/index.html', !!todoFrame, page.frames().map((f) => f.url()).join(' | '));
+    check('双击后 todo 的 iframe 指向 /pa/…/todo/index.html', !!todoFrame, page.frames().map((f) => f.url()).join(' | '));
     const todoReady = await waitHost(todoFrame);
     check('todo 也收到 cn:ready', todoReady);
 

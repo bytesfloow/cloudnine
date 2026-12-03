@@ -271,13 +271,10 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll('.window').length === 0, { timeout: 8000 }).catch(() => {});
     await sleep(250);
   };
-  const frameHref = (f) => f.evaluate(() => document.querySelector('base')?.href || location.href).catch(() => '');
   const todoFrame = async () => {
     for (let i = 0; i < 80; i++) {
-      for (const f of page.frames().filter((x) => x !== page.mainFrame())) {
-        const href = await frameHref(f);
-        if (href && href.includes('/todo/')) return f;
-      }
+      const f = page.frames().find((x) => x.url().includes('/pa/') && x.url().includes('/todo/'));
+      if (f) return f;
       await sleep(200);
     }
     return null;
@@ -399,9 +396,7 @@ async function main() {
   check('窗口标题 = 「待办事项」', attrs?.winTitle === '待办事项', attrs?.winTitle);
   check('iframe title = 插件名', attrs?.title === '待办事项', attrs?.title);
   check('iframe sandbox 恰为 "allow-scripts allow-forms"', attrs?.sandbox === 'allow-scripts allow-forms', attrs?.sandbox);
-  check('iframe src 是首帧启动页（blob:），页面 base 指回服务端 entryUrl', /^blob:/.test(attrs?.src || ''), attrs?.src);
-  const todoBase = frame ? await frameHref(frame) : '';
-  check('插件启动页 base = 服务端 entryUrl（/pa/<token>/todo/index.html）', /\/pa\/[0-9a-f]{32}\/todo\/index\.html$/.test(todoBase), todoBase);
+  check('iframe src 用服务端 entryUrl（含 /pa token）', /^\/pa\/[0-9a-f]{32}\/todo\/index\.html$/.test(attrs?.src || ''), attrs?.src);
   check('窗口初始尺寸取 manifest 的 720×560（视口够大时不收敛）',
     Math.abs((attrs?.winW || 0) - 720) <= 1 && Math.abs((attrs?.winH || 0) - 560) <= 1,
     `${attrs?.winW}×${attrs?.winH}`);

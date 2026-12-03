@@ -3,7 +3,6 @@ import { useStore, setWindowTitle, closeWindow, notify, bus, basename, extname, 
 import { api } from '../api.js';
 import { IconPlugin } from '../icons.jsx';
 import { IconRefresh } from './finder/FinderIcons.jsx';
-import { readThemeVars, createBootPageUrl } from '../pluginBoot.js';
 
 /* ============================================================================
    插件宿主窗口（PluginHost）
@@ -38,6 +37,53 @@ import { readThemeVars, createBootPageUrl } from '../pluginBoot.js';
 const CALL_TIMEOUT = 8000;
 // iframe 加载后 10 秒还没 cn:ready：认定插件页面没接 SDK / 脚本挂了，给「重新加载」面板
 const READY_TIMEOUT = 10000;
+
+// 主题注入兜底名单：正常走「扫描样式表里的 --* 变量」，扫描拿不到时退回这一组
+const THEME_FALLBACK_VARS = [
+  '--bg', '--text', '--text-2', '--win-bg', '--win-border', '--panel-bg', '--sidebar-bg',
+  '--hover', '--active', '--line', '--menu-bg', '--input-bg', '--accent', '--accent-text',
+  '--accent-hover', '--accent-active', '--accent-soft', '--accent-soft-solid', '--on-accent',
+  '--danger', '--danger-soft', '--ok', '--warn', '--radius-win', '--radius-menu', '--radius-ctl',
+  '--font', '--mono',
+];
+
+let themeVarNames = null;
+
+// 从样式表里收集所有自定义属性名（--foo），只收集一次；换主题时值是重新计算的
+function collectThemeVarNames() {
+  const names = new Set();
+  const walk = (rules) => {
+    for (const rule of rules || []) {
+      if (rule.style && typeof rule.style.length === 'number') {
+        for (let i = 0; i < rule.style.length; i++) {
+          const n = rule.style[i];
+          if (typeof n === 'string' && n.startsWith('--')) names.add(n);
+        }
+      }
+      if (rule.cssRules) walk(rule.cssRules);
+    }
+  };
+  for (const sheet of document.styleSheets) {
+    try { walk(sheet.cssRules); } catch { /* 跨源样式表读不到规则：跳过 */ }
+  }
+  return names.size ? [...names] : THEME_FALLBACK_VARS.slice();
+}
+
+/**
+ * 主题色值表：逐个从 :root 的**实际计算值**取值。
+ * 插件拿到的是当前亮 / 暗主题下的真实色（含 rgba、字体栈、圆角），
+ * 不是宿主 CSS 源码里的静态声明。
+ */
+export function readThemeVars() {
+  if (!themeVarNames) themeVarNames = collectThemeVarNames();
+  const cs = getComputedStyle(document.documentElement);
+  const out = {};
+  for (const name of themeVarNames) {
+    const v = cs.getPropertyValue(name);
+    if (v && v.trim()) out[name] = v.trim();
+  }
+  return out;
+}
 
 // 协议错误：只有宿主自己判定的错误才带 code，其余异常统一回 FAILED
 class CallError extends Error {
@@ -171,12 +217,6 @@ function checkText(v, field, max = 1024 * 1024) {
 // ---- 插件读写接口的体积上限（docs/plugins.md §6.2） ----
 // readText 走 /api/fs/read?maxKB，服务端默认 512KB、硬上限 8MB（server/src/fs.js）
 const READ_MAX_KB = 8192;
-// 首帧启动载荷的读取口径与 fs.readText 一致：≤8MB 整份读，超过只读前 2MB
-const READ_MAX_BYTES = 8 * 1024 * 1024;
-const PEEK_KB = 2048;
-// 超过这个体积不在 HTML 里塞正文（8MB 字符串会让首帧 HTML 解析/JSON.parse 变慢），
-// 改成 lazy 启动：插件照旧走 fs.readText，guard 等第一次读取完成后再撤。
-const LAZY_BOOT_BYTES = READ_MAX_BYTES; // 只有超过 8MB 硬上限、只能读前 2MB 的文件才走 lazy
 // writeText 的上限按 UTF-8 字节算（中文一个字 3 字节，按字符数卡会让上限飘）
 const MAX_WRITE_BYTES = 8 * 1024 * 1024;
 // ui.openExternal 的协议白名单：多一个都不行（javascript:/data:/file: 全拒）
@@ -217,9 +257,7 @@ function checkTextBytes(v, field, maxBytes, apiName) {
 }
 
 // 文件关联的入参：props.fileRel（相对 FILE_ROOT 的路径，与 fs.* 接口同一口径）
-// → cn:init 里的 file 对象，三种字段都只做展示/分流，读写一律用 rel。
-// 正文只放进 __CN_BOOT__（首帧），不再走 postMessage —— 8MB 的文件复制一份进消息
-// 既慢又占内存，SDK 收到 init 时会保留启动载荷里的正文。
+// → cn:init 里的 file 对象，三种字段都只做展示/分流，读写一律用 rel
 function filePayloadOf(fileRel) {
   if (typeof fileRel !== 'string' || !fileRel) return null;
   const name = basename(fileRel);
@@ -227,78 +265,18 @@ function filePayloadOf(fileRel) {
   return { rel: fileRel, name, ext: ext ? `.${ext}` : '' };
 }
 
-// 首帧启动载荷：文件正文 + storage 快照 + 主题，一次性塞进插件 HTML（见 pluginBoot.js）。
-// 文件读取口径与插件 fs.readText 一致：≤8MB 整份读，超过只读前 2MB。
-async function preparePluginBoot(plugin, fileRel) {
-  const pluginId = plugin.id;
-  const entryUrl = plugin.entryUrl;
-  const perms = plugin.permissions || [];
-
-  const fileP = (async () => {
-    if (!fileRel || !perms.includes('fs.read')) return null;
-    const name = basename(fileRel);
-    const ext = extname(name);
-    let size = 0;
-    let mtimeMs = 0;
-    try {
-      const st = await api.stat(fileRel);
-      size = Number(st?.size) || 0;
-      mtimeMs = Number(st?.mtimeMs) || 0;
-    } catch { /* 文件不存在 / 无权限：让插件按 fileRel 走正常的错误态 */ }
-    let maxKB = READ_MAX_KB;
-    if (size > READ_MAX_BYTES) maxKB = PEEK_KB;
-    else if (size > 0) maxKB = Math.min(READ_MAX_KB, Math.ceil(size / 1024) + 1);
-
-    // 大文件只带元数据：正文交给插件按原有 fs.readText 路径读（guard 会盖到读完）
-    if (size > LAZY_BOOT_BYTES) {
-      return { rel: fileRel, name, ext: ext ? `.${ext}` : '', size, mtimeMs, readKB: maxKB, lazy: true };
-    }
-    try {
-      const r = await api.read(fileRel, maxKB);
-      return {
-        rel: fileRel,
-        name,
-        ext: ext ? `.${ext}` : '',
-        text: typeof r?.content === 'string' ? r.content : '',
-        encoding: r?.encoding || 'utf-8',
-        truncated: !!r?.truncated,
-        size: Number(r?.size) || size,
-        mtimeMs: Number(r?.mtimeMs) || mtimeMs,
-        readKB: maxKB,
-      };
-    } catch {
-      return size > 0 ? { rel: fileRel, name, ext: ext ? `.${ext}` : '', size, mtimeMs, readKB: maxKB, lazy: true } : null;
-    }
-  })();
-
-  const storageP = perms.includes('storage')
-    ? api.pluginStorage(pluginId).catch(() => null)
-    : Promise.resolve(null);
-
-  const htmlP = fetch(entryUrl, { credentials: 'same-origin', cache: 'no-cache' }).then((r) => {
-    if (!r.ok) throw new Error(`插件入口加载失败（HTTP ${r.status}）`);
-    return r.text();
-  });
-
-  const [file, storage, html] = await Promise.all([fileP, storageP, htmlP]);
-  const boot = { v: 1, pluginId, locale: 'zh-CN', theme: readThemeVars(), file, storage, lazy: !!file?.lazy };
-  return { src: createBootPageUrl(html, entryUrl, boot), file };
-}
-
 export default function PluginWindow({ win }) {
   const s = useStore();
   const pluginId = win.props?.pluginId || '';
   const fileRel = win.props?.fileRel || '';
+  const file = filePayloadOf(fileRel);
   const plugin = (s.plugins || []).find((p) => p.id === pluginId) || null;
   const entryUrl = plugin?.entryUrl || '';
   const perms = plugin?.permissions || [];
 
   const frameRef = useRef(null);
   const readyTimer = useRef(null);
-  const readySeen = useRef(false);
-  const bootUrlRef = useRef('');
   const [nonce, setNonce] = useState(0);   // 「重新加载」= 换 key 重建 iframe
-  const [boot, setBoot] = useState(null);  // {src, file}：首帧页面就绪前的 src=null（只露窗口底色）
   const [failed, setFailed] = useState('');
 
   const clearReadyTimer = () => { if (readyTimer.current) { clearTimeout(readyTimer.current); readyTimer.current = null; } };
@@ -317,39 +295,12 @@ export default function PluginWindow({ win }) {
   // 窗口消失（被关 / 被卸载）时清掉脏标记：否则 beforeunload 会为一个不存在的窗口拦住刷新
   useEffect(() => () => markWindowDirty(win.id, false), [win.id]);
 
-  // 首帧启动载荷：entryUrl / 文件 / storage / 主题读齐后生成 blob: 页面。
-  // 这段时间窗口只显示与 --win-bg 同色的底，不挂 spinner、不显示插件默认态。
-  useEffect(() => {
-    if (!plugin || !entryUrl) return undefined;
-    let cancelled = false;
-    readySeen.current = false;
-    setBoot(null);
-    preparePluginBoot(plugin, fileRel).then((next) => {
-      if (cancelled) {
-        if (next.src.startsWith('blob:')) URL.revokeObjectURL(next.src);
-        return;
-      }
-      bootUrlRef.current = next.src.startsWith('blob:') ? next.src : '';
-      setBoot(next);
-    }, () => {
-      // 启动载荷失败（入口 404 / 文件读不了）：退回原来的 iframe src，插件按旧路径自己读
-      if (!cancelled) setBoot({ src: entryUrl, file: null, fallback: true });
-    });
-    return () => {
-      cancelled = true;
-      if (bootUrlRef.current) {
-        URL.revokeObjectURL(bootUrlRef.current);
-        bootUrlRef.current = '';
-      }
-    };
-  }, [entryUrl, pluginId, fileRel, nonce]);
-
   // iframe 挂载（首次 / 重新加载）就开始计时：入口 404 时不会触发 load，只能靠它兜底
   useEffect(() => {
-    if (failed || !entryUrl || !boot || readySeen.current) return undefined;
+    if (failed || !entryUrl) return undefined;
     armReadyTimer();
     return clearReadyTimer;
-  }, [nonce, failed, entryUrl, boot]);
+  }, [nonce, failed, entryUrl]);
 
   // 插件已被卸载（或窗口比插件列表先恢复）时不留一个空白 iframe
   useEffect(() => {
@@ -366,7 +317,7 @@ export default function PluginWindow({ win }) {
 
   const sendInit = useCallback(() => {
     // file: 有文件关联时是 {rel,name,ext}，从应用图标启动时是 null（旧行为不变）
-    send({ type: 'cn:init', v: 1, pluginId, theme: readThemeVars(), locale: 'zh-CN', file: filePayloadOf(fileRel) });
+    send({ type: 'cn:init', v: 1, pluginId, theme: readThemeVars(), locale: 'zh-CN', file });
   }, [pluginId, send, fileRel]);
 
   // 主题切换：把新的变量表增量推给插件（协议里的可选 cn:theme）
@@ -538,7 +489,6 @@ export default function PluginWindow({ win }) {
       if (!d || typeof d !== 'object') return;
 
       if (d.type === 'cn:ready') {
-        readySeen.current = true;
         clearReadyTimer();
         return;
       }
@@ -569,14 +519,11 @@ export default function PluginWindow({ win }) {
 
   const onLoad = () => {
     sendInit();
-    // 启动载荷页面会在 SDK 加载后立即回 cn:ready（早于 iframe load / 插件首轮渲染）；
-    // 已经收到就不要再武装 10 秒兜底，否则 8MB 文档在慢 CPU 上会被误判成「插件没响应」。
-    if (!readySeen.current) armReadyTimer();
+    armReadyTimer();
   };
 
   const reload = () => {
     clearReadyTimer();
-    readySeen.current = false;
     setFailed('');
     setNonce((n) => n + 1);
   };
@@ -598,23 +545,19 @@ export default function PluginWindow({ win }) {
 
   return (
     <div className="plugin-window">
-      {boot ? (
-        <iframe
-          key={nonce}
-          ref={frameRef}
-          className="plugin-frame"
-          // 正常是注入了 __CN_BOOT__ 的 blob: 页面；启动载荷失败时退回 entryUrl
-          src={boot.src}
-          title={plugin?.name || '插件'}
-          // ⚠️ 绝不能加 allow-same-origin：加上就等于把宿主的 cookie / DOM 交给插件
-          sandbox="allow-scripts allow-forms"
-          referrerPolicy="no-referrer"
-          onLoad={onLoad}
-          onError={() => setFailed('插件入口页面加载失败（entryUrl 打不开），请检查插件包或重新安装。')}
-        />
-      ) : (
-        <div className="plugin-boot" aria-hidden="true" />
-      )}
+      <iframe
+        key={nonce}
+        ref={frameRef}
+        className="plugin-frame"
+        // src 用服务端拼好的 entryUrl（带 /pa 签名 token），前端不自己拼
+        src={entryUrl}
+        title={plugin?.name || '插件'}
+        // ⚠️ 绝不能加 allow-same-origin：加上就等于把宿主的 cookie / DOM 交给插件
+        sandbox="allow-scripts allow-forms"
+        referrerPolicy="no-referrer"
+        onLoad={onLoad}
+        onError={() => setFailed('插件入口页面加载失败（entryUrl 打不开），请检查插件包或重新安装。')}
+      />
     </div>
   );
 }

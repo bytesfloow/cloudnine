@@ -74,6 +74,25 @@
     background: var(--panel-bg);
     border-bottom: 1px solid var(--line);
   }
+  .file-chip {
+    display: flex; align-items: center; gap: 6px;
+    min-width: 0; max-width: 240px;
+    padding: 2px 0;
+  }
+  .file-name {
+    min-width: 0;
+    font-weight: 600; font-size: 13px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .file-ext {
+    flex: none;
+    font: 10.5px/1.6 var(--mono, Consolas, monospace);
+    text-transform: uppercase; letter-spacing: .04em;
+    padding: 0 5px; border-radius: 3px;
+    background: var(--accent-soft); color: var(--accent-text);
+  }
+  .file-name.muted { color: var(--text-2); font-weight: 500; }
+
   .seg {
     display: inline-flex; gap: 2px; padding: 2px;
     border-radius: var(--radius-ctl, 4px);
@@ -408,6 +427,7 @@
   /* ---------------- 窄窗口 ---------------- */
   @media (max-width: 760px) {
     .topbar { padding: 7px 8px; gap: 6px; }
+    .file-chip { max-width: 150px; }
     .btn { padding: 5px 9px; font-size: 12px; }
     .seg button { padding: 4px 8px; }
     .gutter { width: 44px; font-size: 11.5px; }
@@ -420,14 +440,13 @@
 </head>
 <body>
 <h1 class="sr-only">JSON 工具</h1>
-<!-- 文件名已由窗口标题展示；保留隐藏节点给状态代码 / 读屏，不再占顶栏 -->
-<span class="sr-only" id="file-chip" title="当前文档">
-  <span id="file-name">未打开文件</span>
-  <span id="file-ext" hidden>JSON</span>
-</span>
 
 <div class="app">
   <header class="topbar">
+    <div class="file-chip" id="file-chip" title="当前文档">
+      <span class="file-name muted" id="file-name">未打开文件</span>
+      <span class="file-ext" id="file-ext" hidden>JSON</span>
+    </div>
     <div class="seg" role="group" aria-label="视图切换">
       <button type="button" data-view="text" id="btn-view-text" aria-pressed="true" disabled>文本</button>
       <button type="button" data-view="tree" id="btn-view-tree" aria-pressed="false" disabled>树</button>
