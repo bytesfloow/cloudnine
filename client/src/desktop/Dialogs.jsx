@@ -23,6 +23,8 @@ export function Notifications() {
 export default function Dialogs() {
   const s = useStore();
   const dlg = s.dialog;
+  const boxRef = useRef(null);
+  const openerRef = useRef(null);
 
   // Esc 关闭最上层弹窗（docs §3.1：子菜单 → 菜单 → 开始菜单 → 弹窗逐级关闭）。
   // 表单弹窗由 FormBody 自己处理（它还要处理 Enter），这里兜底其余几类；
@@ -38,28 +40,84 @@ export default function Dialogs() {
     return () => window.removeEventListener('keydown', onKey);
   }, [dlg?.id]);
 
+  // 模态焦点收纳（SHELL-05）：打开时把焦点移进首个控件，Tab / Shift+Tab 在
+  // [role=dialog] 内循环，Esc 关闭，关闭后把焦点还给触发者；背景桌面 inert，
+  // 键盘与辅助技术都进不到 − □ ✕ / 终端 helper textarea。
+  useEffect(() => {
+    if (!dlg) return undefined;
+    const root = boxRef.current;
+    if (!root) return undefined;
+    openerRef.current = document.activeElement;
+    const bg = document.querySelector('.desktop');
+    if (bg) { bg.inert = true; bg.setAttribute('aria-hidden', 'true'); }
+    const focusables = () => [...root.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )].filter((el) => el.getClientRects().length > 0);
+    // 初始焦点：表单落到第一个输入（要打字），其余落到对话框容器本身——
+    // 不预选“取消”，否则鼠标打开确认框时按钮上会出现一圈键盘焦点环，
+    // 和主按钮抢重点。容器 tabIndex=-1，Tab 时才进入第一个按钮（:focus-visible）。
+    const raf = requestAnimationFrame(() => {
+      if (root.contains(document.activeElement)) return;
+      const firstField = root.querySelector(
+        'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])',
+      );
+      const target = dlg.kind === 'form' && firstField ? firstField : root;
+      target.focus({ preventScroll: true });
+    });
+    const onKey = (e) => {
+      if (e.key !== 'Tab') return;
+      const list = focusables();
+      if (!list.length) { e.preventDefault(); root.focus({ preventScroll: true }); return; }
+      const first = list[0], last = list[list.length - 1];
+      const active = document.activeElement;
+      if (active === root) {
+        // 初始焦点在容器上：Tab 去首个，Shift+Tab 去末个（不跑到背景窗口）
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus({ preventScroll: true });
+        return;
+      }
+      if (e.shiftKey) {
+        if (active === first || !root.contains(active)) { e.preventDefault(); last.focus({ preventScroll: true }); }
+      } else if (active === last || !root.contains(active)) {
+        e.preventDefault(); first.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('keydown', onKey, true);
+      if (bg) { bg.inert = false; bg.removeAttribute('aria-hidden'); }
+      const opener = openerRef.current;
+      if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
+    };
+  }, [dlg?.id]);
+
   if (!dlg) return null;
   return (
     <div className="dialog-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget && dlg.kind !== 'confirm3') resolveDialog(null); }}>
-      <div className={`dialog${dlg.wide ? ' wide' : ''}${dlg.kind === 'about' ? ' nameplate' : ''}`}>
+      <div
+        ref={boxRef}
+        className={`dialog${dlg.wide ? ' wide' : ''}${dlg.kind === 'about' ? ' nameplate' : ''}`}
+        role="dialog" aria-modal="true" tabIndex={-1}
+      >
         {dlg.title && <h3>{dlg.title}</h3>}
         {dlg.message && <p className="dialog-message">{dlg.message}</p>}
         {dlg.kind === 'confirm' && (
           <div className="dialog-actions">
-            <button className="btn" onClick={() => resolveDialog(false)} autoFocus>{dlg.cancelText || '取消'}</button>
+            <button className="btn" onClick={() => resolveDialog(false)}>{dlg.cancelText || '取消'}</button>
             <button className={`btn${dlg.danger ? ' btn-danger' : ' btn-primary'}`} onClick={() => resolveDialog(true)}>{dlg.okText || '好'}</button>
           </div>
         )}
         {dlg.kind === 'confirm3' && (
           <div className="dialog-actions three">
-            <button className="btn" onClick={() => resolveDialog('cancel')} autoFocus>取消</button>
+            <button className="btn" onClick={() => resolveDialog('cancel')}>取消</button>
             <button className="btn btn-danger" onClick={() => resolveDialog('discard')}>不保存</button>
             <button className="btn btn-primary" onClick={() => resolveDialog('save')}>保存</button>
           </div>
         )}
         {dlg.kind === 'paste-choice' && (
           <div className="dialog-actions three">
-            <button className="btn" onClick={() => resolveDialog(null)} autoFocus>取消</button>
+            <button className="btn" onClick={() => resolveDialog(null)}>取消</button>
             <button className="btn" onClick={() => resolveDialog('upload')}>{dlg.uploadText || '上传系统文件'}</button>
             <button className="btn btn-primary" onClick={() => resolveDialog('internal')}>{dlg.internalText || '粘贴内部文件'}</button>
           </div>

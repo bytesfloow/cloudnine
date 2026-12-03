@@ -66,10 +66,10 @@
 /* 悬停标题浮层：向上弹，不遮挡任务栏本身 */
 .tb-win-tip {
   position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
-  max-width: 260px; padding: 4px 8px; border-radius: var(--radius-menu); white-space: nowrap;
+  max-width: 260px; padding: 5px 9px; border-radius: var(--ui-r-row); white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
-  background: var(--menu-bg); border: 1px solid var(--line); box-shadow: var(--shadow-menu);
-  color: var(--text); opacity: 0; pointer-events: none; transition: opacity .08s ease .25s; z-index: 2;
+  background: var(--ui-menu); border: 1px solid var(--ui-stroke); box-shadow: var(--ui-shadow-menu);
+  color: var(--ui-text); font-size: var(--ui-fs-13); opacity: 0; pointer-events: none; transition: opacity .08s ease .25s; z-index: 2;
 }
 .tb-win-wrap:hover .tb-win-tip { opacity: 1; }
 
@@ -86,7 +86,7 @@
 .win-more-item { display: flex; align-items: center; gap: 7px; }
 .win-more-ico { width: 16px; height: 16px; display: grid; place-items: center; flex: none; opacity: .95; }
 .win-more-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.win-more-state { font-size: 11px; color: var(--text-2); flex: none; }
+.win-more-state { font-size: 11px; color: var(--ui-text-2); flex: none; }
 
 /* ---------- 右：托盘（通知 / 传输 是实时状态，主题 + 时钟常驻） ---------- */
 .tb-tray { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; color: var(--desk-task-fg); }
@@ -119,66 +119,66 @@
 /* 时钟弹层底部的系统条：改版前占着任务栏右侧的入口（开始 / 传输 / 磁盘 / 账户）都在这里 */
 .tray-sysbar {
   display: flex; align-items: center; justify-content: flex-end; gap: 2px;
-  margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line);
+  margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--ui-stroke);
 }
 .tray-sysbtn {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
-  min-width: 32px; height: 32px; padding: 0 8px; border-radius: var(--radius-ctl); color: var(--text-2);
+  min-width: var(--ui-ctl-h); height: var(--ui-ctl-h); padding: 0 8px; border-radius: var(--ui-r-ctl); color: var(--ui-text-2);
 }
-.tray-sysbtn:hover { background: var(--hover); color: var(--text); }
+.tray-sysbtn:hover { background: var(--ui-hover); color: var(--ui-text); }
 .tray-sysbtn .transfer-badge { position: absolute; top: 0; right: -2px; }
 
 /* 托盘内容：原顶栏托盘样式，T8 删除顶栏后迁到这里 */
 .transfer-badge {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px;
-  background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700;
+  background: var(--ui-badge-bg); color: var(--ui-badge-fg); font-size: 10px; font-weight: 700;
 }
 .bell { position: relative; display: inline-flex; }
-/* 未读点用 --danger-text（暗色下是浅红）：--danger 是填充红，压在任务栏上只有 2.5:1 */
-.bell .dot { position: absolute; top: -1px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger-text); }
+/* 未读点固定用亮红：--danger 是填充红，压在深 navy 任务栏上只有 2.7:1 */
+.bell .dot { position: absolute; top: -1px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-danger-dot); }
 .avatar-btn {
   width: 19px; height: 19px; border-radius: 50%; background: linear-gradient(135deg, var(--avatar-a), var(--avatar-b));
   color: var(--on-accent); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
 }
 .disk-indicator { font-size: 12px; font-variant-numeric: tabular-nums; }
-.di-ok { color: var(--text); } .di-notice { color: var(--warn); } .di-warn { color: var(--warn-strong); } .di-danger { color: var(--danger-text); }
+.di-ok { color: var(--ui-text); } .di-notice { color: var(--warn); } .di-warn { color: var(--warn-strong); } .di-danger { color: var(--danger-text); }
 
-.popover-header { font-weight: 700; padding: 6px 10px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
-.popover-empty { color: var(--text-2); text-align: center; padding: 18px 0; }
+.popover-header { font-weight: 600; font-size: var(--ui-fs-13); padding: 6px 10px 8px; border-bottom: 1px solid var(--ui-stroke); margin-bottom: 4px; }
+.popover-empty { color: var(--ui-text-2); font-size: var(--ui-fs-13); text-align: center; padding: 18px 0; }
 .notif-empty { display: flex; align-items: center; justify-content: center; gap: 8px; }
 /* 空态的图标也走 grid 盒，避免 inline span 的 line-box 把面板顶高 2px（改前 53 → 改后必须还是 53） */
 .notif-empty .notif-ic { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
 /* 通知行：类型图标 16px 内联在标题行首（不占独立列），正文宽度与改前完全一致，
    因此换行位置、行高、面板高度都不变（只把标题行变成 flex 行，图标 16 ≤ 原行高 17） */
-.notif-row { padding: 7px 10px; border-radius: var(--radius-ctl); font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; }
+.notif-row { padding: 8px 10px; border-radius: var(--ui-r-row); font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); display: flex; flex-direction: column; gap: 2px; }
 .notif-row b { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.notif-row .notif-ic { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--text-2); }
+.notif-row .notif-ic { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--ui-text-2); }
 .notif-row.n-error .notif-ic { color: var(--danger-text); }
 .notif-row.n-success .notif-ic { color: var(--ok); }
 .notif-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.notif-row:hover { background: var(--hover); }
+.notif-row:hover { background: var(--ui-hover); }
 .notif-row.n-actionable { cursor: pointer; }
-.notif-row.n-error b { color: var(--danger-text); }
-.notif-row span { color: var(--text-2); font-size: 12px; }
-.notif-action { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--accent-text); margin-top: 2px; }
+.notif-row.n-error b { color: var(--ui-danger-text); }
+.notif-row span { color: var(--ui-text-2); font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); }
+.notif-action { font-style: normal; font-size: 12px; font-weight: 600; color: var(--ui-accent-text); margin-top: 2px; }
 
-.disk-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-radius: var(--radius-ctl); font-size: 12px; }
-.disk-row:hover { background: var(--hover); }
+.disk-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--ui-row-h); padding: 7px 8px; border-radius: var(--ui-r-row); font-size: var(--ui-fs-13); }
+.disk-row:hover { background: var(--ui-hover); }
 .disk-path { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.disk-free { color: var(--text-2); flex: none; }
+.disk-free { color: var(--ui-text-2); flex: none; }
 
 /* 托盘弹层：与开始菜单共用 store.popover 槽位，视觉复用内容类，位置向上弹 */
 .tb-pop-wrap { position: relative; display: flex; }
 .tb-popover {
   position: absolute; bottom: calc(100% + 8px); right: 0; width: 300px; max-height: min(60vh, 520px); overflow-y: auto;
   z-index: 10001;
-  background: var(--menu-bg);
+  background: var(--ui-menu);
   /* 弹层里是普通菜单表面（不是任务栏），必须显式取正文色：
      否则会继承任务栏的浅色前景，亮色主题下变成「白底浅字」 */
-  color: var(--text);
-  border: 1px solid var(--line); border-radius: var(--radius-menu); box-shadow: var(--shadow-menu); padding: 6px;
-  animation: tb-pop .12s ease-out;
+  color: var(--ui-text);
+  border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel); box-shadow: var(--ui-shadow-menu); padding: 6px;
+  animation: tb-pop var(--ui-dur) var(--ui-ease);
 }
 .tb-popover.wide { width: 300px; }
 @keyframes tb-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }

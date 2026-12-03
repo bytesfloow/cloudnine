@@ -1,27 +1,6 @@
-/* ============ 开始菜单（阶段 1 · T4） ============ */
-/* 纯色材质：不加背景模糊、不用半透明背景（docs §0 决策 6 已锁定）。
-   亮色按 Fluent 色阶：面板 #F3F3F3（同任务栏），输入框与弹层表面 #FFFFFF，描边 #E5E5E5。
-   暗色按 Fluent Layer1/Layer2：面板 #202020、输入框与选中态 #2B2B2B / 强调色淡底，描边 #3A3A3A。
-   这两块是开始菜单专用令牌，键名与亮/暗一一对应（不写在 base.css 是为了让菜单可以单独调参）。 */
-:root[data-theme='light'] {
-  --sm-bg: #f3f3f3;
-  --sm-input-bg: #ffffff;
-  --sm-input-line: #e5e5e5;
-  --sm-hover: #e8e8e8;
-  --sm-sel: #e0ecfb;
-  --sm-foot-bg: #ededed;
-  --sm-icon: #4a4f57;
-}
-:root[data-theme='dark'] {
-  --sm-bg: #202020;
-  --sm-input-bg: #2b2b2b;
-  --sm-input-line: #3a3a3a;
-  /* 悬停 / 选中都给实色：面板本身 #202020，叠一层不透明的灰即「亮一档」 */
-  --sm-hover: #2a2a2a;
-  --sm-sel: #1b2b40;
-  --sm-foot-bg: #1c1c1c;
-  --sm-icon: #a6a6a6;
-}
+/* ============ 开始菜单 ============ */
+/* 菜单层材质：直接引用 tokens.css 的 --ui-*（不透明暖纸浮层 / r12 / 不模糊）。
+   不再有 --sm-* 这套组件私有令牌；搜索框 / 行 / 按钮统一 32 / 36 高、r6 / r8。 */
 
 /* 锚定左下角，在任务栏之上；高度随视口收敛，不溢出桌面 */
 .startmenu {
@@ -29,9 +8,9 @@
   width: 580px; max-width: calc(100vw - 12px);
   height: min(620px, calc(100vh - var(--taskbar-h) - 28px));
   display: flex; flex-direction: column; overflow: hidden;
-  background: var(--sm-bg); color: var(--text);
-  border: 1px solid var(--line); border-radius: var(--radius-win);
-  box-shadow: var(--shadow-menu); z-index: 10002;
+  background: var(--ui-menu); color: var(--ui-text);
+  border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
+  box-shadow: var(--ui-shadow-menu); z-index: 10002;
   text-align: left; animation: sm-in .12s ease-out;
 }
 @keyframes sm-in { from { opacity: 0; transform: translateY(8px); } }
@@ -39,26 +18,26 @@
 /* 搜索框 */
 .sm-search { flex: none; padding: 14px 16px 8px; }
 .sm-search-field {
-  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px;
-  border-radius: var(--radius-ctl); border: 1px solid var(--sm-input-line);
-  background: var(--sm-input-bg); color: var(--text-2);
+  display: flex; align-items: center; gap: 8px; height: var(--ui-ctl-h); padding: 0 12px;
+  border-radius: var(--ui-r-ctl); border: 1px solid var(--ui-stroke);
+  background: var(--ui-window); color: var(--ui-text-2);
 }
-.sm-search-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.sm-search-icon { display: inline-flex; flex: none; color: var(--text-2); }
+.sm-search-field:focus-within { border-color: var(--ui-accent); box-shadow: 0 0 0 3px var(--ui-accent-soft); }
+.sm-search-icon { display: inline-flex; flex: none; color: var(--ui-text-2); }
 .sm-search-input {
   flex: 1 1 auto; min-width: 0; height: 100%; padding: 0;
-  border: none; background: transparent; color: var(--text);
-  font-size: 13px; box-shadow: none; user-select: text;
+  border: none; background: transparent; color: var(--ui-text);
+  font-size: var(--ui-fs-13); box-shadow: none; user-select: text;
 }
 .sm-search-input:focus { border: none; box-shadow: none; }
-.sm-search-input::placeholder { color: var(--text-2); }
+.sm-search-input::placeholder { color: var(--ui-text-2); }
 
 /* 内容区：只有这里滚动，搜索框与账户区固定 */
 .sm-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 16px 12px; }
 .sm-section + .sm-section { margin-top: 6px; }
 .sm-section-title {
   display: flex; align-items: baseline; justify-content: space-between;
-  margin: 10px 2px 7px; font-size: 12px; font-weight: 600; color: var(--text-2);
+  margin: 12px 2px 8px; font-size: var(--ui-fs-12); font-weight: 600; color: var(--ui-text-2);
 }
 .sm-section-title span { font-size: 11px; font-weight: 400; }
 
@@ -66,12 +45,12 @@
 .sm-pinned { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 4px; }
 .sm-app {
   display: flex; flex-direction: column; align-items: center; gap: 7px;
-  padding: 10px 4px 9px; border-radius: var(--radius-ctl); border: 1px solid transparent;
-  color: var(--text);
+  padding: 10px 4px 9px; border-radius: var(--ui-r-row); border: 1px solid transparent;
+  color: var(--ui-text);
 }
 .sm-app svg { flex: none; }
-.sm-app:hover { background: var(--sm-hover); }
-.sm-app.sel { background: var(--sm-sel); border-color: var(--line); }
+.sm-app:hover { background: var(--ui-hover); }
+.sm-app.sel { background: var(--ui-accent-soft); border-color: var(--ui-stroke); }
 .sm-app-label {
   width: 100%; text-align: center; font-size: 12px; line-height: 1.3;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -80,50 +59,50 @@
 /* 最近使用的文件 */
 .sm-recents { display: flex; flex-direction: column; gap: 1px; }
 .sm-recent {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  padding: 7px 9px; border-radius: var(--radius-ctl); color: var(--text); text-align: left;
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ui-row-h);
+  padding: 7px 9px; border-radius: var(--ui-r-row); color: var(--ui-text); text-align: left;
 }
-.sm-recent:hover { background: var(--sm-hover); }
-.sm-recent.sel { background: var(--sm-sel); }
-.sm-recent-icon { display: inline-flex; flex: none; color: var(--sm-icon); }
+.sm-recent:hover { background: var(--ui-hover); }
+.sm-recent.sel { background: var(--ui-accent-soft); }
+.sm-recent-icon { display: inline-flex; flex: none; color: var(--ui-text-2); }
 .sm-recent-name {
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; font-size: 12.5px;
 }
 .sm-recent-dir {
   flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; font-size: 11px; color: var(--text-2);
+  white-space: nowrap; font-size: 11px; color: var(--ui-text-2);
 }
 
 /* 搜索结果（应用 + 命令） */
 .sm-results { display: flex; flex-direction: column; gap: 1px; }
 .sm-result {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  padding: 8px 9px; border-radius: var(--radius-ctl); color: var(--text); text-align: left;
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ui-row-h);
+  padding: 8px 9px; border-radius: var(--ui-r-row); color: var(--ui-text); text-align: left;
 }
-.sm-result:hover { background: var(--sm-hover); }
-.sm-result.sel { background: var(--sm-sel); }
-.sm-result-icon { display: inline-flex; flex: none; color: var(--sm-icon); }
+.sm-result:hover { background: var(--ui-hover); }
+.sm-result.sel { background: var(--ui-accent-soft); }
+.sm-result-icon { display: inline-flex; flex: none; color: var(--ui-text-2); }
 .sm-result-label {
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; font-size: 12.5px;
 }
 .sm-result-hint {
   flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; font-size: 11px; color: var(--text-2);
+  white-space: nowrap; font-size: 11px; color: var(--ui-text-2);
 }
-.sm-result-kind { flex: none; font-size: 11px; color: var(--text-2); }
+.sm-result-kind { flex: none; font-size: 11px; color: var(--ui-text-2); }
 
 /* 空态 / 加载中 */
 .sm-empty {
   padding: 24px 18px 20px; text-align: center;
-  color: var(--text-2); font-size: 12.5px; line-height: 1.8;
+  color: var(--ui-text-2); font-size: var(--ui-fs-13); line-height: 1.8;
 }
 
 /* 底部账户区 */
 .sm-footer {
   flex: none; display: flex; align-items: center; gap: 8px;
-  padding: 10px 14px; border-top: 1px solid var(--line); background: var(--sm-foot-bg);
+  padding: 10px 14px; border-top: 1px solid var(--ui-stroke); background: var(--ui-panel);
 }
 .sm-avatar { width: 28px; height: 28px; font-size: 13px; flex: none; }
 .sm-user {
@@ -131,26 +110,26 @@
   white-space: nowrap; font-size: 12.5px; font-weight: 600;
 }
 .sm-foot-btn {
-  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px;
-  border-radius: var(--radius-ctl); color: var(--text); white-space: nowrap; font-size: 12px;
+  display: inline-flex; align-items: center; gap: 5px; height: var(--ui-ctl-h); padding: 0 10px;
+  border-radius: var(--ui-r-ctl); color: var(--ui-text); white-space: nowrap; font-size: var(--ui-fs-13);
 }
-.sm-foot-btn:hover { background: var(--sm-hover); }
-.sm-foot-btn:active { background: var(--pressed); }
+.sm-foot-btn:hover { background: var(--ui-hover); }
+.sm-foot-btn:active { background: var(--ui-press); }
 
 /* 插件分组：追加在内置「已固定」之后，横向两列行排列，带「插件」角标与分组标题，视觉上可分 */
 .sm-plugins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; }
 .sm-plugin-app {
-  display: flex; align-items: center; gap: 9px; min-width: 0;
-  padding: 7px 9px; border-radius: var(--radius-ctl); border: 1px solid transparent;
-  color: var(--text); text-align: left;
+  display: flex; align-items: center; gap: 9px; min-width: 0; min-height: var(--ui-row-h);
+  padding: 7px 9px; border-radius: var(--ui-r-row); border: 1px solid transparent;
+  color: var(--ui-text); text-align: left;
 }
-.sm-plugin-app:hover { background: var(--sm-hover); }
-.sm-plugin-app.sel { background: var(--sm-sel); border-color: var(--line); }
+.sm-plugin-app:hover { background: var(--ui-hover); }
+.sm-plugin-app.sel { background: var(--ui-accent-soft); border-color: var(--ui-stroke); }
 .sm-plugin-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; }
 .sm-plugin-label {
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px;
 }
 .sm-plugin-kind {
-  flex: none; font-size: 10px; font-weight: 600; color: var(--text-2);
+  flex: none; font-size: 10px; font-weight: 600; color: var(--ui-text-2);
   background: var(--hover); padding: 1px 6px; border-radius: 8px;
 }

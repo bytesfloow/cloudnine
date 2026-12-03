@@ -34,6 +34,7 @@
        share.css       1098-1123 分享落地页
    ========================================================================== */
 
+@import './tokens.css';
 @import './base.css';
 @import './icon-slot.css';
 @import './auth.css';

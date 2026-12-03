@@ -2102,12 +2102,10 @@ try {
       }
       return { runtime, cssHits };
     });
-    // 旧断言：全站运行时 0 元素 / CSS 0 处 backdrop-filter。
-    // 新断言（用户裁定「右键菜单要 Win11 半透明」）：模糊只允许出现在右键菜单面板上，
-    // 其它任何元素仍必须是 0；打包 CSS 里只允许 overlays.css 的 2 条（-webkit- 前缀 + 标准写法）。
-    const menuBlurOnly = blurScan.runtime.every((c) => String(c).includes('context-menu'));
-    check('背景模糊只出现在右键菜单面板（其余元素 0 处，CSS 仅 2 条菜单规则）',
-      menuBlurOnly && blurScan.cssHits === 2, JSON.stringify(blurScan));
+    // R1 设计令牌统一后：菜单层改回 Finder 的不透明浮层，
+    // 全站运行时 0 元素、打包 CSS 0 处 backdrop-filter（不再有半透明菜单例外）。
+    check('全域无背景模糊（菜单层为不透明浮层，CSS 0 处 backdrop-filter）',
+      blurScan.runtime.length === 0 && blurScan.cssHits === 0, JSON.stringify(blurScan));
 
     // ② 字体栈：Segoe UI Variable Display → Segoe UI → system-ui → 微软雅黑
     const fontStack = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
@@ -2135,8 +2133,8 @@ try {
         titleBtn: g('.window .tc-min'),
       };
     });
-    check('文件窗口圆角 16px / 全局控件 4px / 工具栏控件 6px',
-      radii.win === '16px' && /^4px/.test(radii.ctrl || '')
+    check('文件窗口圆角 16px / 全局控件 6px / 工具栏控件 6px',
+      radii.win === '16px' && /^6px/.test(radii.ctrl || '')
       && /^6px/.test(radii.cmd || '') && /^6px/.test(radii.search || ''),
       JSON.stringify(radii));
 
@@ -2507,8 +2505,8 @@ try {
       !!notifPos && notifPos.gapToTaskbar >= 4 && notifPos.gapToTaskbar <= 24, JSON.stringify(notifPos));
     check('通知层级低于任务栏（托盘弹层展开时能盖住 toast）',
       !!notifPos && notifPos.z < notifPos.taskbarZ, JSON.stringify(notifPos));
-    check('通知卡片为纯色 8px 圆角（不透明背景 + 无毛玻璃）',
-      !!notifPos && /^rgb\(/.test(notifPos.cardBg || '') && notifPos.cardBlur === 'none' && notifPos.cardRadius === '8px',
+    check('通知卡片为纯色 12px 圆角（不透明背景 + 无毛玻璃）',
+      !!notifPos && /^rgb\(/.test(notifPos.cardBg || '') && notifPos.cardBlur === 'none' && notifPos.cardRadius === '12px',
       JSON.stringify(notifPos));
     check('通知容器不拦点击（pointer-events: none，只有单条 toast 接收点击）',
       !!notifPos && notifPos.toastPointer === 'none', JSON.stringify(notifPos));
@@ -3782,7 +3780,7 @@ try {
     check('开始菜单层级高于任务栏', geo.smZ > geo.tbZ, `${geo.smZ} vs ${geo.tbZ}`);
     check('开始菜单为纯色材质（不透明背景 + 无背景模糊）',
       /^rgb\(/.test(geo.bg) && geo.backdrop === 'none', JSON.stringify(geo));
-    check('开始菜单圆角统一 8px', geo.radius === '8px', `radius=${geo.radius}`);
+    check('开始菜单圆角统一 12px（面板档位）', geo.radius === '12px', `radius=${geo.radius}`);
 
     check('最近使用的文件区列出已记录文件',
       (await page.$$eval('.startmenu .sm-recent-name', (els) => els.map((e) => e.innerText.trim()))).includes(smRecentName),
@@ -3975,8 +3973,8 @@ try {
         clipped: el.scrollWidth > el.clientWidth + 1,
       };
     });
-    check('铭牌：620 宽 / 8px 圆角 / 纯色表面 / 无背景模糊',
-      !!np && np.w >= 600 && np.w <= 640 && np.radius === '8px' && /^rgb\(\d+, \d+, \d+\)$/.test(np.bg || '') && np.blur === 'none',
+    check('铭牌：620 宽 / 12px 圆角 / 纯色表面 / 无背景模糊',
+      !!np && np.w >= 600 && np.w <= 640 && np.radius === '12px' && /^rgb\(\d+, \d+, \d+\)$/.test(np.bg || '') && np.blur === 'none',
       JSON.stringify(np && { w: np.w, radius: np.radius, bg: np.bg, blur: np.blur }));
     check('铭牌显示真实运行时长（uptime > 0，含启动时刻）',
       !!np && np.uptimeSec > 0 && /\d/.test(np.uptime) && /启动于 \d{2}-\d{2} \d{2}:\d{2} · \d+:\d{2}/.test(np.uptimeSub),
@@ -4040,7 +4038,7 @@ try {
     await page.keyboard.press('Escape');
     await sleep(250);
 
-    // 右键菜单亮/暗两套主题：纯色背景可见、没有背景模糊
+    // 右键菜单亮/暗两套主题：菜单层不透明浮层（与 Finder 同材质）、没有背景模糊
     const menuStyle = async (label) => {
       await page.evaluate(() => {
         document.querySelector('.desktop-icons').dispatchEvent(new MouseEvent('contextmenu', {
@@ -4060,10 +4058,9 @@ try {
       return st;
     };
     const darkMenu = await menuStyle('暗色');
-    // 旧断言：纯色背景 + blur=none + 圆角 8。新断言：半透明 rgba + blur(12–16px) + r12。
-    const translucent = (st) => !!st && /^rgba\(/.test(st.bg) && /blur\((1[2-6])px\)/.test(st.blur || '');
-    check('暗色主题下右键菜单半透明 + 浊化 12–16px + 圆角 12px', translucent(darkMenu)
-      && darkMenu.blur !== 'none' && darkMenu.radius === '12px',
+    // R1 令牌统一：菜单层为不透明 rgb 表面 + 无 backdrop-filter + r12（与 Finder 一致）。
+    const opaqueMenu = (st) => !!st && /^rgb\(/.test(st.bg) && (st.blur === 'none' || !st.blur) && st.radius === '12px';
+    check('暗色主题下右键菜单不透明浮层（无浊化）+ 圆角 12px', opaqueMenu(darkMenu),
       JSON.stringify(darkMenu));
 
     await setThemeViaUi('light');
@@ -4074,8 +4071,7 @@ try {
     await page.keyboard.press('Escape');
     await sleep(250);
     const lightMenu = await menuStyle('亮色');
-    check('亮色主题下右键菜单半透明 + 浊化 12–16px + 圆角 12px', translucent(lightMenu)
-      && lightMenu.blur !== 'none' && lightMenu.radius === '12px',
+    check('亮色主题下右键菜单不透明浮层（无浊化）+ 圆角 12px', opaqueMenu(lightMenu),
       JSON.stringify(lightMenu));
     check('亮/暗主题下右键菜单背景色确实不同', !!darkMenu && !!lightMenu && darkMenu.bg !== lightMenu.bg,
       `${darkMenu?.bg} vs ${lightMenu?.bg}`);
@@ -5160,8 +5156,10 @@ try {
       && Math.abs(gFromMax.w - gBeforeTop.w) <= 1 && Math.abs(gFromMax.h - gBeforeTop.h) <= 1,
       `${JSON.stringify(gBeforeTop)} → ${JSON.stringify(gFromMax)}`);
 
-    // 最大化后拖标题栏 = 就地还原（§5.3「最大化 → 拖离顶部 → normal」）
-    await page.click('.window.focused .tc-max');
+    // 最大化后拖标题栏 = 就地还原（§5.3「最大化 → 拖离顶部 → normal」）。
+    // 上一步取消拖拽后窗口可能停在视口右侧（几何限幅是另一条线），这里用 DOM click
+    // 而不是鼠标坐标：桌面已改 overflow:clip，Puppeteer 的 scrollIntoView 不会再替它滚动。
+    await page.evaluate(() => document.querySelector('.window.focused .tc-max')?.click());
     await sleep(450);
     await dragFromTitle({ x: Math.round(vw / 2), y: 420 }, { hold: true });
     const midFromMax = await geoOf();

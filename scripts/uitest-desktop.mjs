@@ -646,10 +646,9 @@ try {
     ['查看', '排序方式', '刷新', '新建', '上传文件…'].every((k) => blankLabels.includes(k)), blankLabels.join(','));
 
   // ==================== 全系统右键菜单统一规格 ====================
-  // 用户裁定：全局菜单向 FinderMenu 对齐（r12 / 行高 36 / 图标槽 16 / 缩进 36 / 140ms）
-  // + Win11 式半透明（rgba 表面 + backdrop-filter），亮暗两套主文本对比度 ≥ 4.5:1。
-  // 旧断言：无（此前没有任何用例锁过 .context-menu 的行高/圆角/材质；27px 只出现在实测口径里）。
-  section('全系统右键菜单统一规格（r12 / 行高 36 / 图标槽 16 / 半透明 + 浊化）');
+  // R1 令牌统一：全局菜单向 FinderMenu 对齐（r12 / 行高 36 / 图标槽 16 / 缩进 36 / 140ms）
+  // + 菜单层不透明浮层（与 Finder 一致，无 backdrop-filter），主文本对比度 ≥ 4.5:1。
+  section('全系统右键菜单统一规格（r12 / 行高 36 / 图标槽 16 / 不透明浮层）');
   const readMenu = async () => page.evaluate(() => {
     const menu = document.querySelector('.context-menu');
     if (!menu) return null;
@@ -682,8 +681,8 @@ try {
     && blankMenuSpec.pad === '6px',
     JSON.stringify(blankMenuSpec));
   check('行高 36（旧口径 27 → 新口径 36，有意变更）', !!blankMenuSpec && blankMenuSpec.rowH === 36, `rowH=${blankMenuSpec?.rowH}`);
-  check('backdrop-filter 生效（blur 12–16px）+ 半透明表面', !!blankMenuSpec
-    && /blur\((1[2-6])px\)/.test(blankMenuSpec.blur) && blankMenuSpec.alpha < 1 && blankMenuSpec.alpha > 0.7,
+  check('菜单层为不透明浮层（无 backdrop-filter，与 Finder 同材质）', !!blankMenuSpec
+    && (blankMenuSpec.blur === 'none' || !blankMenuSpec.blur) && blankMenuSpec.alpha === 1,
     JSON.stringify({ blur: blankMenuSpec?.blur, alpha: blankMenuSpec?.alpha }));
   check('桌面空白右键 9 项全部有 16×16 图标', !!blankMenuSpec && blankMenuSpec.labels.length === 9
     && blankMenuSpec.icons.every((x) => x === '16x16'), JSON.stringify(blankMenuSpec?.icons));
