@@ -186,10 +186,12 @@ export const FileIcon = ({ name, type, size = 48 }) => {
 
 /* ---------------- 应用 / 系统类：单色线性，同一个强调色 ----------------
    这 9 枚共用一套画法：48 视框、同一描边、圆头、无底板、无渐变、
-   同一个 #0a7cff —— 开始菜单 / 侧栏 / 任务栏 / 动作菜单全用它，
-   包括「回收站」的线描版（桌面那枚实心桶见下面 IconTrashSolid）。 */
+   同一个 var(--ui-accent) —— 开始菜单 / 侧栏 / 任务栏 / 动作菜单全用它，
+   包括「回收站」的线描版（桌面那枚实心桶见下面 IconTrashSolid）。
+   R2 起不再写死旧蓝 #0a7cff：改用 currentColor，由使用处的 --ui-accent 上色
+   （开始菜单应用图标 / 窗口标题栏应用图标；深色自动落到 #5B8AFF）。 */
 
-const ACCENT = '#0a7cff';
+const ACCENT = 'currentColor';
 const A = (size) => W(size, 2.4);
 
 export const IconFiles = ({ size = 26 }) => {

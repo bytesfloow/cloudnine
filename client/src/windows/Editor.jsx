@@ -2,6 +2,42 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { EditorView } from '@codemirror/view';
 import { oneDark } from '@codemirror/theme-one-dark';
+import { HighlightStyle, syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
+import { Prec } from '@codemirror/state';
+import { tags as t } from '@lezer/highlight';
+
+// CodeMirror 暖纸外壳（R2）：只改画布/行号槽/当前行/选区/光标/面板，
+// 不改语法语义色 —— keyword / string / comment 仍由 light / oneDark 的
+// HighlightStyle 负责，方便逐条对照（见 docs/ui-token-system.md 的映射表）。
+// 只映射 comment 的语义色到暖纸三级文字：oneDark 的 #5C6370 在 #1C1B18 上只有
+// 2.85:1，代码截图里几乎糊掉；keyword / string / 数字等其余语义色保持原样。
+const cmWarmSyntax = Prec.highest(syntaxHighlighting(HighlightStyle.define([
+  { tag: t.comment, color: 'var(--ui-text-3)', fontStyle: 'italic' },
+])));
+
+const cmLightSyntax = syntaxHighlighting(defaultHighlightStyle);
+
+const cmWarmShell = EditorView.theme({
+  '&': { backgroundColor: 'var(--ui-content) !important', color: 'var(--ui-text)' },
+  '.cm-content': { caretColor: 'var(--ui-accent)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--ui-accent)' },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
+    backgroundColor: 'var(--ui-selection)',
+  },
+  '.cm-gutters': {
+    backgroundColor: 'var(--ui-window) !important', color: 'var(--ui-text-3)',
+    borderRight: '1px solid var(--ui-stroke)',
+  },
+  '.cm-activeLine': { backgroundColor: 'var(--ui-hover)' },
+  '.cm-activeLineGutter': { backgroundColor: 'var(--ui-hover)', color: 'var(--ui-text)' },
+  '.cm-panels': { backgroundColor: 'var(--ui-menu)', color: 'var(--ui-text)', borderColor: 'var(--ui-stroke)' },
+  '.cm-tooltip': {
+    backgroundColor: 'var(--ui-menu)', color: 'var(--ui-text)',
+    border: '1px solid var(--ui-stroke)', borderRadius: 'var(--ui-r-panel)',
+    boxShadow: 'var(--ui-shadow-menu)',
+  },
+  '.cm-searchMatch': { backgroundColor: 'var(--ui-accent-soft)', outline: '1px solid var(--ui-accent)' },
+});
 import { useStore, bus, getState, setWindowTitle, updateWindowProps, markDirty, confirmDialog, promptDialog, notify, basename, dirname, joinPath, fmtSize, extname } from '../store.js';
 import { api } from '../api.js';
 import WindowMenu from './WindowMenu.jsx';
@@ -237,8 +273,14 @@ export default function EditorWindow({ win }) {
     langExtension(fmt).then((ext) => { if (alive) setLangExt(ext); }).catch(() => { if (alive) setLangExt(null); });
     return () => { alive = false; };
   }, [fmt]);
-  // 熊数组每次渲染都是新对象，会让 @uiw/react-codemirror 每帧重配一次编辑器；只跟着语言包变
-  const cmExtensions = useMemo(() => [langExt, EditorView.lineWrapping].filter(Boolean), [langExt]);
+  const dark = s.theme === 'dark' || (s.theme === 'auto' && document.documentElement.dataset.theme === 'dark');
+  // 熊数组每次渲染都是新对象，会让 @uiw/react-codemirror 每帧重配一次编辑器；只跟着语言包/主题变。
+  // 亮色显式挂 defaultHighlightStyle（keyword/string/comment 的默认语义色），
+  // 深色由 oneDark 提供；两级都再加 cmWarmSyntax 把 comment 映射到暖纸三级文字。
+  const cmExtensions = useMemo(
+    () => [langExt, EditorView.lineWrapping, dark ? cmWarmSyntax : [cmLightSyntax, cmWarmSyntax]].flat().filter(Boolean),
+    [langExt, dark],
+  );
 
   // 格式化：JSON 重排缩进；HTML 用 js-beautify 美化
   // js-beautify（184KB）只有真的点「格式化」处理 HTML 时才需要，按需加载，不进编辑器主 chunk
@@ -320,8 +362,6 @@ export default function EditorWindow({ win }) {
     );
   }
 
-  const dark = s.theme === 'dark' || (s.theme === 'auto' && document.documentElement.dataset.theme === 'dark');
-
   // 窗口内菜单（§1.6 / §2.1.4）：与文件命令栏 / 终端标签菜单走同一条 win-action 通道
   const act = (action) => bus.emit('win-action', { windowId: win.id, action });
   const fileMenu = [
@@ -359,7 +399,8 @@ export default function EditorWindow({ win }) {
         ) : (
           <CodeMirror
             value={doc}
-            theme={dark ? oneDark : 'light'}
+            // 暖纸外壳必须排在主题之后，否则 light/oneDark 的 .cm-editor 背景会赢
+            theme={dark ? [oneDark, cmWarmShell] : cmWarmShell}
             extensions={cmExtensions}
             basicSetup={{ foldGutter: true, highlightActiveLine: !meta.truncated }}
             editable={!meta.truncated}

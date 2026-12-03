@@ -150,9 +150,9 @@
 /* 就地重命名：输入框落在格子里 */
 .desktop-icon .rename-input {
   width: 100%; min-width: 0; height: 22px; padding: 0 4px;
-  border: 1px solid rgba(120, 165, 255, .9); border-radius: 6px;
-  background: #0B1A33; color: var(--desk-label); font-size: 12px; text-align: center;
-  outline: none;
+  border: 1px solid var(--desk-accent); border-radius: var(--ui-r-ctl);
+  background: var(--desk-task); color: var(--desk-label); font-size: var(--ui-fs-12); text-align: center;
+  outline: none; box-shadow: 0 0 0 2px var(--desk-sel);
 }
 
 /* 系统图标（主目录 / 回收站）：与文件同处一个图标网格，占据左上角前两格 */

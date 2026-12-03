@@ -109,9 +109,9 @@
   animation: pop .12s ease-out;
 }
 .m-toolmenu .dropdown-item { padding: 10px 11px; font-size: 14.5px; border-radius: 9px; gap: 9px; }
-.m-toolmenu .tm-ic { flex: none; display: flex; align-items: center; justify-content: center; width: 18px; color: var(--text-2); }
+.m-toolmenu .tm-ic { flex: none; display: flex; align-items: center; justify-content: center; width: 18px; color: var(--ui-text-2); }
 .m-toolmenu .tm-ic svg { width: 17px; height: 17px; }
-.m-toolmenu .dropdown-item:hover:not(:disabled) .tm-ic { color: #fff; }
+.m-toolmenu .dropdown-item:hover:not(:disabled) .tm-ic { color: var(--ui-text); }
 .m-search { padding: 0 10px 10px; }
 .m-search .finder-search { max-width: none; padding: 7px 10px; }
 .mobile-app .finder-search input { font-size: 16px; padding: 2px 0; } /* ≥16px 防 Safari 聚焦自动缩放 */
@@ -165,13 +165,13 @@
 .m-upload-target {
   width: 100%; display: flex; align-items: center; gap: 10px;
   padding: 12px 14px; margin-bottom: 14px;
-  background: var(--panel-bg); border: 1px solid var(--line); border-radius: 12px;
+  background: var(--ui-content); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
   text-align: left;
 }
-.m-upload-target .ut-label { flex: none; color: var(--text-2); font-size: 13px; }
-.m-upload-target .ut-value { flex: 1; min-width: 0; font-weight: 600; font-size: 13.5px; }
-.m-upload-target .ut-change { flex: none; color: var(--accent); font-weight: 700; font-size: 13.5px; }
-.m-upload-target:active { background: var(--accent-soft); }
+.m-upload-target .ut-label { flex: none; color: var(--ui-text-2); font-size: var(--ui-fs-13); }
+.m-upload-target .ut-value { flex: 1; min-width: 0; font-weight: 600; font-size: var(--ui-fs-13); }
+.m-upload-target .ut-change { flex: none; color: var(--ui-accent-text); font-weight: 600; font-size: var(--ui-fs-13); }
+.m-upload-target:active { background: var(--ui-accent-soft); }
 
 /* 目录选择器（上传目标） */
 .dir-picker {
@@ -186,29 +186,29 @@
 .dp-row {
   width: 100%; display: flex; align-items: center; gap: 12px;
   padding: 13px 12px; margin-bottom: 7px; text-align: left;
-  background: var(--panel-bg); border: 1px solid var(--line); border-radius: 12px;
-  color: var(--text); font-size: 15px;
+  background: var(--ui-content); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
+  color: var(--ui-text); font-size: 15px;
 }
-.dp-row:active { background: var(--accent-soft); }
-.dp-ic { flex: none; display: flex; color: #1476fe; }
+.dp-row:active { background: var(--ui-accent-soft); }
+.dp-ic { flex: none; display: flex; color: var(--ui-accent); }
 .dp-name { flex: 1; min-width: 0; font-weight: 600; }
-.dp-row > svg { flex: none; color: var(--text-2); }
-.dp-empty { padding: 34px 12px; text-align: center; color: var(--text-2); font-size: 13.5px; }
+.dp-row > svg { flex: none; color: var(--ui-text-2); }
+.dp-empty { padding: 34px 12px; text-align: center; color: var(--ui-text-2); font-size: var(--ui-fs-13); }
 .dp-confirm {
-  flex: none; padding: 13px; border-radius: 12px;
-  background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; text-align: center;
+  flex: none; padding: 13px; border-radius: var(--ui-r-panel);
+  background: var(--ui-accent-solid); color: var(--ui-on-accent); font-weight: 700; font-size: 15px; text-align: center;
 }
 .dp-confirm:active { filter: brightness(.92); }
 .m-upload-card {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  padding: 22px 8px; background: var(--panel-bg); border: 1px solid var(--line); border-radius: 14px;
-  font-weight: 600; font-size: 13px;
+  padding: 22px 8px; background: var(--ui-content); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
+  font-weight: 600; font-size: var(--ui-fs-13);
 }
-.m-upload-card:nth-child(1) svg { color: #1476fe; }
+.m-upload-card:nth-child(1) svg { color: var(--ui-accent); }
 .m-upload-card:nth-child(2) svg { color: #af52de; }
 .m-upload-card:nth-child(3) svg { color: #ff9500; }
 .m-upload-card:nth-child(4) svg { color: #34c759; }
-.m-upload-card:active { background: var(--accent-soft); }
+.m-upload-card:active { background: var(--ui-accent-soft); }
 .m-transfers { flex: 1; overflow: auto; padding: 12px 10px 80px; }
 .m-preview { position: fixed; inset: 0; z-index: 100; background: linear-gradient(var(--win-bg), var(--win-bg)), var(--wallpaper); display: flex; flex-direction: column; }
 /* 顶栏：标题真正居中（对称内边距），关闭按钮收成右上角图标 */

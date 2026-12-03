@@ -36,7 +36,9 @@
   --ui-r-window: 16px;  /* 窗口外壳 */
 
   /* ---------- 控件高度 / 行高 ---------- */
-  --ui-ctl-h: 32px;     /* 按钮 / 输入框 / 搜索框 */
+  --ui-ctl-h: 32px;     /* 标准按钮 / 输入框 / 搜索框 */
+  --ui-control-sm: 26px; /* 显式紧凑档：传输/编辑器/预览等密集工具条 */
+  --ui-control-sm-lh: 18px;
   --ui-row-h: 36px;     /* 菜单行 / 列表头 / 列表行 */
   --ui-title-h: 48px;   /* 窗口标题栏 */
   --ui-status-h: 36px;  /* 状态栏 / 侧栏项 */
@@ -69,6 +71,12 @@
   --ui-panel: #E8E4DC;    /* 侧栏 / 面板 / 凹槽 */
   /* 3) 菜单层 */
   --ui-menu: #FFFCF8;     /* 菜单 / 对话框 / 弹层（不透明） */
+
+  /* 终端外壳（ANSI 语义色不在这里，xterm 默认调色板保持原样） */
+  --ui-term-bg: var(--ui-content);
+  --ui-term-fg: var(--ui-text);
+  --ui-term-cursor: var(--ui-accent);
+  --ui-term-selection: rgba(47, 107, 255, .22);
 
   --ui-stroke: #DDD8CF;
   --ui-stroke-2: #C9C3B8;
@@ -126,6 +134,12 @@
   --ui-panel: #252320;
   /* 3) 菜单层 */
   --ui-menu: #2E2B26;
+
+  /* 终端外壳（ANSI 语义色不在这里，xterm 默认调色板保持原样） */
+  --ui-term-bg: var(--ui-content);
+  --ui-term-fg: var(--ui-text);
+  --ui-term-cursor: var(--ui-accent);
+  --ui-term-selection: rgba(91, 138, 255, .30);
 
   --ui-stroke: #3A3630;
   --ui-stroke-2: #524D45;
