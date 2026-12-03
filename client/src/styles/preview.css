@@ -1,21 +1,33 @@
 /* ============ 预览 ============ */
 .preview-window { display: flex; flex-direction: column; height: 100%; }
+/* 上/下两条：同高 --ui-statusbar-h（36），里面放 28 高紧凑按钮（.btn-small）与 24 的图标按钮 */
 .preview-nav {
-  flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px 10px;
-  border-bottom: 1px solid var(--line); background: var(--bar-bg); color: var(--text-2); font-size: 12px;
+  flex: none; display: flex; align-items: center; justify-content: center; gap: var(--ui-sp-2);
+  height: var(--ui-statusbar-h); padding: 0 var(--ui-sp-3);
+  border-bottom: 1px solid var(--ui-stroke); background: var(--ui-chrome); color: var(--ui-text-2); font-size: var(--ui-fs-13);
 }
 .preview-nav-count { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
 .preview-body { flex: 1; min-height: 0; display: flex; }
 .preview-body > * { flex: 1; min-height: 0; }
-/* 统一操作条：缩放/旋转 + 下载/复制路径 收拢在一行 */
+/* 统一操作条：缩放/旋转 + 下载/复制路径 收拢在一行；高度与 Finder 状态栏同源 */
 .preview-actions {
-  flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px;
-  border-top: 1px solid var(--line); background: var(--bar-bg);
+  flex: none; display: flex; align-items: center; justify-content: center; gap: var(--ui-sp-2);
+  height: var(--ui-statusbar-h); padding: 0 var(--ui-sp-3);
+  border-top: 1px solid var(--ui-stroke); background: var(--ui-chrome);
 }
-.preview-sep { width: 1px; height: 16px; margin: 0 2px; background: var(--line); }
+/* 上一条的导航箭头是图标按钮：24 高（--ui-ctl-h-sm），与行内控件同档 */
+.preview-nav .btn, .preview-nav .tb-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--ui-ctl-h-sm); height: var(--ui-ctl-h-sm); padding: 0;
+  border: 0; border-radius: var(--ui-r-ctl); background: transparent; color: var(--ui-text-2);
+}
+.preview-nav .btn:hover:not(:disabled), .preview-nav .tb-btn:hover:not(:disabled) { background: var(--ui-hover); color: var(--ui-text); }
+.preview-sep { width: 1px; height: 16px; margin: 0 var(--ui-sp-1); background: var(--ui-stroke); }
 .preview-zoom { display: flex; align-items: center; gap: 6px; }
-.preview-zoom-val { min-width: 46px; text-align: center; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.preview-image { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; overflow: hidden; background: repeating-conic-gradient(var(--hover) 0 25%, transparent 0 50%) 50%/16px 16px; }
+/* 缩放值：14（与底栏 28 高按钮同一文字档），等宽数字不跳宽 */
+.preview-zoom-val { min-width: 46px; text-align: center; font-size: var(--ui-fs-14); color: var(--ui-text); font-variant-numeric: tabular-nums; }
+/* 透明区域的棋盘格：两面墙都用暖纸令牌（--ui-content / --ui-stroke），不再是白底 + 半透明黑 */
+.preview-image { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--ui-sp-2); overflow: hidden; background: repeating-conic-gradient(var(--ui-stroke) 0 25%, var(--ui-content) 0 50%) 50%/16px 16px; }
 /* 图片舞台：滚轮/双指缩放 + 拖拽平移；touch-action:none 让触屏手势交给脚本处理 */
 .preview-stage {
   position: relative; flex: 1; min-height: 0; width: 100%;
@@ -31,7 +43,7 @@
   user-select: none; -webkit-user-drag: none; pointer-events: none;
 }
 .preview-image > .preview-toolbar { flex: none; }
-.preview-hint { font-size: 11.5px; color: var(--text-2); }
+.preview-hint { font-size: var(--ui-fs-12); color: var(--text-2); }
 .preview-hint .hint-coarse { display: none; }
 /* 触屏设备显示「双指缩放」；窄视口也按移动端文案展示，和 MobileApp 的判定一致 */
 @media (any-pointer: coarse), (max-width: 767px), (pointer: coarse) and (max-width: 900px) {
@@ -62,8 +74,9 @@
 .md-render img { max-width: 100%; }
 .md-render table { border-collapse: collapse; }
 .md-render td, .md-render th { border: 1px solid var(--line); padding: 4px 8px; }
-.preview-unknown { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
-.preview-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 30px; color: var(--text-2); }
+.preview-unknown { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--ui-sp-3); }
+/* .preview-error 只留占位（外观走共用件 ErrorBanner）：整块档占满预览体，行内档不拉伸 */
+.preview-error.ui-err-block { flex: 1; min-height: 0; }
 
 /* ============ 简介 ============ */
 .info-window { overflow: auto; padding: 16px; }

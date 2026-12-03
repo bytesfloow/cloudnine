@@ -6,6 +6,8 @@ import {
   IconSort, IconEye, IconEyeOff, IconSelectAll, IconSelectNone, IconClipboardClear,
   IconFolderOutline, IconRestoreItem, IconTrashX,
 } from './FinderIcons.jsx';
+import Tooltip from '../../components/Tooltip.jsx';
+import ErrorBanner from '../../components/ErrorBanner.jsx';
 
 // 文件资源管理器 · 工具栏（阶段 A 单行设计；阶段 B 补齐三段降级 + 面包屑折叠）
 //
@@ -27,12 +29,15 @@ const mi = (label, action, extra = {}) => ({ label, action, ...extra });
 // 新建 / 删除 / 更多 / 后退 / 前进 永不收纳：主操作、危险操作与「收进来的东西去哪看」。
 const DROP_ORDER = ['查看', '分享', '重命名', '下载', '粘贴', '复制', '剪切', '上传'];
 
+// 图标按钮的工具提示：共用件 Tooltip（延迟 / 材质 / 箭头全站一套）。
+// 只包 isIcon（纯图标、无文字标签）的按钮：带文字的按钮本身已经说清楚做什么。
+// 不新增包裹元素（克隆按钮、直接挂事件），工具栏的溢出测量不受影响。
 function Btn({ cmd, label, icon, onClick, disabled, title, primary, isIcon, chev, cls = '', labelCls = '', style }) {
   const c = ['tb-btn'];
   if (primary) c[0] = 'tb-new';
   if (isIcon) c.push('is-icon');
   if (cls) c.push(cls);
-  return (
+  const btn = (
     <button
       type="button"
       className={c.join(' ')}
@@ -49,6 +54,7 @@ function Btn({ cmd, label, icon, onClick, disabled, title, primary, isIcon, chev
       {chev ? <span className="tb-chev" aria-hidden="true"><IconChevDown size={12} /></span> : null}
     </button>
   );
+  return isIcon ? <Tooltip label={title || label} placement="bottom">{btn}</Tooltip> : btn;
 }
 
 export default function FinderToolbar({
@@ -256,15 +262,24 @@ export default function FinderToolbar({
         </div>
       )}
       {!pathEditing && (
-        <button
-          type="button"
-          className="crumb-edit"
-          title="编辑路径（Ctrl+L）"
-          aria-label="编辑路径"
-          onClick={(e) => { e.stopPropagation(); onStartPathEdit(); }}
-        ><IconRename size={12} /></button>
+        <Tooltip label="编辑路径（Ctrl+L）" placement="bottom">
+          <button
+            type="button"
+            className="crumb-edit"
+            title="编辑路径（Ctrl+L）"
+            aria-label="编辑路径"
+            onClick={(e) => { e.stopPropagation(); onStartPathEdit(); }}
+          ><IconRename size={12} /></button>
+        </Tooltip>
       )}
-      {pathError && <div className="finder-path-err" role="alert">{pathError}</div>}
+      {pathError && (
+        <ErrorBanner
+          className="finder-path-err"
+          variant="inline"
+          severity="error"
+          message={pathError}
+        />
+      )}
     </div>
   );
 
@@ -290,13 +305,15 @@ export default function FinderToolbar({
   );
 
   const searchToggle = (
-    <button
-      type="button"
-      className="tb-btn is-icon search-toggle"
-      data-cmd="搜索"
-      title="搜索（Ctrl+F）"
-      onClick={openSearch}
-    ><span className="tb-ico" aria-hidden="true"><IconSearch /></span></button>
+    <Tooltip label="搜索（Ctrl+F）" placement="bottom">
+      <button
+        type="button"
+        className="tb-btn is-icon search-toggle"
+        data-cmd="搜索"
+        title="搜索（Ctrl+F）"
+        onClick={openSearch}
+      ><span className="tb-ico" aria-hidden="true"><IconSearch /></span></button>
+    </Tooltip>
   );
 
   const barCls = `finder-toolbar${searchOpen ? ' search-open' : ''}`;

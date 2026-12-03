@@ -3,6 +3,7 @@ import { useStore, bus, getState, fmtSpeed, notify } from '../store.js';
 import { pauseUpload, resumeUpload, cancelUpload, clearFinishedUploads, fmtProgress, fmtUploaded, addUpload } from '../transfers.js';
 import { api } from '../api.js';
 import { FileIcon } from '../icons.jsx';
+import EmptyState from '../components/EmptyState.jsx';
 import { IconUploadFolder, IconBroom, IconPause, IconPlay, IconRefresh, IconClose, IconUpload } from './finder/FinderIcons.jsx';
 
 // 系统文件选择器（同文件窗口工具栏的上传入口），落点与桌面拖放一致：主目录
@@ -97,11 +98,18 @@ export default function TransfersWindow() {
           </div>
         </div>
         {s.transfers.length === 0 ? (
-          <button className="empty-state" onClick={() => pickUpload(false, homeRel)} title="选择文件上传到主目录">
-            <span className="es-icon"><IconUpload size={22} /></span>
-            <span className="es-title">选择文件开始上传</span>
-            <span className="es-sub">点击选择系统文件，或把文件拖到文件窗口 / 桌面上</span>
-          </button>
+          /* 空态：整块可点 = 选文件。排版走共用件 EmptyState（sm + panel 虚线卡），
+             className 仍带 .empty-state（传输自己的宽度摆放与既有选择器）。 */
+          <EmptyState
+            as="button"
+            size="sm"
+            variant="panel"
+            className="empty-state"
+            onClick={() => pickUpload(false, homeRel)}
+            title="选择文件开始上传"
+            desc="点击选择系统文件，或把文件拖到文件窗口 / 桌面上"
+            icon={<IconUpload size={22} />}
+          />
         ) : (
           <div className="transfer-list">
             {s.transfers.map((it) => (

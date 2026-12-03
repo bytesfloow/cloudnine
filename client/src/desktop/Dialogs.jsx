@@ -2,19 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useStore, getState, resolveDialog, activateNotification, fmtSize } from '../store.js';
 import { api } from '../api.js';
 import { writeClipboard } from '../clipboard.js';
+import Toast from '../components/Toast.jsx';
 
 // 通知堆栈（桌面/移动共用）：登录页等早期阶段也需要展示 notify()
+// 单条外观走共用件 Toast（材质 / 字号 / 圆角 全走 --ui-*），堆栈只负责位置。
 export function Notifications() {
   const s = useStore();
   if (!s.notifications.length) return null;
   return (
     <div className="notification-stack">
       {s.notifications.slice(-4).map((n) => (
-        <div key={n.id} className={`notification n-${n.type}${n.onClick ? ' n-actionable' : ''}`} onClick={() => activateNotification(n.id)}>
-          <div className="n-title">{n.title}</div>
-          {n.body && <div className="n-body">{n.body}</div>}
-          {n.actionLabel && <div className="n-action">{n.actionLabel} ›</div>}
-        </div>
+        <Toast key={n.id} n={n} onClick={() => activateNotification(n.id)} />
       ))}
     </div>
   );

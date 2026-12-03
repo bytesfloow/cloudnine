@@ -8,6 +8,8 @@ import { addUpload, uploadStats } from '../transfers.js';
 import { changePasswordFlow, logoutFlow } from './account.js';
 import StartMenu from './StartMenu.jsx';
 import { appForWindow, AppIcon, TASKBAR_APPS } from '../apps/registry.jsx';
+import EmptyState from '../components/EmptyState.jsx';
+import Tooltip from '../components/Tooltip.jsx';
 import { IconBell16, IconWindows16, IconDisk16, IconTransfer16 } from '../windows/finder/FinderIcons.jsx';
 import {
   IconSun, IconMoon, FolderIcon, TrashFolderIcon, IconRestore, IconMin, IconMax, IconClose,
@@ -135,7 +137,9 @@ export default function Taskbar() {
 
   return (
     <div className="taskbar" onContextMenu={blankMenu} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={dropUpload}>
-      {/* 固定应用区：图标常驻。桌面没有 rail 了，这四个入口的归宿（main 上的旧位置）。 */}
+      {/* 固定应用区：图标常驻。桌面没有 rail 了，这四个入口的归宿（main 上的旧位置）。
+          这几个按钮保留原生 title（入口定位依赖 [title=...]，也是无脚本降级路径）；
+          自绘 Tooltip 用在窗口按钮与工具栏图标按钮上（那里没有 title 选择器依赖）。 */}
       <div className="tb-pinned">
         {PINNED.map((app) => {
           const type = app.windowType;
@@ -168,18 +172,21 @@ export default function Taskbar() {
           const active = s.focusId === w.id && !w.minimized;
           return (
             <div className="tb-win-wrap" key={w.id}>
-              <button
-                type="button"
-                className={`tb-win${w.minimized ? ' minimized' : ''}${active ? ' active' : ''}`}
-                aria-label={w.title}
-                aria-pressed={active}
-                onClick={() => toggleWindow(w.id)}
-                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); jumpList(w, e); }}
-              >
-                <span className="tb-win-ico" aria-hidden="true"><WindowIcon win={w} app={app} /></span>
-                <span className="tb-win-label">{w.title}</span>
-              </button>
-              <span className="tb-win-tip" aria-hidden="true">{w.title}</span>
+              {/* 悬停标题：共用件 Tooltip（向上弹、带箭头、延迟 --ui-tip-delay），
+                  不再由任务栏自绘 .tb-win-tip（那版没箭头、250ms、且两套材质）。 */}
+              <Tooltip label={w.title} placement="top">
+                <button
+                  type="button"
+                  className={`tb-win${w.minimized ? ' minimized' : ''}${active ? ' active' : ''}`}
+                  aria-label={w.title}
+                  aria-pressed={active}
+                  onClick={() => toggleWindow(w.id)}
+                  onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); jumpList(w, e); }}
+                >
+                  <span className="tb-win-ico" aria-hidden="true"><WindowIcon win={w} app={app} /></span>
+                  <span className="tb-win-label">{w.title}</span>
+                </button>
+              </Tooltip>
             </div>
           );
         })}
@@ -356,9 +363,15 @@ function NotificationsPanel({ close }) {
   return (
     <div className="notif-popover">
       {s.notifications.length === 0 && (
-        <div className="popover-empty notif-empty">
-          <span className="notif-ic" aria-hidden="true"><IconBellOff /></span>暂无通知
-        </div>
+        /* 空态走共用件（xs 行内档）：16 图标 + 13px 文字一行居中，
+           .notif-empty / .notif-ic 两个类名保留（既有测试按它们找图标）。 */
+        <EmptyState
+          size="xs"
+          className="notif-empty"
+          iconClassName="notif-ic"
+          icon={<IconBellOff />}
+          title="暂无通知"
+        />
       )}
       {s.notifications.slice().reverse().map((n) => (
         <div

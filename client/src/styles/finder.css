@@ -238,15 +238,12 @@
 .finder-loading { flex: 1; display: flex; align-items: center; justify-content: center; }
 .finder-item { user-select: none; }
 
-/* 空状态：线条插画 64 / 标题 16·600 / 说明 ≤36ch / 动作按钮（原型 .empty） */
+/* 空状态：结构 / 插画槽 / 字号 / 动作区走共用件 EmptyState（components/EmptyState.jsx），
+   宿主类 .finder-empty 只保留两件 Finder 自己的事：占满内容区（flex:1）与顶部留白。 */
 .finder-empty {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-  padding: 80px var(--fm-sp-6) 0; text-align: center; gap: 8px;
+  padding: var(--ui-empty-pad); text-align: center; gap: var(--ui-empty-gap);
 }
-.finder-empty .pict { width: 64px; height: 64px; color: var(--fm-text-3); margin-bottom: 8px; display: inline-flex; }
-.finder-empty h2 { font-size: var(--fm-fs-16); line-height: var(--fm-lh-16); font-weight: 600; margin: 0; color: var(--fm-text); }
-.finder-empty p { margin: 0; color: var(--fm-text-2); font-size: var(--fm-fs-13); line-height: var(--fm-lh-13); max-width: 36ch; }
-.finder-empty .actions { display: flex; gap: 8px; margin-top: 12px; }
 
 /* 空状态 / 错误态动作按钮：只吃 --fm-* 令牌，不被外壳全局 .btn 捕获。
    之前「清除搜索」命中的是 base.css 的 .btn（31h/76/r4/1px #E5E5E5/rgba(0,0,0,.04)/12.5px），
@@ -431,8 +428,11 @@
 .finder-toast .toast-x { width: var(--ui-ctl-h-md); height: var(--ui-ctl-h-md); flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--fm-r-sm); color: var(--fm-text-2); }
 .finder-toast .toast-x:hover { background: var(--fm-hover); color: var(--fm-text); }
 
+/* 读取失败的整块错误：占满内容区，内部排版走 ErrorBanner（block） */
+.finder-error { flex: 1; min-height: 0; }
+
+/* 路径错误：外观走共用件 ErrorBanner（variant="inline"，左 3px 危险色），
+   这里只留它相对地址栏的摆放。 */
 .finder-path-err {
-  position: absolute; top: calc(100% + 6px); left: 0; z-index: 50; max-width: 400px; padding: 10px 12px; background: var(--fm-flyout);
-  border: 1px solid var(--fm-stroke); border-left: 3px solid var(--fm-danger); border-radius: var(--fm-r-sm);
-  box-shadow: var(--fm-shadow-fly); font-size: var(--fm-fs-13); line-height: var(--fm-lh-13); color: var(--fm-text);
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 50;
 }

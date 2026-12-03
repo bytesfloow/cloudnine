@@ -29,7 +29,7 @@
   input, textarea, [contenteditable],
   table, .preview-text, .preview-pre, .preview-csv, .preview-archive, .preview-office,
   .preview-unknown, .preview-error, .md-render, .info-window,
-  .finder-empty, .transfer-list, .shares-table-wrap
+  .finder-empty, .ui-empty, .ui-err, .transfer-list, .shares-table-wrap
 ) { user-select: text; -webkit-user-select: text; }
 .window-titlebar {
   /* 与 Finder 标题栏同高：48px（控制按钮区 28×28、gap 4、右内边距 4） */
@@ -91,33 +91,12 @@
 .winmenu-icon { display: inline-flex; align-items: center; opacity: .7; }
 .winmenu-btn:hover .winmenu-icon { opacity: 1; }
 
-/* ============ 错误兜底（窗口级 / 整页级） ============ */
-.win-error {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--ui-sp-2);
-  height: 100%; padding: var(--ui-sp-6); color: var(--ui-text-2); text-align: center;
-}
-.win-error-icon { font-size: 26px; }
-.win-error-title { margin: 0; font-size: var(--ui-fs-16); line-height: var(--ui-lh-16); font-weight: 600; color: var(--ui-text); }
-.win-error-msg {
-  max-width: 100%; max-height: 140px; overflow: auto; margin: 0; padding: 8px 10px;
-  background: var(--ui-hover); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
-  font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); color: var(--ui-text-2);
-  white-space: pre-wrap; word-break: break-word;
-}
-.app-error { display: flex; align-items: center; justify-content: center; height: 100vh; padding: 24px; }
-.app-error-box {
-  display: flex; flex-direction: column; align-items: center; gap: var(--ui-sp-3); max-width: 520px; padding: 28px 32px;
-  background: var(--ui-menu); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
-  box-shadow: var(--ui-shadow-menu); text-align: center;
-}
-.app-error-icon { font-size: 32px; }
-.app-error-title { margin: 0; font-size: var(--ui-fs-16); line-height: var(--ui-lh-16); font-weight: 600; color: var(--ui-text); }
-.app-error-msg {
-  max-width: 100%; max-height: 200px; overflow: auto; margin: 0; padding: 8px 10px;
-  background: var(--ui-hover); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
-  font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); color: var(--ui-text-2);
-  white-space: pre-wrap; word-break: break-word;
-}
+/* ============ 错误兜底 ============ */
+/* 窗口级 / 整页级错误现在都走共用件 ErrorBanner（components/ErrorBanner.jsx）：
+   材质、字号、插画槽、细节块、动作按钮都在 components.css 里一处定义。
+   这里只留「错误块占满窗口主体」这一条摆放（宿主类由调用方传入）。 */
+.win-error, .app-error { height: 100%; }
+.win-error.host-flex, .app-error-box { width: 100%; }
 
 
 /* ============ 拖动 / 缩放期间的指针接管（插件 iframe 相关） ============

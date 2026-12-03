@@ -16,6 +16,8 @@ import FinderSidebar from './finder/FinderSidebar.jsx';
 import FinderIconView from './finder/FinderIconView.jsx';
 import FinderListView from './finder/FinderListView.jsx';
 import FinderMenu from './finder/FinderMenu.jsx';
+import EmptyState from '../components/EmptyState.jsx';
+import ErrorBanner from '../components/ErrorBanner.jsx';
 import { fmSize } from './finder/fmFormat.js';
 import {
   IconDownload, IconCut, IconCopy, IconPaste, IconRename, IconDelete, IconInfo, IconShare,
@@ -600,13 +602,20 @@ export default function Finder({ win }) {
   const pathText = crumbs.map((c) => c.label).join(' / ');
   const hereName = recentMode ? '最近' : isTrash ? '回收站' : (cwd === '' ? '主目录' : basename(cwd));
   const writable = !isTrash && !recentMode && !searchMode;
+  /* 空态：内容区三档文案（空目录 / 搜索无结果 / 回收站 / 最近）共用一套结构，
+     外观走 EmptyState（lg 档 = 64 插画 + 16·600 标题 + 13 说明 + 32 动作）。
+     className 仍带 finder-empty：Finder 自己的占位（flex:1 + 顶部 80 留白）与
+     既有测试选择器都靠它，组件只负责字体/插画/动作区的统一。 */
   const emptyState = (icon, title, desc, actions) => (
-    <div className="finder-empty">
-      <span className="pict" aria-hidden="true">{icon}</span>
-      <h2>{title}</h2>
-      <p>{desc}</p>
-      {actions ? <div className="actions">{actions}</div> : null}
-    </div>
+    <EmptyState
+      className="finder-empty"
+      iconClassName="pict"
+      size="lg"
+      icon={icon}
+      title={title}
+      desc={desc}
+      actions={actions}
+    />
   );
   // 状态栏选中合计大小：文件夹不计入，含文件夹时用「—」
   // 工具栏「分享」：只对单个可分享的文件生效（多选 / 文件夹 / 软链接禁用，并在 title 里说明原因）
@@ -689,10 +698,13 @@ export default function Finder({ win }) {
           {loading ? (
             <div className="finder-loading"><div className="boot-spinner" /></div>
           ) : error ? (
-            <div className="finder-empty">
-              <p>⚠️ {error}</p>
-              <button className="btn" onClick={() => load()}>重试</button>
-            </div>
+            <ErrorBanner
+              className="finder-error"
+              variant="block"
+              title="无法读取这个文件夹"
+              message={error}
+              actions={<button className="btn" onClick={() => load()}>重试</button>}
+            />
           ) : shown.length === 0 ? (
             query ? emptyState(
               <IconSearchEmpty size={64} />,

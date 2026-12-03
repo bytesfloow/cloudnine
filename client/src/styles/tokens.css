@@ -45,6 +45,32 @@
   --ui-title-h: 48px;   /* 窗口标题栏 */
   --ui-status-h: 36px;  /* 状态栏 / 侧栏项 */
   --ui-ctl-h-sm: 24px;  /* 内联重命名 / 状态栏图标按钮（Finder 基准 24） */
+
+  /* ---------- 应用内容区几何（R3B：编辑器 / 终端 / 预览 / 传输） ---------- */
+  --ui-statusbar-h: 36px; /* 窗口底部状态/操作条：与 --ui-row-h 同源（编辑器 / 图片预览 / Finder） */
+  --ui-tab-h: 32px;       /* 标签档：与 --ui-ctl-h 同源（终端标签），圆角取 --ui-r-row */
+  --ui-card-h: 64px;      /* 卡片档：2×32 控件高（传输任务卡片：图标 + 两行 + 进度条） */
+  --ui-progress-h: 4px;   /* 进度条：卡片内细条，圆角取 --ui-r-pill */
+
+  /* ---------- 状态件（空态 / 错误 / 骨架 / 工具提示） ---------- */
+  /* 空态插画槽三档：大（整块内容区）/ 小（内嵌面板）/ 行内（弹层一行） */
+  --ui-empty-pict: 64px;
+  --ui-empty-pict-sm: 52px;
+  --ui-empty-pict-xs: 16px;
+  --ui-empty-gap: var(--ui-sp-2);          /* 插画 / 标题 / 说明之间 */
+  --ui-empty-pad: 80px var(--ui-sp-6) 0;   /* 大档：内容区顶部留白（Finder 原型） */
+  --ui-empty-pad-sm: var(--ui-sp-6) var(--ui-sp-4);
+  --ui-empty-desc-max: 36ch;               /* 说明行宽上限（大档：整块内容区） */
+  --ui-empty-desc-max-sm: 380px;           /* 小档：内嵌面板（设置 / 传输） */
+  /* 骨架：条高 / 呼吸周期（只调不透明度，不做扫光） */
+  --ui-skeleton-h: 8px;
+  --ui-skeleton-gap: var(--ui-sp-2);
+  --ui-skeleton-dur: 1500ms;
+  /* 工具提示：延迟 / 与锚点的间距 / 箭头边长 */
+  --ui-tip-delay: 300ms;
+  --ui-tip-gap: 8px;
+  --ui-tip-arrow: 6px;
+  --ui-tip-max: 260px;
   /* 输入类控件只有两档：标准 32 / 内联 24（与按钮档位分开命名，避免组件自己写高度） */
   --ui-input-h: 32px;
   --ui-input-h-sm: 24px;

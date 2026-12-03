@@ -6,6 +6,7 @@ import {
 import { api } from '../api.js';
 import { lockFlow } from './account.js';
 import { START_MENU_APPS, pluginApps, AppIcon } from '../apps/registry.jsx';
+import EmptyState from '../components/EmptyState.jsx';
 import {
   IconSearch, IconNewFolder, IconUpload, IconInfo, IconShowDesktop, IconGear16, IconLock16,
   IconEditor, IconEye,
@@ -280,13 +281,15 @@ function StartMenuPanel() {
             <section className="sm-section">
               <div className="sm-section-title">最近使用的文件</div>
               {!recentsLoaded ? (
-                <div className="sm-empty">正在读取最近记录…</div>
+                <div className="sm-empty sm-empty-loading">正在读取最近记录…</div>
               ) : visibleRecents.length === 0 ? (
-                <div className="sm-empty">
-                  还没有最近使用的文件。
-                  <br />
-                  从「文件资源管理器」打开文件后会出现在这里。
-                </div>
+                /* 空态走共用件（xs 行内档）：与通知中心同一套尺寸，只是拼成两行居中；
+                   .sm-empty 保留（开始菜单自己的行高与缩进）。 */
+                <EmptyState
+                  size="xs"
+                  className="sm-empty"
+                  desc={<>还没有最近使用的文件。<br />从「文件资源管理器」打开文件后会出现在这里。</>}
+                />
               ) : (
                 <div className="sm-recents">
                   {visibleRecents.map((item, j) => {

@@ -32,6 +32,8 @@
        settings.css    ——       系统设置窗口（插件管理 / 外观 / 关于，本期新增）
        mobile.css      778-1097 移动端形态
        share.css       1098-1123 分享落地页
+     组件（放在应用之后：宿主类只负责摆放，共用件负责外观）
+       components.css  ——       状态件：空态 / 错误 / 骨架 / 工具提示 / Toast（R3B）
    ========================================================================== */
 
 @import './tokens.css';
@@ -52,6 +54,7 @@
 @import './apps.css';
 @import './table.css';
 @import './settings.css';
+@import './components.css';
 @import './mobile.css';
 @import './share.css';
 @import './scrollbar.css';

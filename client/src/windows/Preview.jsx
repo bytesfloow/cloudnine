@@ -6,6 +6,8 @@ import { IconChevLeft, IconChevRight } from './finder/FinderIcons.jsx';
 import ImageViewer, { useImageView, MIN_ZOOM, MAX_ZOOM } from './ImageViewer.jsx';
 import { openInEditor } from '../fsops.js';
 import DataTable from '../components/DataTable.jsx';
+import ErrorBanner from '../components/ErrorBanner.jsx';
+import Tooltip from '../components/Tooltip.jsx';
 
 // 图片缩放/旋转工具组：预览窗口底部统一操作条与移动端预览共用
 // onDownload：移动端预览把「下载」并入本工具条（旋转右侧），桌面预览窗口不用
@@ -55,7 +57,7 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
     }
   }, [path]);
 
-  if (error) return <div className="preview-error">⚠️ {error}</div>;
+  if (error) return <ErrorBanner className="preview-error" variant="block" severity="error" message={error} />;
 
   const src = api.downloadUrl(path, true);
 
@@ -135,7 +137,7 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
     ];
     return (
       <div className="preview-archive">
-        {archiveEntries?.error ? <div className="preview-error">⚠️ {archiveEntries.error}</div> : (
+        {archiveEntries?.error ? <ErrorBanner className="preview-error" variant="inline" severity="error" message={archiveEntries.error} /> : (
           <DataTable
             columns={columns}
             rows={archiveEntries || []}
@@ -153,9 +155,13 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
       loadOffice(e, src).then(setOfficeHtml).catch((err2) => setError(`无法在线预览：${err2.message}，请下载后查看`));
     }
     if (officeHtml?.error) return (
-      <div className="preview-error">⚠️ {officeHtml.error}
-        <div><button className="btn btn-small" onClick={() => window.open(api.downloadUrl(path))}>下载文件</button></div>
-      </div>
+      <ErrorBanner
+        className="preview-error"
+        variant="block"
+        severity="error"
+        message={officeHtml.error}
+        actions={<button className="btn btn-small" onClick={() => window.open(api.downloadUrl(path))}>下载文件</button>}
+      />
     );
     return <div className="preview-office" dangerouslySetInnerHTML={{ __html: officeHtml?.html || '' }} />;
   }
@@ -240,9 +246,13 @@ export default function PreviewWindow({ win }) {
     <div className="preview-window">
       {siblings?.length > 1 && (
         <div className="preview-nav">
-          <button className="tb-btn" onClick={() => nav(-1)} title="上一个"><IconChevLeft /></button>
+          <Tooltip label="上一个" placement="bottom">
+            <button className="tb-btn" onClick={() => nav(-1)} title="上一个"><IconChevLeft /></button>
+          </Tooltip>
           <span className="preview-nav-count">{(index ?? 0) + 1} / {siblings.length}</span>
-          <button className="tb-btn" onClick={() => nav(1)} title="下一个"><IconChevRight /></button>
+          <Tooltip label="下一个" placement="bottom">
+            <button className="tb-btn" onClick={() => nav(1)} title="下一个"><IconChevRight /></button>
+          </Tooltip>
         </div>
       )}
       <div className="preview-body">
