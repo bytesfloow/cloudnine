@@ -314,3 +314,123 @@
 | 冷启动 + 全新 profile | 初始化 → 登录 → Finder → 对话框 → 右键 → 深色；仅 favicon 404 |
 
 截图目录：`shots/ui-token-r2/`（gitignored）：`settings-{plugins,appearance,about}-*`、`transfers-header-*`、`desktop-rename-*`、`select-dialog-*`、`terminal-ansi-*`、`code-editor-*`、`editor-fallback-*`、`startmenu-icons-*`、`mobile-dirpicker-*`、`finder-focus-shadow-*`，均为 2×。
+
+---
+
+# R3 · 第三批 A：全站刻度、剩余 shell 与表格
+
+| 项目 | 值 |
+| --- | --- |
+| 分支 / worktree | `fix/ui-token-r3` · `C:\Users\zhl\Desktop\workspace\cn-wt\token3` |
+| 基线 | `01ad013`（R2 合并后） |
+| 代码提交 | `3c186f9`（本文与审计表状态列随后单独提交） |
+| 范围 | SHELL-12/13/16/22/27/28/29/30/32/33；APPS-05/16/17/19 |
+| 不做 | 编辑器/终端/预览/传输/插件宿主 chrome（下一批）、功能类 bug、插件内部样式 |
+
+## 12.1 新增 / 变更令牌（tokens.css）
+
+| 令牌 | 值 | 用途 |
+| --- | --- | --- |
+| `--ui-input-h` / `--ui-input-h-sm` | 32 / 24 | 输入类控件唯一两档；组件不再写 input 高度 |
+| `--ui-ctl-h` / `--ui-ctl-h-md` / `--ui-ctl-h-sm` | 32 / 28 / 24 | 按钮/控件三档；`--ui-control-sm` 旧名指向 28 |
+| `--ui-disabled-opacity` | .42 | 全站禁用态唯一透明度 |
+| `--ui-checkbox` / `--ui-checkbox-r` | 20 / 4 | 复选框 |
+| `--ui-badge-h` / `--ui-badge-fs` / `--ui-badge-lh` / `--ui-badge-r` | 16 / 10 / 16 / 8 | 徽标只保留一档 |
+| `--ui-table-head-h` / `--ui-table-row-h` / `--ui-table-fs` / `--ui-table-r` | 36 / 40 / 13 / 8 | Finder 口径数据表 |
+| `--ui-table-compact` / `-head-h` / `-row-h` / `-fs` | 0 / 28 / 32 / 12 | 紧凑表档位标记与三围；只用于压缩包内清单 |
+| `--ui-r-pill` | 999px | 胶囊/圆点；替代移动端 14/18/22 与 50% 字面量 |
+
+`--font` 改为 `var(--ui-font)`；Finder 的 `--fm-font` 也改为 `var(--ui-font)`，字体栈只有一个来源。
+
+## 12.2 13 条收口（旧 → 新 → 令牌）
+
+| # | 位置 | 旧值 | 新值 | 令牌 | 证据（`shots/ui-token-r3/`，2×） |
+| --- | --- | --- | --- | --- | --- |
+| SHELL-12 | 桌面内联重命名；输入类控件 | 22 高；35/36/24 三档 | 24；只保留 32 / 24 | `--ui-input-h` / `--ui-input-h-sm` | `shell12-desktop-rename-*-2x`、`shell12-finder-rename-*-2x` |
+| SHELL-13 | 左/右贴边窗口 | 8/16 圆角 + 外阴影 + 四边描边 | 靠屏幕边两角 0、远离屏幕边两角 16；外阴影 0；只留内侧 1px 线 | `--ui-r-window` / `--ui-window-line` | `shell13-snap-left-*-2x`；实测 `0 16 16 0 / none` |
+| SHELL-16 | 桌面图标选中 / 拖放落点 | 半透明冷蓝底、r12 | Finder 同参数实色淡底 `#E8EEFF` / `#1C2C56` + 1px 强调描边 + r10 | `--ui-selection` / `--ui-r-cell` | `shell16-desktop-select-*-2x` |
+| SHELL-22 | 桌面 / 任务栏 / 托盘徽标 | 16 / 15 / 14 三档 | 16 / 10px / 行高 16 / r8 一档 | `--ui-badge-*` | `shell22-badges-*-2x` |
+| SHELL-28 | 移动端圆角 | 13/14/15/18/22 等字面量 | 12（面板/card）/16（dock/sheet）/pill（胶囊）；移动端不再有字面量圆角 | `--ui-r-panel` / `--ui-r-window` / `--ui-r-pill` | `shell28-mobile-{home,files}-*-2x` |
+| SHELL-29 | 全域奇数 padding | 5/7/9/11/13/14/15/17/34 | 见 §12.4；清单内奇数 padding 清零 | `--ui-sp-*` + 4 栅格 | `font-*` 系列（对话框/菜单/设置/传输） |
+| SHELL-30 | 全站字体 | 外壳 Segoe UI 栈 | `--ui-font`（Finder 栈），外壳与 Finder 同栈 | `--ui-font` | `font-*-{light,dark}-{before,after}-2x`（12 界面） |
+| SHELL-32 | 复选框 | 15×15 原生 | 20×20 r4；选中强调色实块 + 白勾 | `--ui-checkbox*` | `shell32-extract-{checked,unchecked}-*-2x` |
+| SHELL-33 | 登录 / 初始化 | emoji + 直角主按钮 | 线性矢量头像；`btn btn-primary` 32/r6；卡片 `--ui-menu` + `--ui-shadow-menu` | `--ui-menu` / `--ui-shadow-menu` | `font-login-*-{before,after}-2x` |
+| SHELL-27 | 模态遮罩 | 遮罩 15000 压住任务栏 | 遮罩 9000 < 任务栏 10000；任务栏不压暗、可点 | 层级（见 §12.6） | `font-dialog-newfolder-*-2x`、`probe-modal-taskbar` |
+| APPS-05 | 应用控件高度 | 24/26/28/29.5/30/32/35/36 | 32 / 28 / 24 三档（映射见 §12.3） | `--ui-ctl-h*` | `apps05-transfers-*-2x`、`font-info-*-2x` |
+| APPS-16 | 禁用态 | 主按钮保留灰填充 | 透明底 + 同源文字 + opacity .42；主按钮不保留填充 | `--ui-disabled-opacity` | `apps16-trash-disabled-*-2x`；实测两按钮 `bg transparent / .42` |
+| APPS-17 + 19 | 全局表格 / Finder 单选行 | 25.5/27/11.5；选中行缺上边 | 表头 36 / 行 40 / 13 / r8 / hover/选中/排序；选中行四边 1px | `--ui-table-*` / `--ui-table-compact-*` | `app17-finder-list-selected-*-2x`、`app17-archive-table-*-2x`、`app17-shares-table-*-2x` |
+
+> SHELL-16 的空间层例外：整屏拖放 / 框选仍用半透明叠层（覆盖整张壁纸，改实色会变成整屏白块）；图标卡片自身的选中 / 落点已是 `--ui-selection` 实色 + r10。
+
+## 12.3 APPS-05 控件高度映射
+
+| 档位 | 控件 | 旧值 → 新值 | 理由 |
+| --- | --- | --- | --- |
+| 32 | 按钮 `.btn`、对话框动作、登录主按钮、搜索/地址框 | 28/35/36 → 32 | 主操作与输入需要最大点击面，和 Finder 工具按钮同档 |
+| 28 | `.btn-small`（传输头部、设置插件行、分享操作、预览底栏、编辑器状态栏） | 24/26 → 28 | 密集工具条要矮一档，但仍需容纳 12px 文字与 16px 图标 |
+| 24 | 内联重命名、`.winmenu-btn`、状态栏格式 chip、终端标签菜单、搜索清除 | 18/22/26 → 24 | 嵌在 32/36 行内的“行内控件”，不能撑高宿主行 |
+| 32 | 列表/菜单行 | 36 保留 | 行不是控件；36 是 Finder 行高，不改 |
+| 34 | 任务栏固定应用磁贴 | 34 保留 | 任务栏 touch target，不属于应用控件 |
+| 22 | Finder 面包屑胶囊 | 22 保留（deferred） | Finder 基准的内联子元素；改 24 会动工具栏像素锁 |
+| 38/44 | 移动端触控目标 | 保留 | HIG 触控最小尺寸，不套桌面三档 |
+
+## 12.4 SHELL-29 奇数 padding 改动清单
+
+所有 `5/7/9/11/13/14/15/17/34` 的 padding 已清零；主要改动：
+
+- 按钮/输入：`.btn-small` `0 9 → 0 8`；登录卡输入 `8 10 → 0 10`（高度 32）；分享页密码输入 `9 12 → 0 12`；移动端对话框输入 `9 11 → 0 12`。
+- 对话框/菜单：`.dialog` `20 22 → 20 24`；`.notification` `12 14 → 12 16`；`.dropdown-sep` `5 4 → 4`；子菜单箭头 `padding-left 14 → 16`；`.fm-mi-head` `6 10 2 → 4 10`。
+- 开始菜单：`.sm-search` `14 16 8 → 16 16 8`；`.sm-app` `10 4 9 → 10 4 8`；`.sm-recent/.sm-result/.sm-plugin-app` `7/9 → 8`；`.sm-footer` `10 14 → 10 16`。
+- 设置：`.set-nav-item` `7/9/7/13 → 0 10 0 12`；`.plug-status` `7 10 → 8 10`；`.plug-invalid-block` `9 11 → 8 12`；`.plug-perm` `1 7 → 1 8`。
+- 传输/分享/磁盘：`.head-count/.tr-chip` `1 7 → 1 8`；`.share-status` `2 9 → 2 8`；`.shares-window` `12 14 → 12 16`；`.disk-window` `14 16 → 16`；`.disk-card` `13 → 12`；`.empty-hint` `22 14 → 20 16`。
+- 预览/简介：`.preview-actions` `7 → 8`；`.md-render` `14 18 → 16 20`；`.info-window` `14 16 → 16`；`.preview-*` 旧表格单元格 5×9 随 §12.7 删除。
+- 登录：`.auth-card` `34 30 → 32`；`.auth-*` 字号归 12/13/20 档；`.strength` 条 `34 → 32`。
+- 终端/编辑器：`.term-tabs` `5 12 → 4 12`；`.term-new-tab` `4 9 → 4 8`；`.term-status` `6 14 → 6 16`；`.editor-winmenu` `3 8 → 4 8`；`.editor-fallback` 横向 `18 → 16`；`.editor-fmt-chip` `4 9 → 0 8` 并落 24 高。
+- 任务栏/窗口/浮层：`.tb-win-tip` `5 9 → 4 8`；`.disk-row` `7 8 → 8`；`.winmenu-btn` `0 9 → 0 8`；`.alt-tab` `14 → 16`；`.alt-tab-item` `9 10 → 8 10`；`.np-*` `38 24 15 → 40 24 16`、`10 12 11 → 10 12 12`；`.share-page` `40 14 → 40 16`。
+- 移动端：`.m-back` `12 14 12 4 → 12 16 12 4`；`.m-toolmenu` `5 → 4`、行 `10 11 → 10 12`；`.m-search` `7 10 → 8 12`；`.m-row` `11 12 → 12`；`.m-cell` `14 6 12 → 12 6`；`.m-termkeys` `7 → 8`；`.m-setrow` `10 13 → 10 12`；`.action-sheet` 行 `13 15 → 12 16`；`.dp-*` `13/34 → 12/32`；移动端预览按钮 `7/9/11 → 8/12/16`。
+
+未改（不在清单、且属 Finder/任务栏像素锁）：Finder 工具栏底内边距 10、菜单面板 6、任务栏 0 16、侧栏 12 10、行高 36/40。没有因“会改变布局骨架”而跳过的清单项。
+
+## 12.5 SHELL-30 字体栈结论
+
+- 本机实际平台字体（CDP `CSS.getPlatformFontsForNode`）：**Noto Sans SC**（Regular/Medium/Bold），Finder 标题、工具栏、状态栏一致。旧外壳拉丁字为 **Segoe UI Variable Display**，中文回落 Microsoft YaHei；新栈中英文都由 Noto Sans SC 渲染。
+- 13px 画布实宽变化（`font-widths.json`）：拉丁 **+3.4% ~ +8.9%**（Settings +4.5%、New Folder +6.3%、Download +6.9%、Transfer +8.9%、小写字母 +6.7%、数字 +6.2%）；纯中文 **0%**（新建文件夹/设置/取消/主目录/回收站均等宽）；含扩展名的「欢迎.txt」+1.6%。
+- DOM 实测（12 个界面、亮/暗各一遍，见 `font-stats.json`）：新增溢出 **0**、新增错行（文本行数增加）**0**、页面横向溢出 **0**（`docW = innerW = 1440`）。文本行盒在未显式设 line-height 的 13px 文本上由 17 变 19（Noto 的字体行盒更高），但所有宿主容器有固定高度/最小高度，未改变工具栏 32、菜单行 36、表格行 40、窗口标题 48。
+- 12 个界面：登录、桌面选中、Finder 图标、Finder 列表、开始菜单、桌面右键菜单、设置-插件、设置-外观、新建文件夹对话框、简介、传输、分享管理；另加压包预览与 720 窄窗。四大窗口（Finder/设置/对话框/菜单）有 before/after 成对图。
+- 唯一可见的排版变化：设置-插件空态说明段因拉丁词宽变化，第二行断点从「桌面 / 面和开始菜单里」变为「桌面 / 和开始菜单里」；仍为两行、无裁切。结论：**字宽变化不影响对齐/不撞破宽度**；仅自然段断点可能移动。
+
+## 12.6 SHELL-27 实测层级表
+
+| 层 | z-index | 说明 |
+| --- | --- | --- |
+| 窗口 | 1–N（本次实测 11） | store 的 `zTop` 从 1 递增 |
+| 通知栈 | 9990 | 低于任务栏 |
+| 对话框遮罩 | **9000** | 高于全部窗口、低于任务栏；任务栏不被压暗 |
+| 任务栏 | 10000 | 遮罩之上，保持可点 |
+| 托盘弹层 | 10001 | 任务栏子层 |
+| 开始菜单 | 10002 | 任务栏子层 |
+| Alt+Tab | 10050 | 键盘浮层 |
+| 右键菜单 / 吸附预览 | 12000 | 最高交互层 |
+
+实测：对话框打开时 `elementFromPoint` 在任务栏中心命中 `.tb-windows`；点击时钟能打开托盘弹层且对话框仍在。背景只对 `.desktop` 的直接子节点设 `inert`（任务栏除外），Tab 仍被对话框焦点 trap 锁在 `[role=dialog]` 内。
+
+## 12.7 表格口径
+
+- 标准表（Finder 列表、分享管理、CSV、简介/关于）：表头 36 / 行 40 / 13px / r8；表头 12/500 + 排序箭头；hover `--ui-hover`；选中 `--ui-selection` + 四边 `--ui-selection-line`。
+- 紧凑表：`--ui-table-compact-*`（28 / 32 / 12），只用于**压缩包内清单**这种“条目多、以扫读为主”的场景；其他表格不再使用。
+- 组件：`client/src/components/DataTable.jsx` + `client/src/styles/table.css`；分享管理用 `layout="auto"`（操作列 4 个 28 高按钮不换行），其余用固定列宽。
+- APPS-19：Finder `.sel-top.sel-bot` 恢复 `border-top-color: var(--fm-sel-line)`；实测四边均为 `rgb(47,107,255)`、行高 40、r8。
+
+## 12.8 验收
+
+| 项 | 结果 |
+| --- | --- |
+| fast | **626/626**（core 531 + dev-plugin 36 + openwith 59） |
+| finder-toolbar | **210/210** |
+| desktop | **69/69** |
+| 字体 12 界面 | 新增溢出 0 / 新增错行 0 / 页面横向溢出 0 |
+| 720 窄窗 | Finder 列表 `contentScroll = clientWidth = 498`；压缩包预览窗 720 时表格 `wrapClient = wrapScroll = 694`，长路径省略不撑破 |
+| 冷启动 + 全新 profile | 仅 favicon 404；无 JS 运行时错误 |
+| 构建 | `vite build` 通过（minified；CSS 中 `backdrop-filter` 0 处） |
+
+截图目录：`shots/ui-token-r3/`（gitignored；全部 2×）。原始统计：`shots/ui-token-r3/{font-stats,font-widths,metrics,mobile-stats,narrow-table}.json`。
