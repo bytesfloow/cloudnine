@@ -1,0 +1,752 @@
+{
+  "meta": {
+    "repo": "/mnt/c/Users/zhl/Desktop/workspace/cloudnine",
+    "commit": "3150563（main，merge: 内置插件随部署刷新）",
+    "date": "2026-12-03",
+    "build": "client/dist 生产构建（2026-12-03 15:03，晚于本提交样式文件；vite dev 5174 被并行外壳审计占用，因此由后端 8792 直接服务 dist）",
+    "service": "临时实例 PORT=8792；DATA_DIR=%TEMP%\\cn-apps-audit\\data；FILE_ROOT=%TEMP%\\cn-apps-audit\\files；PLUGINS_DIR 同上；未触碰 8480/5173/server/data",
+    "browser": "agent-browser 0.43.0 + 本机 Chrome（headless，CDP）",
+    "viewport": "1440×900 / 1280×800 / 1024×768 @ deviceScaleFactor 2；Finder 窗口另拖到 720 宽（终端 680）；最大化 1440×852、还原 1160×720",
+    "themes": "浅色 / 深色各一遍（任务栏右侧主题按钮切换，html[data-theme] 实测）",
+    "data": "根目录 10 项 + 图片 3 项 + 项目资料 25 项（24 个文件 + 1 个子目录）+ 回收站 5 项（后清空）+ 空目录 + 超长中英文名 + 归档示例.zip + 1GB/6GB 上传源",
+    "boundary": "只读审计，未改产品代码；临时数据与日志都在 %TEMP%\\cn-apps-audit；shots/ 与 *.log 不提交",
+    "overlapNote": "外壳配色/标题栏/视口回收/模态焦点/对话框规格/主按钮对比度/菜单材质/重命名输入/三级文字对比度已由 shell.md 编号覆盖。本报告只保留应用内容区的独立证据，并在第 6 节列出交叉引用，避免双计。"
+  },
+  "baseline": {
+    "finder": {
+      "surface": "#F4F1EC",
+      "surfaceDark": "#23211D",
+      "title": "#EFEBE4",
+      "titleDark": "#2A2723",
+      "bar": "#EDE9E2",
+      "barDark": "#2A2723",
+      "sidebar": "#E8E4DC",
+      "sidebarDark": "#252320",
+      "content": "#F8F6F2",
+      "contentDark": "#1C1B18",
+      "foot": "#EFEBE4",
+      "footDark": "#2A2723",
+      "flyout": "#FFFCF8",
+      "flyoutDark": "#2E2B26",
+      "stroke": "#DDD8CF",
+      "strokeDark": "#3A3630",
+      "stroke2": "#C9C3B8",
+      "stroke2Dark": "#524D45",
+      "text": "#1C1915",
+      "textDark": "#F3F0EA",
+      "text2": "#5E594F",
+      "text2Dark": "#B4AFA6",
+      "text3": "#8A847A",
+      "text3Dark": "#8A847A",
+      "accent": "#2F6BFF",
+      "accentDark": "#5B8AFF",
+      "accentSolid": "#2C66FA",
+      "accentSolidDark": "#5B8AFF",
+      "accentSoft": "#E8EEFF",
+      "accentSoftDark": "#1C2C56",
+      "sel": "#E8EEFF",
+      "selDark": "#1C2C56",
+      "hover": "rgba(28,25,21,.055)",
+      "hoverDark": "rgba(243,240,234,.06)",
+      "radiusCtl": "6px",
+      "radiusMd": "10px",
+      "radiusWin": "16px",
+      "font": "Source Han Sans SC / Noto Sans SC / PingFang SC / Microsoft YaHei，13px",
+      "titlebar": "48px；标题 16px/600 左对齐 + 22px 图标；控制 28×28 r8",
+      "toolbar": "43px（含 10px 下内距）；按钮 32 高 / r6；主按钮 32/r6/14px/500",
+      "search": "200×32，r6，#F8F6F2，边框 #DDD8CF，focus 3px #E8EEFF",
+      "list": "行 40 高 / r8；列头 36 高 / 12px/500；hover rgba(28,25,21,.055)；选中 #E8EEFF + 1px #2F6BFF",
+      "empty": "64px 插画；标题 16px/600；说明 13px；按钮 32/r6/14",
+      "status": "36px，12px，#5E594F"
+    },
+    "global": {
+      "surface": "#FFFFFF",
+      "surfaceDark": "#202020",
+      "bar": "#F3F3F3",
+      "barDark": "#2B2B2B",
+      "sidebar": "#F7F7F7",
+      "sidebarDark": "#242424",
+      "line": "#E5E5E5",
+      "lineDark": "#3A3A3A",
+      "text": "#1B1B1B",
+      "textDark": "#E7E7E7",
+      "text2": "#5A5A5A",
+      "text2Dark": "#A6A6A6",
+      "text3": "#6F6F6F",
+      "text3Dark": "#949494",
+      "accent": "#0A7CFF",
+      "accentDark": "#0A6EE0",
+      "accentSoft": "rgba(10,124,255,.12)",
+      "accentSoftDark": "rgba(10,110,224,.18)",
+      "radiusWin": "8px",
+      "radiusCtl": "4px",
+      "font": "Segoe UI Variable Display / Segoe UI / system-ui / Microsoft YaHei，13px",
+      "titlebar": "39px；标题 13px/600 居中；控制 46×39 直角",
+      "btn": "12.5px；padding 5×12；r4；主按钮 #0A7CFF；危险 #C42B1C",
+      "input": "13px；r4；边框 #E5E5E5；对话框输入 35 高；Info 输入 26 高",
+      "dialog": "420/520 宽；r8；padding 20；h3 15px；按钮 28/r4/12.5；输入 35/r4",
+      "menu": "rgba(255,252,248,.86) + blur(14px) saturate(1.15)；r12；行 36；Segoe UI 13",
+      "table": "12px；行 27 高；表头 25.5 高 / 11.5px；padding 5×9；无 hover/选中/排序",
+      "empty": "13px/600 标题；11.5px 说明；r8 虚线框；按钮 24/r4/12",
+      "status": "无统一状态栏",
+      "editor": "内容 #FFFFFF / #282C34（oneDark）；gutter #F5F5F5；状态栏 33h；按钮 24/r4；标题栏 39/r8",
+      "terminal": "xterm #FFFFFF/#1F1F1F；fg #1B1B1B/#E8E8EC；cursor #0A7CFF/#5BE07F；selection rgba(10,124,255,.28) / rgba(110,170,255,.34)；标签 32h，active 27h r8",
+      "preview": "nav 32h；actions 39h；按钮 24/r4/12px；棋盘格 var(--hover) on #FFF；窗口 8r",
+      "plugin": "宿主窗口 #FFFFFF/#202020，r8，39h；iframe #FFFFFF（JSON）/ #F3F3F3（MD/Todo）；插件按钮 12.5/r4/29.5",
+      "transfers": "空态 686×145，r8 虚线；标题 13/600；说明 11.5；按钮 24/r4/12；卡片 686×68 r8 #FAFAFA；名称 12.5/600；进度条 6h",
+      "settings": "侧栏 172；项 30/r4；选项 30/r4/12.5；内容 #FFFFFF/#202020",
+      "info": "400×480；r8；h3 14px；输入 26/r4/12；checkbox 13–15 原生；按钮 26/r4/12",
+      "sharesDetail": "对话框/表单：select 35/r4/#E5E5E5；checkbox 15 原生；按钮 28/r4/12.5"
+    },
+    "contrast": {
+      "finderHeader": "3.44:1（#8A847A on #F8F6F2，12px；暗色 4.33:1）",
+      "finderText2": "6.45:1（#5E594F on #F8F6F2）",
+      "globalPrimary": "3.93:1（#FFFFFF on #0A7CFF，12.5px）；Finder 主按钮 4.79:1（#FFFFFF on #2C66FA）",
+      "editorGutter": "3.86:1（#7D8799 on #282C34）；亮色 4.82:1（#6C6C6C on #F5F5F5）"
+    }
+  },
+  "surfaceMatrix": [
+    {
+      "surface": "Finder（基准）",
+      "contentBg": "#F8F6F2 / #1C1B18",
+      "windowRadius": "16px",
+      "titlebar": "48px",
+      "control": "32 / r6",
+      "font": "Source Han Sans 13",
+      "verdict": "基准"
+    },
+    {
+      "surface": "编辑器",
+      "contentBg": "#FFFFFF / #282C34（oneDark）",
+      "windowRadius": "8px",
+      "titlebar": "39px",
+      "control": "24 / r4（状态栏按钮）",
+      "font": "Segoe UI + 13px mono",
+      "verdict": "内容、gutter、状态栏均未接 --fm-*；oneDark 自成一套"
+    },
+    {
+      "surface": "终端",
+      "contentBg": "#FFFFFF / #1F1F1F（xterm）",
+      "windowRadius": "8px",
+      "titlebar": "39px",
+      "control": "标签 27 / r8，菜单 22 / r4",
+      "font": "Segoe UI 13；Cascadia Mono 13",
+      "verdict": "画布白/黑 + 标签灰白，与暖纸内容和 6px 控件不同"
+    },
+    {
+      "surface": "图片预览",
+      "contentBg": "#FFFFFF + 冷灰棋盘 / 工具条 #F3F3F3/#2B2B2B",
+      "windowRadius": "8px",
+      "titlebar": "39px",
+      "control": "24 / r4；nav 32；actions 39",
+      "font": "Segoe UI 12",
+      "verdict": "底栏比 Finder 工具栏矮 4px，按钮小 8px"
+    },
+    {
+      "surface": "插件窗口（宿主）",
+      "contentBg": "#FFFFFF / #202020；iframe #FFFFFF 或 #F3F3F3",
+      "windowRadius": "8px",
+      "titlebar": "39px",
+      "control": "插件按钮 29.5 / r4",
+      "font": "Segoe UI 12.5（插件读宿主令牌）",
+      "verdict": "宿主 chrome 与 Finder 不同；插件内部是插件自有"
+    },
+    {
+      "surface": "传输",
+      "contentBg": "#FFFFFF / #202020",
+      "windowRadius": "8px",
+      "titlebar": "39px",
+      "control": "24 / r4",
+      "font": "Segoe UI 13",
+      "verdict": "空态和卡片均按全局 Fluent，不是 Finder 空态/卡片"
+    },
+    {
+      "surface": "设置",
+      "contentBg": "#FFFFFF / #202020",
+      "windowRadius": "8px",
+      "titlebar": "39px",
+      "control": "30 / r4",
+      "font": "Segoe UI 12.5",
+      "verdict": "侧栏 30/4 vs Finder 36/8；内容区冷白"
+    },
+    {
+      "surface": "简介（Info）",
+      "contentBg": "#FFFFFF / #202020",
+      "windowRadius": "8px",
+      "titlebar": "39px",
+      "control": "输入 26 / r4；按钮 26 / r4",
+      "font": "Segoe UI 13；Cascadia Mono 12",
+      "verdict": "长名溢出；控件比 Finder 小 6px"
+    },
+    {
+      "surface": "全局对话框",
+      "contentBg": "#FFFFFF / #2B2B2B",
+      "windowRadius": "8px",
+      "titlebar": "无独立标题",
+      "control": "28 / r4；输入 35 / r4",
+      "font": "Segoe UI 12.5/13",
+      "verdict": "Finder 内删除/清空确认也走这一套"
+    },
+    {
+      "surface": "Finder 菜单 / 全局右键菜单",
+      "contentBg": "#FFFCF8（不透明）/ #2E2B26 与 rgba(255,252,248,.86)+blur14",
+      "windowRadius": "12px",
+      "titlebar": "行 36",
+      "control": "行 36 / r8",
+      "font": "Source Han 13 vs Segoe 13",
+      "verdict": "同一菜单语义，两种材质与字体"
+    }
+  ],
+  "issues": [
+    {
+      "id": "APPS-01",
+      "surface": "图片预览 · 底部操作条「用编辑器打开」",
+      "category": "功能 / 数据风险",
+      "severity": "P1",
+      "summary": "图片预览的「用编辑器打开」把 PNG 当文本打开，编辑器显示乱码且「保存」可用，存在误保存破坏原图的风险。",
+      "measured": "点击后新开一个 800×560 Editor，标题同为「示例图片.png」；CodeMirror 正文以 PNG 文件头（89 50 4E 47）与 IHDR / IDAT 乱码开头，状态栏显示 png · 441 KB；「保存」按钮可用。",
+      "baseline": "非文本文件不应进入内置编辑器；宿主已有 TEXT_EDITABLE()（仅 code/text）和「非文本文件不进内置编辑器」的约束。",
+      "repro": "打开 Finder → 图片 → 双击 示例图片.png → 点底栏「用编辑器打开」→ 观察乱码与保存按钮。亮/暗一致。",
+      "screenshots": [
+        "31-imageviewer-light-1440.png",
+        "32-image-open-in-editor-light.png"
+      ],
+      "source": "client/src/windows/Preview.jsx:224-247（openInEditor 无条件传给所有类型）；client/src/windows/Editor.jsx 的 read 路径；store.js:192 TEXT_EDITABLE",
+      "fix": "openInEditor 只在 TEXT_EDITABLE(path) 时显示/可用；图片底栏改为「在预览中打开」或直接隐藏此按钮；Editor 入口同时加类型守卫。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-02",
+      "surface": "传输 · 上传队列（>4GB 文件）",
+      "category": "功能 / 状态",
+      "severity": "P1",
+      "summary": "超过 4GB 的上传被服务端 413 拒绝后，客户端无限重试、0% 永不结束，且「取消」无效、不显示错误。",
+      "measured": "6GB mega-upload.zip：transfer-item 持续 t-uploading，0 B / 6.0 GB；网络面板 25 秒内连续 POST /api/upload/init 413；点「取消」3 秒后仍 t-uploading；无错误通知。1GB 文件正常完成（100%）。",
+      "baseline": "服务端 MAX_UPLOAD_MB=4096，应在入队前拦截并提示「超过 4096 MB」；失败应进入 t-error 并给出错误文案；取消应立即停止。",
+      "repro": "传输窗口 → 选择文件 → 选 6GB zip；观察 0% 与网络 413；点取消后再观察。",
+      "screenshots": [
+        "43-transfers-progress-light.png",
+        "46-transfers-paused-light.png",
+        "47-transfers-progress-light.png",
+        "48-transfers-oversize-error-light.png",
+        "49-transfers-canceled-light.png",
+        "evidence-upload-413.log"
+      ],
+      "source": "client/src/transfers.js:100-153（重试把 _tries 写在旧对象上，get(id) 取回的新对象没有 _tries；cancel 后仍递归 runItem）；server/src/config.js:46；server/src/transfer.js:59-60",
+      "fix": "入队前按 /api/about 或配置校验 size；把 _tries/status 放进 store 对象并每轮读取；取消/失败先判状态再递归；把 413 文案落到 t-error + notify。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-03",
+      "surface": "编辑器 / 终端 / 图片预览 / 插件 / 传输 / 设置 / 简介 的内容区",
+      "category": "一致性（配色 / 材质）",
+      "severity": "P1",
+      "summary": "所有非 Finder 应用的内容区仍继承 base.css 的 Fluent 冷白/冷灰；Finder 内容是暖纸色，同屏像两个产品。",
+      "measured": "内容区亮/暗：Editor #FFFFFF/#282C34（oneDark）；Terminal #FFFFFF/#1F1F1F；Preview 工具条 #F3F3F3/#2B2B2B；Plugin iframe #FFFFFF 或 #F3F3F3/#202020；Transfers/Settings/Info #FFFFFF/#202020 ↔ Finder #F8F6F2/#1C1B18。强调蓝 #0A7CFF vs #2F6BFF；圆角 8 vs 16；控件 24–30 vs 32；字体 Segoe UI vs Source Han Sans。",
+      "baseline": "Finder 的所有表面（窗口、标题栏、工具栏、侧栏、内容、状态栏、浮层）都只读 --fm-*；全局窗口只读 --win-bg/--bar-bg/--panel-bg/--line/--accent。",
+      "repro": "亮色下并排打开 Finder + 编辑器 + 终端 + 图片预览 + 插件；切深色重复；读取各自内容区 computed background。",
+      "screenshots": [
+        "25-terminal-light-1440.png",
+        "31-imageviewer-light-1440.png",
+        "51-plugin-json-light-1440.png",
+        "53-plugin-md-light-1440.png",
+        "54-plugin-todo-light-1440.png",
+        "57-settings-appearance-light.png",
+        "59-info-light-1440.png",
+        "63-terminal-dark-1440.png",
+        "64-imageviewer-dark-1440.png"
+      ],
+      "source": "client/src/styles/base.css:61-235（全局 --win-bg/--bar-bg/--accent/--font）；client/src/styles/finder.css:19-64（--fm-* 只作用于 .finder-win）；window.css:2-28",
+      "fix": "把 Finder 的六层表面色提升为全局语义令牌（或反向把 --win-bg/--bar-bg/--panel-bg/--line/--accent 指向 --fm-* 同值），先改窗口/面板/工具条，再改控件；终端画布可保留深色对比，但工具条/标签/菜单应与宿主一致。",
+      "overlap": "与 SHELL-01/02/03 同根因；本条只记录应用内容区的实测值与派活拆分。"
+    },
+    {
+      "id": "APPS-04",
+      "surface": "Finder 内确认框（移入回收站 / 彻底删除 / 清空回收站）",
+      "category": "一致性（控件 / 危险色）",
+      "severity": "P2",
+      "summary": "Finder 自己的危险确认框仍是全局 Fluent：白底 r8、Segoe UI、28/r4 按钮；Finder 的暖纸面板和 32/r6 按钮在这层完全缺席。",
+      "measured": "对话框 420×131，#FFFFFF（暗 #2B2B2B），r8，padding 20，h3 15px，正文 13px；按钮 28 高 / r4 / 12.5px；危险按钮 #C42B1C；Finder 菜单危险项 #C43C2C；Finder 面板 #F4F1EC r16、按钮 32/r6/14、字体 Source Han。",
+      "baseline": "若 Finder 是唯一基准，危险确认框应使用 --fm-flyout / --fm-r-md(10) 或 r12、--fm-font、32/r6 按钮、--fm-danger #C43C2C。",
+      "repro": "Finder 选中文件 → Delete → 量 .dialog；回收站 → 彻底删除 / 清空；亮/暗各一遍。",
+      "screenshots": [
+        "10-finder-delete-dialog-light.png",
+        "11-finder-delete-dialog-2x.png",
+        "12-finder-dialog-buttons-2x.png",
+        "19-finder-delete-dialog-dark.png",
+        "35-trash-delete-confirm-light.png",
+        "36-trash-empty-confirm-light.png"
+      ],
+      "source": "client/src/styles/overlays.css:49-61；client/src/styles/base.css:244-260；Dialogs 挂在 App 根节点，Finder 的 `.finder-win .btn` 作用域覆盖不到",
+      "fix": "给 Dialog 加 Finder 作用域（在 Finder 内打开时套 .finder-win 主题），或把全局 dialog 表面/按钮统一到 Finder 规格；危险色二选一并对齐。",
+      "overlap": "与 SHELL-09 重叠；本条补 Finder 内证据与危险色差异。"
+    },
+    {
+      "id": "APPS-05",
+      "surface": "应用控件刻度（按钮 / 输入 / 标签 / 选项）",
+      "category": "一致性（控件规格）",
+      "severity": "P2",
+      "summary": "同一套系统里出现 6 档控件高度、3 档圆角和 4 档字号；用户在不同窗口学到的“按钮大小”不一致。",
+      "measured": "高度：Finder 32；插件 29.5；设置 30；对话框 28；编辑器/预览/传输 24；Info 输入 26；Share 输入 35。圆角：Finder 6；全局 4；窗口 8；菜单 12；Finder 窗口 16。字号：11.5 / 12 / 12.5 / 13 / 14。",
+      "baseline": "Finder 控件 32 高 / r6；主按钮 14px/500；搜索 32/r6；列表行 40；菜单行 36。",
+      "repro": "分别量 Finder 新建、编辑器状态栏、预览底栏、插件主按钮、传输空态按钮、设置选项、查 share 对话框输入/按钮。",
+      "screenshots": [
+        "22-editor-dark-statusbar-2x.png",
+        "31-imageviewer-light-1440.png",
+        "40-transfers-empty-light.png",
+        "51-plugin-json-light-1440.png",
+        "57-settings-appearance-light.png",
+        "59-info-light-1440.png",
+        "81-share-dialog-light.png",
+        "93-share-dialog-form-2x.png"
+      ],
+      "source": "finder.css:116-145；editor.css:48-70；preview.css:11-25；apps.css:12-45；settings.css:136-143；overlays.css:49-61；base.css:232-260",
+      "fix": "定义 3 档：32（主/工具）、28（紧凑/列表操作）、24（状态栏 icon）；输入统一 32/r6；圆角只保留 4（行内）/6（控件）/10（卡片）/16（窗口）。",
+      "overlap": "与 SHELL-10/12 部分重叠；本条覆盖编辑器/预览/插件/传输的应用内控件。"
+    },
+    {
+      "id": "APPS-06",
+      "surface": "深色内容区（Finder / Editor / Terminal / 全局窗口）",
+      "category": "一致性（配色）",
+      "severity": "P2",
+      "summary": "深色下同屏出现三到四档近黑：Finder #1C1B18、全局 #202020、终端 #1F1F1F、编辑器 oneDark #282C34；工具条也有 #2A2723 与 #2B2B2B 两档。",
+      "measured": "Finder 内容 #1C1B18、标题/工具条 #2A2723；全局窗口 #202020、标题/工具条 #2B2B2B；终端 #1F1F1F；编辑器 #282C34；预览工具条 #2B2B2B。圆角 16 vs 8。",
+      "baseline": "深色 Finder 用 #1C1B18/#2A2723 暖黑；全局用 #202020/#2B2B2B 冷黑；终端/编辑器各自再偏一档。",
+      "repro": "深色下并排打开 Finder、编辑器、终端、设置；读 .finder-win/.finder-content、.window、.cm-editor、.xterm 背景。",
+      "screenshots": [
+        "18-finder-dark-list-1440.png",
+        "20-editor-dark-1440.png",
+        "60-multiwindow-dark-1440.png",
+        "62-plugin-todo-dark-1440.png",
+        "63-terminal-dark-1440.png",
+        "64-imageviewer-dark-1440.png"
+      ],
+      "source": "base.css:162-220；finder.css:49-64；Terminal.jsx termTheme；Editor.jsx oneDark；preview.css",
+      "fix": "统一深色表面为 Finder 的暖黑两档；终端画布可以保留深色但工具条/标签/菜单回到同一档；oneDark 只保留语法色，背景/行号/边框改为宿主令牌。",
+      "overlap": "与 SHELL-01 同根因；本条补终端/编辑器两处独有的第三、第四档黑。"
+    },
+    {
+      "id": "APPS-07",
+      "surface": "编辑器（记事本 / CodeMirror）",
+      "category": "一致性（内容区 / 工具条 / 状态栏）",
+      "severity": "P2",
+      "summary": "编辑器亮色是纯白 + 浅灰 gutter、深色是 oneDark #282C34；状态栏 33px、按钮 24/r4，和 Finder 的暖纸内容、36px 状态栏、32/r6 按钮完全不同。",
+      "measured": "亮色 .cm-editor #FFFFFF、gutter #F5F5F5、状态栏 #F3F3F3 33h；深色 .cm-editor #282C34、gutter #282C34、状态栏 #2B2B2B 33h；按钮 24/r4/12；标题栏 39/r8；字体 Segoe UI；Finder 内容 #F8F6F2/#1C1B18、状态栏 36、按钮 32/r6、字体 Source Han 13。",
+      "baseline": "Finder 内容 #F8F6F2 / #1C1B18；工具栏/状态栏 #EDE9E2 / #2A2723；按钮 32/r6；字体 Source Han Sans 13。",
+      "repro": "Finder 双击 main.js → 量 .cm-editor/.cm-gutters/.editor-statusbar/.editor-statusbar .btn；亮/暗各一遍。",
+      "screenshots": [
+        "20-editor-dark-1440.png",
+        "21-editor-dark-window-2x.png",
+        "22-editor-dark-statusbar-2x.png",
+        "23-editor-light-1440.png",
+        "24-editor-dirty-light.png",
+        "67-editor-empty-dark.png",
+        "84-editor-720w-light.png"
+      ],
+      "source": "client/src/styles/editor.css:1-70；client/src/windows/Editor.jsx（oneDark）；base.css 全局按钮",
+      "fix": "CodeMirror theme 读 --fm-*（背景/当前行/选区/gutter/边框），状态栏 36h、字号 12、按钮 32/r6/14；保留 mono 字体做正文。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-08",
+      "surface": "终端（xterm 画布 / 标签 / 右键菜单）",
+      "category": "一致性（内容区 / 工具条）",
+      "severity": "P2",
+      "summary": "终端亮色是纯白画布、深色是 #1F1F1F，标签 27/r8、菜单 22/r4，仍是全局 Fluent 几何；与 Finder 的暖纸工具栏/32 控件不一致。",
+      "measured": "xterm bg #FFFFFF/#1F1F1F，fg #1B1B1B/#E8E8EC，cursor #0A7CFF/#5BE07F，selection rgba(10,124,255,.28)/rgba(110,170,255,.34)；tabs 32h，active 27h r8；标题栏 39/r8；右键菜单 200×86，rgba(255,252,248,.86)+blur14，r12，13px Segoe。",
+      "baseline": "Finder 内容 #F8F6F2/#1C1B18；工具条 43h；控件 32/r6；菜单 #FFFCF8 不透明、13px Source Han。",
+      "repro": "任务栏打开终端 → 量 .xterm/.term-tab.active/.term-tab-menu；右键终端 → 量 .context-menu；亮/暗各一遍。",
+      "screenshots": [
+        "25-terminal-light-1440.png",
+        "94-terminal-tabs-2x.png",
+        "26-terminal-command-light.png",
+        "27-terminal-selection-light.png",
+        "28-terminal-contextmenu-light.png",
+        "63-terminal-dark-1440.png"
+      ],
+      "source": "client/src/styles/terminal.css:1-40；client/src/windows/Terminal.jsx termTheme；base.css term tokens",
+      "fix": "标签栏/菜单回到 32/r6 和 Finder 字体；xterm 背景/光标/选中用 --fm-content/--fm-accent/--fm-accent-soft 的实色；ANSI 调色板另立令牌。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-09",
+      "surface": "图片预览（缩放条 / 适应 / 旋转 / 下载 / 复制路径）",
+      "category": "一致性（工具栏 / 卡片）",
+      "severity": "P2",
+      "summary": "图片预览底栏 39px、按钮 24/r4/12、缩放值 12px；背景棋盘格用冷灰 --hover 叠白，和 Finder 的暖纸内容、32/r6/14 按钮不一致。",
+      "measured": ".preview-nav 32h #F3F3F3/#2B2B2B；.preview-actions 39h #F3F3F3/#2B2B2B；按钮 24/r4/12；zoom-val 12px；棋盘格 `repeating-conic-gradient(var(--hover) 0 25%, transparent 0 50%) 50%/16px 16px` on #FFFFFF；窗口 8r/39h；Finder 内容 #F8F6F2、按钮 32/r6/14、状态栏 36。",
+      "baseline": "Finder 工具栏按钮 32/r6、主按钮 14px/500；内容 #F8F6F2。",
+      "repro": "双击 示例图片.png → 量 .preview-nav/.preview-actions/.btn/.preview-zoom-val；点 +、旋转、适应；亮/暗各一遍。",
+      "screenshots": [
+        "31-imageviewer-light-1440.png",
+        "32-image-open-in-editor-light.png",
+        "33-image-copy-path-toast-light.png",
+        "64-imageviewer-dark-1440.png",
+        "82-imageviewer-zoom-rotate-light.png",
+        "95-imageviewer-720w-light.png"
+      ],
+      "source": "client/src/styles/preview.css:3-50；client/src/windows/Preview.jsx:224-250",
+      "fix": "底栏 36–40 与 Finder 状态栏/工具栏节奏对齐；按钮 32/r6/14；棋盘格用 --fm-stroke/--fm-surface 两色；缩放值 13 档。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-10",
+      "surface": "插件窗口（宿主 chrome）",
+      "category": "一致性（容器 / 工具条）",
+      "severity": "P2",
+      "summary": "插件宿主仍是全局白/黑 r8、39px 标题栏；插件内容区（JSON 白、MD/Todo 灰）读宿主 --bg/--accent，和 Finder 暖纸不是一套。",
+      "measured": "宿主 .window #FFFFFF/#202020，r8，39h；iframe 619h；插件按钮 29.5/r4/12.5；JSON iframe #FFFFFF；MD/Todo iframe #F3F3F3（暗 #202020）；Finder 窗口 #F4F1EC/16、标题 48、按钮 32/r6/14。",
+      "baseline": "Finder 容器 #F4F1EC/16；菜单/面板 #FFFCF8；控件 32/r6。",
+      "repro": "桌面双击 JSON / Markdown / 待办 → 量宿主 .window/.window-titlebar 与 iframe 内主按钮；亮/暗各一遍。",
+      "screenshots": [
+        "51-plugin-json-light-1440.png",
+        "52-plugin-json-window-2x.png",
+        "53-plugin-md-light-1440.png",
+        "54-plugin-todo-light-1440.png",
+        "74-plugin-json-dark-1440.png",
+        "75-plugin-md-dark-1440.png",
+        "96-plugin-json-720w-light.png"
+      ],
+      "source": "client/src/styles/window.css:2-28；client/src/windows/PluginWindow.jsx；examples/plugins/*/index.html（插件自有）",
+      "fix": "宿主 chrome 统一 Finder 表面/圆角/标题栏；插件内部不要由宿主强改，给插件提供 --fm-* 兼容令牌或 SDK 文档；插件作者自行迁移。",
+      "overlap": "插件内部为插件自有，见 APPS-26。"
+    },
+    {
+      "id": "APPS-11",
+      "surface": "传输窗口（空态 / 任务卡片 / 进度）",
+      "category": "一致性（空态 / 卡片 / 密度）",
+      "severity": "P2",
+      "summary": "传输空态 13/11.5px、按钮 24/r4，任务卡片 68 高、名称 12.5/600；Finder 空态 16/13px、按钮 32/r6，列表行 40 高、13px。",
+      "measured": "空态 686×145，r8 虚线 #E5E5E5；标题 13/600；说明 11.5；按钮 24/r4/12 #0A7CFF；卡片 686×68，r8，#FAFAFA，名称 12.5/600，进度条 6h；Finder 空态 16/600 + 13 + 32/r6；列表 40/13。",
+      "baseline": "Finder 空态 64px 插画 + 16/600 标题 + 13px 说明 + 32/r6/14 按钮；任务卡片若按 Finder 列表则应 40 行或明确做成 68 卡片但同一套圆角/字号。",
+      "repro": "任务栏打开传输（空态）→ 上传 1GB 文件 → 量 .empty-state/.transfer-item/.tr-name/.tr-bar；亮/暗各一遍。",
+      "screenshots": [
+        "40-transfers-empty-light.png",
+        "91-transfers-panel-2x.png",
+        "41-transfers-uploading-light.png",
+        "42-transfers-progress-light.png",
+        "43-transfers-progress-light.png",
+        "65-transfers-empty-dark.png"
+      ],
+      "source": "client/src/styles/apps.css:1-50；client/src/windows/Transfers.jsx",
+      "fix": "空态复用 Finder 空态组件/尺寸；卡片要么对齐 Finder 40 行，要么明确为“卡片密度”但统一 8r/13px/32 按钮；进度条 6→4/8 二选一并写进规范。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-12",
+      "surface": "设置窗口（侧栏 / 外观选项）",
+      "category": "一致性（侧栏 / 选择控件）",
+      "severity": "P2",
+      "summary": "设置侧栏项 30/r4、外观选项 30/r4/12.5；Finder 侧栏 36/r8/13、工具按钮 32/r6/14，内容底也不一样。",
+      "measured": "设置 760×580，r8/39h；侧栏 172，#FAFAFA/#242424；项 30h r4 12.5；活动项 #0A7CFF + rgba(10,124,255,.12)；选项 30h r4 12.5；Finder 侧栏 220，项 36h r8 13，活动 #E8EEFF；内容 #F8F6F2。",
+      "baseline": "Finder 侧栏 220 / 项 36/r8/13；活动底 #E8EEFF；工具按钮 32/r6。",
+      "repro": "开始菜单 → 设置 → 外观 → 量 .set-nav-item/.set-choice；亮/暗各一遍。",
+      "screenshots": [
+        "57-settings-appearance-light.png",
+        "92-settings-panel-2x.png",
+        "97-settings-720w-light.png",
+        "61-settings-dark-1440.png"
+      ],
+      "source": "client/src/styles/settings.css:135-143；settings.css 侧栏；base.css accent",
+      "fix": "侧栏 36/r8/13；选项 32/r6/13；活动色用 --fm-accent/--fm-accent-soft；内容区换暖纸。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-13",
+      "surface": "简介（Info）· 长文件名",
+      "category": "布局 / 文字截断",
+      "severity": "P2",
+      "summary": "简介窗口遇到长文件名时 h3 被 flex 撑到 498.8px，内容区横向溢出 129px，右侧被裁并出现横向滚动条。",
+      "measured": "窗口 400×480；.info-window scrollWidth 527 / clientWidth 398；h3 498.8×38（14px）；底部出现横向滚动条；同屏 Finder 内容区无横向滚动。",
+      "baseline": "Finder 长文件名在列表 40 行内单行省略（468px 内），标题栏 48px 内省略；Info 应在 400px 内换行或省略，不应横向滚。",
+      "repro": "Finder 选中 70 字中文名 → 更多 → 属性 → 量 .info-window/h3；亮/暗各一遍；窗口缩到 720 重复。",
+      "screenshots": [
+        "59-info-light-1440.png",
+        "88-info-overflow-2x.png",
+        "60-multiwindow-dark-1440.png"
+      ],
+      "source": "client/src/windows/Info.jsx:53-59（.info-head 的 flex 子项没有 min-width:0）；client/src/styles/preview.css .info-head/.info-window",
+      "fix": "给 .info-head > div 加 min-width:0；h3 单行省略或 2 行 clamp；路径 p 已有 ellipsis，保持；隐藏横向滚动。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-14",
+      "surface": "预览 · CSV 文件",
+      "category": "功能 / 表格",
+      "severity": "P2",
+      "summary": "CSV 被归类为 text，Preview 里 `if (cat === 'csv')` 永远不成立，所以表格预览形同虚设，始终显示原始逗号文本。",
+      "measured": "表格.csv 打开为 .preview-pre（12px mono）原始 4 行文本；无 table/thead/th；页面代码里 CSV 分支存在但不可达。",
+      "baseline": "若产品提供 CSV 预览，应渲染 Finder/全局表格规格（表头 25.5/11.5 或 Finder 36/12，行 27/40）；当前连表格都不出现。",
+      "repro": "Finder → 文档 → 表格.csv → 更多 → 预览；或双击后观察；亮/暗各一遍。",
+      "screenshots": [
+        "72-preview-csv-dark.png"
+      ],
+      "source": "client/src/store.js:166（csv 归 text）；client/src/windows/Preview.jsx:111-125（cat === 'csv' 分支）",
+      "fix": "把 csv/tsv 单独分类（或 Preview 按 extname 判断），再接 .preview-csv 表格；表头/行高统一到第 17 条的表格规范。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-15",
+      "surface": "回收站 · 清空后的选择状态",
+      "category": "状态 / 交互",
+      "severity": "P2",
+      "summary": "清空回收站后列表已 0 项，状态栏仍显示「已选择 1 个」，还原/彻底删除仍可点；点还原才把状态清掉。",
+      "measured": "清空后 trashRows=0，status=`0 个项目\\n已选择 1 个`；还原/彻底删除 disabled=false；点还原后 status 变为 `0 个项目`，无通知。",
+      "baseline": "选择集应随条目删除而清空；0 项时按钮禁用，状态栏不应出现选择计数。",
+      "repro": "回收站选中 1 项 → 清空回收站 → 确认 → 读状态栏与按钮；再点还原。",
+      "screenshots": [
+        "37-trash-empty-light.png",
+        "38-trash-empty-stale-selection-light.png",
+        "90-trash-stale-status-2x.png",
+        "39-trash-restore-empty-result-light.png"
+      ],
+      "source": "client/src/windows/Finder.jsx:421-429（emptyTrash 只 setState trashCount，不 setSel）；restoreSelected 里 setSel(new Set()) 才清",
+      "fix": "emptyTrash/彻底删除/还原成功后都 setSel(new Set())；hasSel 用 entries 过滤后的有效选择计算，0 项时强制 disabled。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-16",
+      "surface": "回收站 · 命令栏禁用态",
+      "category": "状态 / 一致性",
+      "severity": "P2",
+      "summary": "同为 disabled，「还原」保留填充块（#C9C3B8 + 白字 op .42），「彻底删除」透明底（文字 op .42），一行两种禁用外观。",
+      "measured": "还原 .tb-new disabled：bg #C9C3B8，color #FFFFFF，opacity .42，70×32/r6；彻底删除 .tb-btn disabled：bg transparent，color #1C1915，opacity .42，90×32/r6；暗色 #524D45 vs transparent。",
+      "baseline": "Finder 普通禁用按钮统一 opacity .42 + 同源底色；主按钮禁用也应退成同一套，不应保留填充。",
+      "repro": "回收站未选中任何项 → 量两枚按钮背景/透明度；亮/暗各一遍。",
+      "screenshots": [
+        "34-trash-light-1440.png",
+        "89-trash-toolbar-2x.png",
+        "66-trash-dark-1440.png"
+      ],
+      "source": "client/src/windows/finder/FinderToolbar.jsx:311-312（还原用 primary）；finder.css:138-152（tb-new:disabled 保留背景）；finder.css:116-134（tb-btn:disabled 透明）",
+      "fix": "primary 禁用时也退回透明 + --fm-text-dis；或给两者都保留同一个 #C9C3B8 轮廓；与 UI-12 的旧修复对齐。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-17",
+      "surface": "表格 / 列表行（Finder 列表 vs 全局表格）",
+      "category": "一致性（表格 / 列表）",
+      "severity": "P2",
+      "summary": "Finder 列表是 40 高、可排序表头 36、hover/选中；归档/简介/分享表格是 27 高、表头 25.5、无 hover/选中/排序/斑马纹，两套表格语言。",
+      "measured": "Finder 行 40/r8/13，列头 36/12/500，hover rgba(28,25,21,.055)，选中 #E8EEFF + 1px #2F6BFF；归档表头 25.5/11.5，行 27/12，padding 5×9，表头 #FAFAFA/#2B2B2B，无 hover/选中/排序。",
+      "baseline": "Finder 表格：表头 36、行 40、13px、r8、hover/选中/排序；全局表格：更密、静态。",
+      "repro": "Finder 列表（24 项）→ 量行/列头；预览 归档示例.zip → 量 archive-table；属性 → 量 about-table；分享管理有数据时量 list-table。",
+      "screenshots": [
+        "01-finder-list-light-1440.png",
+        "07-finder-list-multiselect-light.png",
+        "08-finder-list-row-hover-2x.png",
+        "76-preview-archive-table-dark.png",
+        "80-preview-archive-table-light.png",
+        "86-finder-list-header-2x.png"
+      ],
+      "source": "finder.css:319-354；preview.css:60-86（.archive-table/.about-table/.list-table）；apps.css:56-60",
+      "fix": "产品先定一张表：Finder 40/36 或全局 27/25.5；若 Finder 为基准，全局表格升级行高/字号/排序/选中；若保留紧凑表，则 Finder 列表不要与之混用同一“表格”语汇。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-18",
+      "surface": "空状态 / 错误态 / 骨架",
+      "category": "一致性（空状态）",
+      "severity": "P2",
+      "summary": "空状态有三套：Finder 16/13 + 32 按钮、传输 13/11.5 + 24 按钮虚线卡、插件各自居中表单；错误态/骨架也没有共享组件。",
+      "measured": "Finder 空目录/搜索：标题 16/600、说明 13、按钮 32/r6/14、插画 64；传输空态：标题 13/600、说明 11.5、按钮 24/r4/12、r8 虚线；Search 空态 16/32；JSON/MD/Todo 空态为插件自有（13/14、蓝色主按钮）。全局 .win-error 与 .editor-fallback 也是各写一套。",
+      "baseline": "Finder 空态：64 插画 + 16/600 + 13 + 32/r6 动作；错误态与空态共用 --fm-text/--fm-text-2。",
+      "repro": "依次进入空文件夹、搜索无结果、清空回收站、传输空态、JSON/MD/Todo 空态；亮/暗各一遍。",
+      "screenshots": [
+        "14-finder-empty-folder-light.png",
+        "37-trash-empty-light.png",
+        "40-transfers-empty-light.png",
+        "73-finder-search-empty-dark.png",
+        "53-plugin-md-light-1440.png",
+        "54-plugin-todo-light-1440.png"
+      ],
+      "source": "finder.css:251-262；apps.css:12-25；editor.css:1-35；overlays.css .win-error；examples/plugins（插件自有）",
+      "fix": "抽一个宿主 EmptyState（icon/title/desc/actions，16/13/32），传输、窗口错误、编辑器空白复用；插件空态插件作者自选，宿主不强制。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-19",
+      "surface": "Finder 列表 · 单选行描边",
+      "category": "状态 / 细节",
+      "severity": "P3",
+      "summary": "单选行（sel-top sel-bot）只有上边框透明，左/右/下是 1px #2F6BFF，选中块顶部像被削掉一条。",
+      "measured": "computed border-top rgba(0,0,0,0)；right/bottom/left rgb(47,107,255)；行高 40、r8；class `sel sel-top sel-bot`。",
+      "baseline": "选中行应为完整 1px #2F6BFF 描边 + #E8EEFF 底（多选块内可去边）。",
+      "repro": "Finder 列表视图 → 单击一行 → 量 border-top/left/right；放大截图。",
+      "screenshots": [
+        "83-finder-selected-row-2x.png"
+      ],
+      "source": "client/src/styles/finder.css:334-337（.sel-bot 把 border-top-color 置透明，.sel-top.sel-bot 只恢复 border-bottom）",
+      "fix": "在 `.sel-top.sel-bot` 同时恢复 border-top-color: var(--fm-sel-line)。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-20",
+      "surface": "Finder 图标视图 · 超长文件名",
+      "category": "文字截断",
+      "severity": "P3",
+      "summary": "图标视图名称固定 112×40，两行后直接裁切、没有省略号；完整名只能靠原生 title 提示。",
+      "measured": ".nm 112×40，scrollHeight 120，overflow hidden；无 `text-overflow`；tile 有 title=完整名；列表视图同一文件能显示省略号。",
+      "baseline": "Finder 列表/标题栏都用单行省略号；图标视图应两行 clamp + 省略号/渐隐，且 tooltip 保留。",
+      "repro": "Finder 主目录图标视图 → 70 字中文名 → 量 .nm；切列表对比。",
+      "screenshots": [
+        "00-finder-light-1440.png",
+        "06-finder-icons-720w-light.png",
+        "79-finder-fresh-1440-light.png"
+      ],
+      "source": "client/src/styles/finder.css:306-310",
+      "fix": "两行 clamp 生效（display:-webkit-box/line-clamp:2）并加末尾渐隐或省略号；保留 title/aria-label。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-21",
+      "surface": "Finder 操作反馈（复制路径等）",
+      "category": "一致性（反馈 / 浮层）",
+      "severity": "P3",
+      "summary": "Finder 内操作的反馈走全局白色 r8 toast（13/12），而 Finder 自带的 .finder-toast（#FFFCF8/r12/13/Source Han）是死代码。",
+      "measured": "复制路径 toast：白底 #FFFFFF（暗 #2B2B2B）、r8、13px 标题、12px 正文、右下角；Finder .finder-toast 定义 #FFFCF8/r12/13px/28 按钮，但 grep 无引用。",
+      "baseline": "Finder 浮层 #FFFCF8、r12、13px、Source Han；通知应和 Finder 面板同一套材质。",
+      "repro": "Finder 选中文件 → 更多 → 复制路径 → 看右下 toast；亮/暗各一遍。",
+      "screenshots": [
+        "33-image-copy-path-toast-light.png"
+      ],
+      "source": "client/src/styles/finder.css:421-432（无组件引用）；client/src/fsops.js:260-263 用 notify；overlays.css .notification",
+      "fix": "要么删掉死 CSS 并让 Finder 接受全局 toast，要么实现 Finder 专用 toast 并让 fsops 在 Finder 内走它；二选一。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-22",
+      "surface": "编辑器深色 · 行号",
+      "category": "对比度",
+      "severity": "P3",
+      "summary": "oneDark 行号 #7D8799 落在 #282C34 上只有 3.86:1，低于 4.5:1；亮色 4.82:1 通过。",
+      "measured": "dark gutter color #7D8799 / bg #282C34 = 3.86:1；light #6C6C6C / #F5F5F5 = 4.82:1。",
+      "baseline": "正文/行号 13px 需 ≥4.5:1；Finder 正文 14.85:1，次文字 7.89:1。",
+      "repro": "深色打开 main.js → 量 .cm-gutters 与 .cm-lineNumbers 颜色；计算对比度。",
+      "screenshots": [
+        "20-editor-dark-1440.png",
+        "21-editor-dark-window-2x.png"
+      ],
+      "source": "client/src/windows/Editor.jsx oneDark；CodeMirror 默认 gutter 色",
+      "fix": "行号提到 #9AA4B5 左右（对 #282C34 ≥4.5）；不改语法色相。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-23",
+      "surface": "编辑器空白态（记事本）",
+      "category": "空状态",
+      "severity": "P3",
+      "summary": "点「记事本」得到一块空白 CodeMirror（1 行、状态 1:1 md），没有 Finder 式空态引导；用户不知道新建/打开/拖入。",
+      "measured": "空白 editor：1 行、状态 `1:1 / md / utf-8 / —`、按钮 保存/另存为；无标题/说明/动作。Finder 空态 16/13/32 + 插画。",
+      "baseline": "Finder 空态：64 插画、16/600 标题、13 说明、32/r6 动作；编辑器可给「新建 / 打开文件 / 拖入」三选一。",
+      "repro": "任务栏「记事本」→ 观察空白态；亮/暗各一遍。",
+      "screenshots": [
+        "67-editor-empty-dark.png"
+      ],
+      "source": "client/src/windows/Editor.jsx 无 path 分支；editor.css",
+      "fix": "空白时显示宿主空态组件（16/13/32），提供新建/打开/最近文件；不要把空白 CodeMirror 当空态。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-24",
+      "surface": "插件从开始菜单启动 · 窗口标题",
+      "category": "功能 / 状态",
+      "severity": "P3",
+      "summary": "从开始菜单启动 JSON/Markdown 插件，标题栏显示泛化的「插件」、尺寸用 900×620 兜底，而不是 manifest 的「JSON 工具」980×660；桌面图标启动则正确。",
+      "measured": "开始菜单 → JSON：窗口标题 `插件`、窗口 900×620，iframe 内容标题 `JSON 工具`；manifest 为 JSON 工具 980×660；开始菜单 → Markdown 同样显示 `插件`；桌面双击同插件标题/尺寸正确。",
+      "baseline": "窗口标题应等于 app.name（manifest.name），与桌面入口一致。",
+      "repro": "任务栏时钟 → 开始菜单 → 搜 JSON → 打开；对比桌面双击 JSON；看 .window-title 与窗口尺寸。",
+      "screenshots": [
+        "74-plugin-json-dark-1440.png",
+        "75-plugin-md-dark-1440.png",
+        "51-plugin-json-light-1440.png",
+        "53-plugin-md-light-1440.png",
+        "96-plugin-json-720w-light.png"
+      ],
+      "source": "client/src/desktop/StartMenu.jsx:130-133（activateOrOpen 只传 windowType/props/match，未传 appOpenOpts）；store.js:679-688（桌面 openApp 才带 title/size/geomKey）",
+      "fix": "StartMenu.launchApp 改用 openApp(app) 或显式传 appOpenOpts(app)（title/size/geomKey）；任务栏同样检查。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-25",
+      "surface": "终端 · 光标 / ANSI 调色板",
+      "category": "一致性（配色）",
+      "severity": "P3",
+      "summary": "termTheme 只给 bg/fg/cursor/selection；深色光标是亮绿 #5BE07F，Finder 强调是 #5B8AFF，ANSI 16 色仍是 xterm 默认，未跟主题。",
+      "measured": "--term-cursor #0A7CFF（亮）/#5BE07F（暗）；--term-bg #FFFFFF/#1F1F1F；Terminal.jsx 只读 4 个令牌，没有 color.ansi*；Finder accent #2F6BFF/#5B8AFF。",
+      "baseline": "系统唯一强调蓝是 #2F6BFF/#5B8AFF；终端可保留语义色（红/绿/黄），但光标和选中应接主题。",
+      "repro": "深色打开终端 → 观察光标；运行带 ANSI 色的命令/脚本 → 对比 Finder accent。",
+      "screenshots": [
+        "25-terminal-light-1440.png",
+        "63-terminal-dark-1440.png"
+      ],
+      "source": "client/src/windows/Terminal.jsx:24-40（termTheme）；client/src/styles/base.css term tokens",
+      "fix": "光标用 --fm-accent（或明确的终端语义色并文档化）；补 ANSI 16 色令牌，亮/暗各一套；选中用 --fm-sel。",
+      "overlap": ""
+    },
+    {
+      "id": "APPS-26",
+      "surface": "插件内部（JSON / Markdown / 待办）",
+      "category": "一致性（插件自有）",
+      "severity": "P3",
+      "summary": "三个插件内部也不一致：JSON 白底，MD/Todo 灰底 #F3F3F3；按钮 29.5/r4/12.5，无 Finder 字体/暖色。插件读宿主 --bg/--accent/--line，宿主换肤会连带改插件。",
+      "measured": "JSON iframe #FFFFFF；MD/Todo iframe #F3F3F3（暗 #202020）；按钮 29.5 高 / r4 / 12.5；字体 Segoe UI；三者均用 var(--bg)/var(--accent)/var(--line)（examples/plugins/*/index.html）。",
+      "baseline": "宿主容器应统一；插件内部属于插件作者资产，本轮不要求宿主强改。",
+      "repro": "分别打开 JSON/MD/Todo → 截图/量 iframe 背景与按钮；亮/暗各一遍。",
+      "screenshots": [
+        "51-plugin-json-light-1440.png",
+        "53-plugin-md-light-1440.png",
+        "54-plugin-todo-light-1440.png",
+        "74-plugin-json-dark-1440.png",
+        "75-plugin-md-dark-1440.png"
+      ],
+      "source": "examples/plugins/json/index.html:54-122；md/index.html；todo/index.html:47-90（均为插件自有 CSS）",
+      "fix": "只记录，不建议宿主强改插件；给插件作者提供 --fm-* 兼容映射与“暖纸”示例，让插件自行迁移；宿主换肤前通知插件作者/做视觉回归。",
+      "overlap": ""
+    }
+  ],
+  "coverage": {
+    "editor": "亮/暗、main.js、240 行长文、脏标记、保存、720 宽、空白态",
+    "terminal": "亮/暗、真实 dir、选中、右键菜单、680 宽",
+    "image": "亮/暗、150% 缩放、90° 旋转、适应、复制路径、用编辑器打开",
+    "trash": "亮/暗、5/2 项、空态、恢复、彻底删除、清空",
+    "plugins": "JSON / Markdown / 待办 亮/暗；无独立文本插件；文本面用内置 Editor",
+    "uploads": "空态、1GB 成功、6GB 413 无限重试、取消",
+    "tables": "Finder 25 行列表、归档表、属性表、CSV 预览",
+    "forms": "Finder 搜索/重命名、分享对话框 select/checkbox/number/password、属性 input/checkbox、设置选项",
+    "states": "空目录/搜索空/回收站空/传输空/路径错误；骨架未捕获",
+    "finder": "列表/图标、hover、多选、F2、右键、删除、回收站、空态、25 项、720、最大化/还原"
+  },
+  "limitations": [
+    "视频/音频/PDF 无真实样本；PDF 会落 Chrome 内建 iframe，本身不可主题化",
+    "EditorSkeleton 未稳定捕获（chunk 已缓存，加载 <100ms）",
+    "全站没有分页/加载更多 UI；Finder 25 项全量渲染",
+    "多选使用 Ctrl+Click 合成事件（agent-browser CLI 无修饰键）",
+    "插件 iframe 为 sandboxed opaque origin，内部用 ref/computed/截图取样"
+  ],
+  "overlaps": {
+    "SHELL-01": [
+      "APPS-03"
+    ],
+    "SHELL-09": [
+      "APPS-04"
+    ],
+    "SHELL-04": [
+      "viewports"
+    ],
+    "SHELL-05": [
+      "focus-trap"
+    ],
+    "SHELL-08": [
+      "menus"
+    ],
+    "SHELL-11": [
+      "contrast-primary"
+    ],
+    "shell.md §1.2": [
+      "rename",
+      "text-3 contrast",
+      "header 3.44"
+    ]
+  }
+}
