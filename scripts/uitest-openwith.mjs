@@ -647,6 +647,15 @@ async function main() {
 
   // 多个脏窗口：点 A 的 X 只弹一次确认，B 不受影响
   section('e. 多个脏窗口不弹窗炸弹');
+  // 桌面图标现在按 应用/文件夹/文件 分三行：文件行在第二类之下（y≈186），默认 980×660
+  // 的插件窗口会盖住第二个文件图标（旧布局里所有图标都在第一行、在窗口上方）。
+  // 这里把探针窗口的持久化几何换成一个不挡图标的区域（右下 560×420），确保两次双击
+  // 都落在桌面上 —— 双击打开文件本身的行为不变。
+  await page.evaluate(() => {
+    const g = JSON.parse(localStorage.getItem('cloudnine-win-geom') || '{}');
+    g['plugin:filelink-probe'] = { x: 660, y: 300, w: 560, h: 420 };
+    localStorage.setItem('cloudnine-win-geom', JSON.stringify(g));
+  });
   await dblclickEntry('data.json');
   await dblclickEntry('second.json');
   await sleep(800);

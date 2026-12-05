@@ -19,6 +19,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { groupDesktopIcons, flattenDesktopGroups, countRows } from '../client/src/desktop/iconGroups.js';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -174,6 +175,59 @@ try {
   const sid = await loginViaApi();
   check('登录成功（桌面壳渲染）', !!sid && !!(await page.$('.desktop')), sid ? '.desktop 已渲染' : '未取到会话');
 
+  // ======================= 0. 桌面分组逻辑（纯函数单测） =======================
+  // 分类判据只有 type / trash 标记，不看名字：这里用「名字故意错位」的夹具守住这条。
+  section('桌面图标分组：应用 → 文件夹 → 文件（纯函数）');
+  const SYS_FIXTURE = [
+    { key: '__root__', label: '主目录', trash: false },
+    { key: '__trash__', label: '回收站', trash: true },
+  ];
+  const gFixture = groupDesktopIcons(
+    SYS_FIXTURE,
+    [{ id: 'p1', name: '插件甲' }],
+    [
+      { name: '目录 B', type: 'dir' },
+      { name: 'b.md', type: 'file' },
+      { name: '主目录', type: 'file' }, // 同名文件仍归文件类
+      { name: '目录 A', type: 'dir' },
+      { name: 'JSON 工具', type: 'dir' }, // 同名目录仍归文件夹类
+    ],
+  );
+  const namesOf = (g) => g.entries.map((e) => (e.kind === 'sys' ? e.item.label : e.item.name));
+  check('分组顺序固定：应用 → 文件夹 → 文件（空类不出现）',
+    gFixture.map((g) => g.key).join(',') === 'apps,dirs,files',
+    gFixture.map((g) => g.key).join(','));
+  check('回收站归应用行首、主目录归文件夹行首、插件归应用行',
+    namesOf(gFixture[0]).join(',') === '回收站,插件甲'
+    && namesOf(gFixture[1]).join(',') === '主目录,目录 B,目录 A,JSON 工具',
+    `${namesOf(gFixture[0]).join(',')} | ${namesOf(gFixture[1]).join(',')}`);
+  check('分类不写死名字：同名文件仍进文件类、同名目录仍进文件夹类',
+    namesOf(gFixture[2]).join(',') === 'b.md,主目录'
+    && gFixture[1].entries.some((e) => e.kind === 'file' && e.item.name === 'JSON 工具'),
+    `files=${namesOf(gFixture[2]).join(',')}`);
+  check('类内顺序沿用传入顺序（排序规则不被改写）',
+    namesOf(gFixture[1]).join(',') === '主目录,目录 B,目录 A,JSON 工具', namesOf(gFixture[1]).join(','));
+
+  const flatFixture = flattenDesktopGroups(gFixture);
+  check('段首标记：只有第 2 / 3 类的首项带 breakBefore（段首强制回第 1 列）',
+    flatFixture.filter((x) => x.breakBefore).length === 2
+    && flatFixture[0].breakBefore === false
+    && flatFixture.filter((x) => x.breakBefore).every((x) => x.groupStart && x.breakBefore),
+    flatFixture.filter((x) => x.breakBefore).map((x) => x.group).join(','));
+
+  const gNoFiles = groupDesktopIcons(SYS_FIXTURE, [{ id: 'p1', name: '插件甲' }], []);
+  check('空类：没有文件时只剩应用 / 文件夹两行，文件类整行不出现',
+    gNoFiles.length === 2 && !gNoFiles.some((g) => g.key === 'files'),
+    gNoFiles.map((g) => g.key).join(','));
+  const gOnlyApps = groupDesktopIcons([SYS_FIXTURE[1]], [], []);
+  check('空类：只剩回收站时只有一行（无主目录也没有空文件夹行）',
+    gOnlyApps.length === 1 && gOnlyApps[0].key === 'apps' && gOnlyApps[0].entries.length === 1,
+    JSON.stringify(gOnlyApps.map((g) => `${g.key}:${g.entries.length}`)));
+  check('换行行数：13 列下 7 项 = 1 行，16 项 = 2 行（后续类下推 1 行 = 88px）',
+    countRows(7, 13) === 1 && countRows(16, 13) === 2 && countRows(0, 13) === 0
+    && 88 * (countRows(16, 13) - countRows(7, 13)) === 88,
+    `7/13=${countRows(7, 13)} 16/13=${countRows(16, 13)}`);
+
   // 造两个种子文件：一个超长名（省略号），一个短名（对照）
   const homeRes = await apiFetch('GET', '/api/fs/home', undefined, `cloudnine_sid=${sid}`);
   const homeRel = homeRes.json?.homeRel || '';
@@ -223,6 +277,43 @@ try {
     `${gridInfo.cols} 列 = ${Math.round(gridSpan)}px / ${gridInfo.vw}；条目少时最右图标并在 ${gridInfo.rightMost}`);
   check('没有任何滚动条（scrollWidth == clientWidth，竖向也不溢出）',
     gridInfo.scrollX === 0 && gridInfo.scrollY === 0, JSON.stringify(gridInfo));
+
+  // 三行分组：应用 / 文件夹 / 文件，每行从最左列开始、同一网格间距
+  const grouped = await page.evaluate(() => {
+    const icons = [...document.querySelectorAll('.desktop-grid > .desktop-icon[data-group]')];
+    const groups = {};
+    for (const el of icons) {
+      const g = el.dataset.group;
+      const r = el.getBoundingClientRect();
+      if (!groups[g]) groups[g] = { key: g, y: Math.round(r.y), xs: [], names: [], starts: 0 };
+      groups[g].xs.push(Math.round(r.x));
+      groups[g].names.push(el.querySelector('.di-label')?.textContent || '');
+      if (el.dataset.groupStart === '1') groups[g].starts += 1;
+    }
+    const list = Object.values(groups);
+    const firstX = list.map((g) => g.xs[0]);
+    const pitch = list.slice(1).map((g, i) => g.y - list[i].y);
+    return {
+      order: list.map((g) => g.key),
+      rows: list.map((g) => ({ key: g.key, y: g.y, x: g.xs[0], n: g.xs.length, starts: g.starts })),
+      firstX,
+      pitch,
+      appsFirst: list[0]?.names[0],
+      dirsFirst: list.find((g) => g.key === 'dirs')?.names[0],
+    };
+  });
+  check('桌面按 应用 → 文件夹 → 文件 三行渲染（数据属性标记分组）',
+    grouped.order.join(',') === 'apps,dirs,files', JSON.stringify(grouped.rows));
+  check('三行左对齐：每行首图标 x 相同',
+    new Set(grouped.firstX).size === 1, grouped.firstX.join(','));
+  check('行距沿用同一网格 88px（三行 y = 10 / 98 / 186）',
+    grouped.rows.map((r) => r.y).join(',') === '10,98,186'
+    && grouped.pitch.every((p) => p === 88), JSON.stringify(grouped.rows));
+  check('分成三类的首项：回收站领应用行、主目录领文件夹行、文件行单独一段',
+    grouped.appsFirst === '回收站' && grouped.dirsFirst === '主目录'
+    && grouped.rows.every((r) => r.starts === 1)
+    && grouped.rows.find((r) => r.key === 'files')?.n > 0,
+    JSON.stringify({ appsFirst: grouped.appsFirst, dirsFirst: grouped.dirsFirst, rows: grouped.rows }));
 
   // 列数随宽度重算
   await page.setViewport({ width: 1024, height: 768, deviceScaleFactor: 1 });
@@ -343,9 +434,10 @@ try {
     if (items.length < 3 || items.some((x) => x.slotW !== size || x.slotH !== size)) return false;
     if (items.some((x) => x.inkB == null)) return false;
     const heights = items.map((x) => x.inkH);
-    return spread(items, 'inkB') <= 1 && spread(items, 'labelT') <= 1
+    // 图标分三类后，系统项 / 文件夹 / 文件不再同处一行：跟“是否同线”的判据改成
+    // 每个图标自己的不变式 —— 可见底边贴自己的槽底、槽底到标签顶仍是 7px。
+    return items.every((x) => Math.abs(x.inkB - x.slotB) <= 1)
       && new Set(items.map((x) => x.labelH)).size === 1
-      && spread(items, 'slotB') <= 1
       && items.every((x) => x.labelT - x.inkB >= 6 && x.labelT - x.inkB <= 8)
       && Math.max(...heights) / Math.min(...heights) <= 1.1;
   };
@@ -363,7 +455,7 @@ try {
   check('中等图标：格子 102×88 / 卡片 94 / 图标槽 52', medium.cellW === 102 && medium.cellH === 88
     && medium.cardW === 94 && medium.slot === 52, JSON.stringify(medium));
   const alignMedium = await slotAlign();
-  check('中等图标：系统项 / 文件夹 / 插件 / 文件的图标槽 52×52，可见底边与标签首行同线（≤1px）、图标-标签间距 6–8px、可见高差 ≤10%',
+  check('中等图标：系统项 / 文件夹 / 插件 / 文件的图标槽 52×52，可见底边贴本槽槽底（≤1px）、图标-标签间距 6–8px、可见高差 ≤10%',
     alignOk(alignMedium, 52), alignDetail(alignMedium));
   check('中等图标：可见尺寸符合尺寸表（文件夹 52×39 / 纸张 32×42 / 插件 42×42）',
     tableOk(alignMedium, 52), alignDetail(alignMedium));
@@ -373,7 +465,7 @@ try {
     large.cellW === 136 && large.cellH === 116 && large.cardW === 128 && large.slot === 64 && large.cols < medium.cols,
     `中 ${JSON.stringify(medium)} / 大 ${JSON.stringify(large)}`);
   const alignLarge = await slotAlign();
-  check('大图标：图标槽 64×64，可见底边与标签首行同线（≤1px）、间距 6–8px、可见高差 ≤10%',
+  check('大图标：图标槽 64×64，可见底边贴本槽槽底（≤1px）、间距 6–8px、可见高差 ≤10%',
     alignOk(alignLarge, 64), alignDetail(alignLarge));
   check('大图标：可见尺寸符合尺寸表（同比放大 64/52）', tableOk(alignLarge, 64), alignDetail(alignLarge));
   await shot('桌面-大图标');
@@ -383,7 +475,7 @@ try {
     small.cellW === 86 && small.cellH === 68 && small.cardW === 78 && small.slot === 32 && small.cols > medium.cols,
     `中 ${JSON.stringify(medium)} / 小 ${JSON.stringify(small)}`);
   const alignSmall = await slotAlign();
-  check('小图标：图标槽 32×32，可见底边与标签首行同线（≤1px）、间距 6–8px、可见高差 ≤10%',
+  check('小图标：图标槽 32×32，可见底边贴本槽槽底（≤1px）、间距 6–8px、可见高差 ≤10%',
     alignOk(alignSmall, 32), alignDetail(alignSmall));
   check('小图标：可见尺寸符合尺寸表（同比缩小 32/52）', tableOk(alignSmall, 32), alignDetail(alignSmall));
   await shot('桌面-小图标');
@@ -1000,6 +1092,67 @@ try {
   await closeAll();
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   await sleep(400);
+
+  // ================= 桌面分组边界：类内换行下推 / 空类不留空档 =================
+  // 用 API 造 14 个临时文件夹把「文件夹」行撑到两行，验证后续类整体下推；
+  // 再删光所有普通文件，验证文件类为空时整行消失、不留空行。
+  section('桌面分组边界：类内换行下推 / 空类不留空档');
+  const grpStamp = String(Date.now()).slice(-6);
+  const extraDirs = Array.from({ length: 14 }, (_, i) => `grp-${grpStamp}-${String(i + 1).padStart(2, '0')}`);
+  for (const n of extraDirs) await apiFetch('POST', '/api/fs/mkdir', { path: rel(n) }, `cloudnine_sid=${sid}`);
+  await page.reload({ waitUntil: 'networkidle2', timeout: 45000 });
+  await page.waitForSelector('.desktop-icon[data-group="dirs"]', { timeout: 20000 });
+  await sleep(1000);
+  await shot('分组-文件夹换行');
+  const wrapRows = await page.evaluate(() => {
+    const layer = document.querySelector('.desktop-icons');
+    const icons = [...document.querySelectorAll('.desktop-grid > .desktop-icon[data-group]')];
+    const cols = getComputedStyle(document.querySelector('.desktop-grid')).gridTemplateColumns.split(' ').filter(Boolean).length;
+    const rowsOf = (g) => [...new Set(icons.filter((el) => el.dataset.group === g).map((el) => Math.round(el.getBoundingClientRect().y)))].sort((a, b) => a - b);
+    const dirsY = rowsOf('dirs');
+    const filesY = rowsOf('files');
+    const dirsN = icons.filter((el) => el.dataset.group === 'dirs').length;
+    const firstX = [...new Set(icons.filter((el) => el.dataset.groupStart === '1').map((el) => Math.round(el.getBoundingClientRect().x)))];
+    return {
+      cols, dirsN, dirsY, filesY, firstX,
+      dirsRows: dirsY.length,
+      dirsExpectedRows: Math.ceil(dirsN / cols),
+      scrollX: Math.round(layer.scrollWidth - layer.clientWidth),
+    };
+  });
+  check('文件夹类超过一行：在本类内部换行（行距仍 88px），不横向溢出',
+    wrapRows.dirsRows === wrapRows.dirsExpectedRows && wrapRows.dirsRows >= 2
+    && wrapRows.dirsY.every((y, i) => i === 0 || y - wrapRows.dirsY[i - 1] === 88)
+    && wrapRows.scrollX === 0,
+    JSON.stringify(wrapRows));
+  check('后续类整体下推：文件行 y = 10 + 88 × (应用 1 行 + 文件夹行数)，且每段首项仍左对齐',
+    wrapRows.filesY.length === 1
+    && wrapRows.filesY[0] === 10 + 88 * (1 + wrapRows.dirsRows)
+    && wrapRows.firstX.length === 1,
+    JSON.stringify(wrapRows));
+
+  for (const n of extraDirs) await apiFetch('POST', '/api/fs/delete', { paths: [rel(n)] }, `cloudnine_sid=${sid}`);
+  const listForEmpty = await apiFetch('GET', '/api/fs/list?path=', undefined, `cloudnine_sid=${sid}`);
+  const plainFiles = (listForEmpty.json?.entries || []).filter((e) => e.type !== 'dir' && !e.hidden).map((e) => e.name);
+  for (const n of plainFiles) await apiFetch('POST', '/api/fs/delete', { paths: [rel(n)] }, `cloudnine_sid=${sid}`);
+  await page.reload({ waitUntil: 'networkidle2', timeout: 45000 });
+  await page.waitForSelector('.desktop-icon[data-group="apps"]', { timeout: 20000 });
+  await sleep(800);
+  await shot('分组-文件类为空');
+  const emptyState = await page.evaluate(() => {
+    const icons = [...document.querySelectorAll('.desktop-grid > .desktop-icon[data-group]')];
+    const rowYs = [...new Set(icons.map((el) => Math.round(el.getBoundingClientRect().y)))].sort((a, b) => a - b);
+    return {
+      groups: [...new Set(icons.map((el) => el.dataset.group))],
+      rowYs,
+      hasFiles: icons.some((el) => el.dataset.group === 'files'),
+      scrollX: Math.round(document.querySelector('.desktop-icons').scrollWidth - document.querySelector('.desktop-icons').clientWidth),
+    };
+  });
+  check('文件类为空：文件行整行消失、不留空行（只剩应用 / 文件夹 2 行）',
+    emptyState.groups.join(',') === 'apps,dirs' && !emptyState.hasFiles
+    && emptyState.rowYs.join(',') === '10,98' && emptyState.scrollX === 0,
+    JSON.stringify(emptyState));
 
   const realErrors = consoleErrors.filter((t) => !/401|Unauthorized|favicon|404 \(Not Found\)|DevTools/i.test(t));
   check('无 JS 运行时错误', realErrors.length === 0, realErrors.slice(0, 3).join(' | '));

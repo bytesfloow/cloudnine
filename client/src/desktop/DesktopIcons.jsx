@@ -19,6 +19,7 @@ import {
 } from '../windows/finder/FinderIcons.jsx';
 import { desktopApps, AppIcon } from '../apps/registry.jsx';
 import IconSlot from '../components/IconSlot.jsx';
+import { groupDesktopIcons, flattenDesktopGroups } from './iconGroups.js';
 import {
   createItem, uploadTo, uploadDropped, copyToClipboard, cutToClipboard, pasteInto,
   trashItems, renameItem, downloadItem, downloadItems, compressItems, extractItem,
@@ -49,6 +50,14 @@ const ICON_TIERS = {
   small: { label: '小图标', icon: 32, cellW: 86, cellH: 68, labelSize: 11, labelH: 15 },
 };
 const ICON_TIER_ORDER = ['large', 'medium', 'small'];
+
+// 系统项：与文件同处一个图标网格，但归类的判据是 trash 标记而不是名字
+// （回收站有删除 / 清空等独立语义 → 应用行；主目录本质是文件夹入口 → 文件夹行）。
+// 放在模块级：对象不随渲染重建，分组 useMemo 的依赖更稳定。
+const SYS_ITEMS = [
+  { key: '__root__', label: '主目录', Icon: HomeFolderIcon, trash: false },
+  { key: '__trash__', label: '回收站', Icon: TrashFolderIcon, trash: true },
+];
 
 export default function DesktopIcons() {
   const s = useStore();
@@ -133,7 +142,7 @@ export default function DesktopIcons() {
   const selectedPaths = useMemo(() => selectedEntries.map((e) => joinPath(cwd, e.name)), [selectedEntries, cwd]);
   const shownFiles = files.length > MAX_ICONS ? files.slice(0, MAX_ICONS) : files;
 
-  // 虚拟应用图标（插件）：排在系统图标之后、真实文件图标之前，与文件同处一个网格。
+  // 虚拟应用图标（插件）：排进「应用」段（回收站之后），与真实文件同处一个网格。
   // 顺序固定按注册表 order（不受桌面「排序方式」影响）；也不进桌面选中集
   // （desktopSel 只装文件名），所以框选 / Ctrl+A / Delete / F2 / 批量删除都碰不到它们。
   const apps = useMemo(
@@ -141,13 +150,29 @@ export default function DesktopIcons() {
     [s.plugins, s.desktopAppsHidden],
   );
 
-  // 系统图标（主目录 / 回收站）：与文件同处一个图标网格，占据左上角前两格，
+  // 系统图标（主目录 / 回收站）：与文件同处一个图标网格，但不再固定占前两格 ——
+  // 回收站进「应用」行、主目录进「文件夹」行（分类判据见 desktop/iconGroups.js）。
   // 排列逻辑和 Windows 桌面快捷方式一致；双击才打开，单击只选中。
   // 「主目录」的底就是普通文件夹（它打开的就是文件根这一层），只在正面右下角多一枚系统标识。
-  const sysItems = [
-    { key: '__root__', label: '主目录', Icon: HomeFolderIcon, trash: false },
-    { key: '__trash__', label: '回收站', Icon: TrashFolderIcon, trash: true },
-  ];
+  const sysItems = SYS_ITEMS;
+
+  // 渲染顺序 = 文件夹在前、文件在后（与三行分组一致）。Shift 连选 / 空格切换
+  // 必须按「眼睛看到的顺序」走，不能再用排序数组的原始顺序（排序关闭「文件夹优先」
+  // 时两者并不相同）。
+  const visualFiles = useMemo(() => {
+    const dirs = shownFiles.filter((e) => e.type === 'dir');
+    const plain = shownFiles.filter((e) => e.type !== 'dir');
+    return [...dirs, ...plain];
+  }, [shownFiles]);
+  const visualIndex = useMemo(
+    () => new Map(visualFiles.map((e, i) => [e.name, i])),
+    [visualFiles],
+  );
+
+  // 三行分组：应用 → 文件夹 → 文件（纯函数，见 desktop/iconGroups.js）。
+  // 分类只看 type / trash 标记，不看名字；空类不会出现在 groups 里，因此不留空行。
+  const groups = useMemo(() => groupDesktopIcons(sysItems, apps, shownFiles), [apps, shownFiles]);
+  const tiles = useMemo(() => flattenDesktopGroups(groups), [groups]);
 
   function openSys(key) {
     if (key === '__trash__') openWindow('finder', { trash: true });
@@ -212,7 +237,7 @@ export default function DesktopIcons() {
       setAnchor(idx);
     } else if (e.shiftKey && anchor != null) {
       const [a, b] = [Math.min(anchor, idx), Math.max(anchor, idx)];
-      setDesktopSel(files.slice(a, b + 1).map((x) => x.name));
+      setDesktopSel(visualFiles.slice(a, b + 1).map((x) => x.name));
     } else {
       setDesktopSel([entry.name]);
       setAnchor(idx);
@@ -457,7 +482,7 @@ export default function DesktopIcons() {
       }
       case 'toggleSel': {
         // C5：空格 = 切换当前选中项，不再触发预览
-        const cur = anchor != null ? files[anchor] : null;
+        const cur = anchor != null ? visualFiles[anchor] : null;
         if (!cur) return;
         setDesktopSel((prev) => (prev.includes(cur.name) ? prev.filter((n) => n !== cur.name) : [...prev, cur.name]));
         return;
@@ -537,84 +562,101 @@ export default function DesktopIcons() {
             '--di-label-h': `${tier.labelH}px`,
           }}
         >
-          {sysItems.map((it) => (
-            <div
-              key={it.key}
-              className={`desktop-icon desktop-sysicon${sysSel === it.key ? ' selected' : ''}${dropTarget === it.key ? ' drop-target' : ''}`}
-              title={it.label}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => { e.stopPropagation(); setSysSel(it.key); setDesktopSel([]); setAppSel(null); setState({ focusId: null }); }}
-              onDoubleClick={(e) => { e.stopPropagation(); openSys(it.key); }}
-              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); sysMenu(e, it.key); }}
-              onDragOver={it.trash ? (e) => { e.preventDefault(); e.stopPropagation(); setDropTarget(it.key); } : undefined}
-              onDragLeave={it.trash ? () => setDropTarget((t) => (t === it.key ? null : t)) : undefined}
-              onDrop={it.trash ? onDropOnTrash : undefined}
-            >
-              <IconSlot shape={it.trash ? 'trash' : 'folder'}
-                badge={it.trash && s.trashCount > 0 ? s.trashCount : null}>
-                <it.Icon size={tier.icon} />
-              </IconSlot>
-              <span className="di-label">{it.label}</span>
-            </div>
-          ))}
+          {tiles.map(({ entry, group, groupStart, breakBefore }, i) => {
+            const groupProps = {
+              'data-group': group,
+              ...(groupStart ? { 'data-group-start': '1' } : {}),
+              style: breakBefore ? { gridColumn: 1 } : undefined,
+            };
 
-          {apps.map((app) => (
-            <div
-              key={app.id}
-              data-app={app.id}
-              className={`desktop-icon desktop-appicon${appSel === app.id ? ' selected' : ''}`}
-              title={app.name}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                setAppSel(app.id);
-                setDesktopSel([]);
-                setSysSel(null);
-                // 同时清框选锚点：否则先框选 / 点过文件再点插件图标，
-                // 之后 Shift 点文件会按旧 anchor 连选出一串（docs §1.7）
-                setAnchor(null);
-                setState({ focusId: null }); // 点桌面图标：焦点回到桌面
-              }}
-              onDoubleClick={(e) => { e.stopPropagation(); openApp(app); }}
-              onContextMenu={(e) => appMenu(e, app)}
-            >
-              <IconSlot shape="app">
-                <AppIcon app={app} size={tier.icon} />
-              </IconSlot>
-              <span className="di-label">{app.name}</span>
-            </div>
-          ))}
+            if (entry.kind === 'sys') {
+              const it = entry.item;
+              return (
+                <div
+                  key={`sys:${it.key}`}
+                  {...groupProps}
+                  className={`desktop-icon desktop-sysicon${sysSel === it.key ? ' selected' : ''}${dropTarget === it.key ? ' drop-target' : ''}`}
+                  title={it.label}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => { e.stopPropagation(); setSysSel(it.key); setDesktopSel([]); setAppSel(null); setState({ focusId: null }); }}
+                  onDoubleClick={(e) => { e.stopPropagation(); openSys(it.key); }}
+                  onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); sysMenu(e, it.key); }}
+                  onDragOver={it.trash ? (e) => { e.preventDefault(); e.stopPropagation(); setDropTarget(it.key); } : undefined}
+                  onDragLeave={it.trash ? () => setDropTarget((t) => (t === it.key ? null : t)) : undefined}
+                  onDrop={it.trash ? onDropOnTrash : undefined}
+                >
+                  <IconSlot shape={it.trash ? 'trash' : 'folder'}
+                    badge={it.trash && s.trashCount > 0 ? s.trashCount : null}>
+                    <it.Icon size={tier.icon} />
+                  </IconSlot>
+                  <span className="di-label">{it.label}</span>
+                </div>
+              );
+            }
 
-          {shownFiles.map((entry, idx) => {
-            const isSel = sel.includes(entry.name);
-            const path = joinPath(cwd, entry.name);
+            if (entry.kind === 'app') {
+              const app = entry.item;
+              return (
+                <div
+                  key={`app:${app.id}`}
+                  {...groupProps}
+                  data-app={app.id}
+                  className={`desktop-icon desktop-appicon${appSel === app.id ? ' selected' : ''}`}
+                  title={app.name}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setAppSel(app.id);
+                    setDesktopSel([]);
+                    setSysSel(null);
+                    // 同时清框选锚点：否则先框选 / 点过插件图标再点文件，
+                    // 之后 Shift 点文件会按旧 anchor 连选出一串（docs §1.7）
+                    setAnchor(null);
+                    setState({ focusId: null }); // 点桌面图标：焦点回到桌面
+                  }}
+                  onDoubleClick={(e) => { e.stopPropagation(); openApp(app); }}
+                  onContextMenu={(e) => appMenu(e, app)}
+                >
+                  <IconSlot shape="app">
+                    <AppIcon app={app} size={tier.icon} />
+                  </IconSlot>
+                  <span className="di-label">{app.name}</span>
+                </div>
+              );
+            }
+
+            const file = entry.item;
+            const isSel = sel.includes(file.name);
+            const path = joinPath(cwd, file.name);
+            const idx = visualIndex.get(file.name) ?? i;
             return (
               <div
-                key={entry.name}
-                data-entry={entry.name}
+                key={`file:${file.name}`}
+                {...groupProps}
+                data-entry={file.name}
                 className={`desktop-icon${isSel ? ' selected' : ''}${dropTarget === path ? ' drop-target' : ''}`}
-                draggable={renaming !== entry.name}
-                onClick={(e) => clickItem(e, entry, idx)}
-                onDoubleClick={() => { if (renaming) return; openEntry(entry, cwd); }}
-                onContextMenu={(e) => itemMenu(e, entry)}
-                onDragStart={(e) => onDragStart(e, entry)}
+                draggable={renaming !== file.name}
+                onClick={(e) => clickItem(e, file, idx)}
+                onDoubleClick={() => { if (renaming) return; openEntry(file, cwd); }}
+                onContextMenu={(e) => itemMenu(e, file)}
+                onDragStart={(e) => onDragStart(e, file)}
                 onDragOver={(e) => {
-                  if (entry.type !== 'dir') return;
+                  if (file.type !== 'dir') return;
                   e.preventDefault();
                   e.stopPropagation();
                   setDropTarget(path);
                 }}
                 onDragLeave={() => setDropTarget((t) => (t === path ? null : t))}
-                onDrop={(e) => onDropOnFolder(e, entry)}
-                title={entry.name}
+                onDrop={(e) => onDropOnFolder(e, file)}
+                title={file.name}
               >
-                <IconSlot shape={fileIconShape(entry.name, entry.type)} hasShadow={entry.type !== 'dir'}>
-                  <FileTypeIcon name={entry.name} type={entry.type} size={tier.icon} />
+                <IconSlot shape={fileIconShape(file.name, file.type)} hasShadow={file.type !== 'dir'}>
+                  <FileTypeIcon name={file.name} type={file.type} size={tier.icon} />
                 </IconSlot>
-                {renaming === entry.name ? (
-                  <RenameInput value={entry.name} onSubmit={(v) => submitRename(entry.name, v)} onCancel={() => setRenaming(null)} />
+                {renaming === file.name ? (
+                  <RenameInput value={file.name} onSubmit={(v) => submitRename(file.name, v)} onCancel={() => setRenaming(null)} />
                 ) : (
-                  <span className="di-label">{entry.name}</span>
+                  <span className="di-label">{file.name}</span>
                 )}
               </div>
             );

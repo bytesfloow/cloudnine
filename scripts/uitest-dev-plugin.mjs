@@ -446,7 +446,7 @@ async function main() {
         const v = ink(el.querySelector('.di-icon-art svg, .di-icon-art img'));
         const l = el.querySelector('.di-label').getBoundingClientRect();
         return {
-          w: Math.round(w.width), h: Math.round(w.height),
+          w: Math.round(w.width), h: Math.round(w.height), sb: +w.bottom.toFixed(1),
           iw: v?.w ?? null, ih: v?.h ?? null, ib: v?.b ?? null,
           lt: +l.top.toFixed(1), gap: v ? +(l.top - v.b).toFixed(1) : null,
         };
@@ -461,9 +461,12 @@ async function main() {
     const items = [align.sys, align.app, align.dir, align.file].filter(Boolean);
     const spread = (k) => (items.length ? Math.max(...items.map((x) => x[k])) - Math.min(...items.map((x) => x[k])) : 999);
     const hs = items.map((x) => x.ih).filter((x) => x != null);
-    check('图标槽对齐：系统项 / 插件 / 文件夹 / 文件的图标槽都是 52×52，可见底边与标签首行差值 ≤1px',
+    // 三类分组后系统项 / 插件 / 文件夹 / 文件不再同排：跟「同一行」的跨项差值判据
+    // 换成每项自己的不变式（可见底边贴本槽槽底、槽底到标签首行仍是 7px 呼吸感）。
+    check('图标槽对齐：系统项 / 插件 / 文件夹 / 文件的图标槽都是 52×52，可见底边贴本槽槽底 ≤1px',
       items.length === 4 && items.every((x) => x.w === 52 && x.h === 52)
-      && spread('ib') <= 1 && spread('lt') <= 1,
+      && items.every((x) => Math.abs(x.ib - x.sb) <= 1)
+      && items.every((x) => Math.abs(x.lt - (x.sb + 7)) <= 1),
       JSON.stringify(align));
     check('图标槽对齐：插件 / 文件夹 / 文件的可见高度差 ≤10%，图标↔标签间距 6–8px',
       hs.length >= 2 && Math.max(...hs) / Math.min(...hs) <= 1.1 && items.every((x) => x.gap >= 6 && x.gap <= 8),

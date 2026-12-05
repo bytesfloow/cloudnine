@@ -652,10 +652,26 @@ try {
   check('桌面保留主目录/回收站入口', sysCount === 2, `数量 ${sysCount}`);
   await shot('桌面直览');
 
-  // 系统图标：并入左上角图标网格（前两格），单击只选中、双击才打开
-  const sysOrder = await page.evaluate(() => [...document.querySelector('.desktop-grid').children]
-    .slice(0, 2).map((el) => el.innerText.trim().split('\n')[0]));
-  check('系统图标排在左上角前两格', sysOrder[0] === '主目录' && sysOrder[1] === '回收站', sysOrder.join(','));
+  // 系统图标：并入图标网格，但按分类归位（回收站领应用行、主目录领文件夹行）
+  const sysOrder = await page.evaluate(() => {
+    const firstOf = (g, start) => document.querySelector(`.desktop-icon[data-group="${g}"]${start ? '[data-group-start="1"]' : ''}`);
+    const label = (el) => el?.innerText.trim().split('\n')[0] || null;
+    const apps = firstOf('apps', true);
+    const dirs = firstOf('dirs', true);
+    const grid = document.querySelector('.desktop-grid');
+    const gridLeft = Math.round(grid.getBoundingClientRect().left);
+    const left = (el) => (el ? Math.round(el.getBoundingClientRect().left) : null);
+    return {
+      appsFirst: label(apps), dirsFirst: label(dirs),
+      firstChild: label(grid.firstElementChild),
+      sameLeft: left(apps) === left(dirs) && left(apps) === gridLeft + 4,
+      y: [Math.round(apps.getBoundingClientRect().top), Math.round(dirs.getBoundingClientRect().top)],
+    };
+  });
+  check('系统图标归位：回收站领应用行、主目录领文件夹行，且两行左对齐',
+    sysOrder.appsFirst === '回收站' && sysOrder.dirsFirst === '主目录' && sysOrder.firstChild === '回收站'
+    && sysOrder.sameLeft && sysOrder.y[0] === 10 && sysOrder.y[1] === 98,
+    JSON.stringify(sysOrder));
   await page.evaluate(() => {
     const el = [...document.querySelectorAll('.desktop-sysicon')].find((x) => x.innerText.includes('主目录'));
     el?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -1397,7 +1413,8 @@ try {
 
   // ① 左上起、从左往右、满行向下
   const gWide = await iconGeom();
-  const colsWide = firstRowCount(gWide);
+  const gridCols = () => page.evaluate(() => getComputedStyle(document.querySelector('.desktop-grid')).gridTemplateColumns.split(' ').filter(Boolean).length);
+  const colsWide = await gridCols();
   const topLeft = gWide[0]?.left === Math.min(...gWide.map((x) => x.left))
     && gWide[0]?.top === Math.min(...gWide.map((x) => x.top));
   let flowOk = gWide.length >= 4 && topLeft;
@@ -1446,7 +1463,7 @@ try {
   await page.setViewport({ width: 900, height: 760, deviceScaleFactor: 1 });
   await sleep(700);
   const gNarrow = await iconGeom();
-  const colsNarrow = firstRowCount(gNarrow);
+  const colsNarrow = await gridCols();
   const narrowBounds = await page.evaluate(() => {
     const c = document.querySelector('.desktop-icons');
     const cr = c.getBoundingClientRect();
@@ -1477,16 +1494,24 @@ try {
   await page.mouse.down();
   await page.mouse.move(marqueeEnd.x, marqueeEnd.y, { steps: 10 });
   await sleep(200);
-  const marqueeState = await page.evaluate(() => ({
-    box: !!document.querySelector('.marquee'),
-    selected: [...document.querySelectorAll('.desktop-icon[data-entry].selected')].map((e) => e.dataset.entry),
-    expected: [...document.querySelectorAll('.desktop-icon[data-entry]')].slice(0, 3).map((e) => e.dataset.entry),
-  }));
+  const marqueeState = await page.evaluate(({ sx, sy, ex, ey }) => {
+    const hit = (r) => r.left < Math.max(sx, ex) && r.right > Math.min(sx, ex)
+      && r.top < Math.max(sy, ey) && r.bottom > Math.min(sy, ey);
+    const icons = [...document.querySelectorAll('.desktop-icon[data-entry]')];
+    return {
+      box: !!document.querySelector('.marquee'),
+      selected: icons.filter((e) => e.classList.contains('selected')).map((e) => e.dataset.entry),
+      // 期望值现算：与框选同一套矩形相交规则，不假设图标排成几行
+      expected: icons.filter((e) => hit(e.getBoundingClientRect())).map((e) => e.dataset.entry),
+    };
+  }, { sx: marqueeStart.x, sy: marqueeStart.y, ex: marqueeEnd.x, ey: marqueeEnd.y });
   await page.mouse.up();
   await sleep(300);
   check('橡皮筋框选仍按元素实际位置命中',
-    marqueeState.box && marqueeState.selected.length >= 3 && marqueeState.expected.every((n) => marqueeState.selected.includes(n)),
-    `框=${marqueeState.box} 选中 ${marqueeState.selected.length} 项：${marqueeState.selected.slice(0, 4).join(',')}`);
+    marqueeState.box && marqueeState.expected.length >= 3
+    && marqueeState.selected.length === marqueeState.expected.length
+    && marqueeState.expected.every((n) => marqueeState.selected.includes(n)),
+    `框=${marqueeState.box} 选中 ${marqueeState.selected.length} / 期望 ${marqueeState.expected.length}：${marqueeState.selected.slice(0, 4).join(',')}`);
   check('松开鼠标后框选框消失', !(await page.$('.marquee')));
 
   // Shift 连选：anchor 取决于上一次点击，必须分两次派发（同 tick 会被 React 批量吞掉）
