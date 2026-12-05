@@ -219,7 +219,7 @@
 }
 .sb-item:hover { background: var(--fm-hover); }
 .sb-item:active { background: var(--fm-press); }
-.sb-item.active { background: var(--fm-accent-soft); font-weight: 500; }
+.sb-item.active { background: var(--fm-sel); font-weight: 500; }
 .sb-item.active::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 2px 2px 0; background: var(--fm-accent); }
 .sb-item .sb-ic { width: 16px; height: 16px; flex: none; display: inline-flex; color: var(--fm-text-2); }
 .sb-item.active .sb-ic { color: var(--fm-accent); }

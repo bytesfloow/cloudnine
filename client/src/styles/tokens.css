@@ -156,7 +156,10 @@
   --ui-on-accent: #FFFFFF;
   --ui-accent-soft: #E8EEFF;
   --ui-accent-soft-solid: #DCE7FF; /* Aero Snap 预览要求实色 */
-  --ui-selection: #E8EEFF;
+  /* 选中底：低饱和度 accent 叠在宿主表面上（桌面壁纸 / 暖纸面板 / 表格），
+     不再用 #E8EEFF 实色大色块（亮色下过亮、发白）。12% 在暖纸面板上约 #D2D6E0，
+     在桌面壁纸上呈深蓝叠加；深色主题维持原实色 #1C2C56。 */
+  --ui-selection: rgba(47, 107, 255, .12);
   --ui-selection-line: #2F6BFF;
 
   --ui-hover: rgba(28, 25, 21, .055);

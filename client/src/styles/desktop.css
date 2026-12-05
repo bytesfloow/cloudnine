@@ -141,6 +141,10 @@
 .desktop-icon.selected .di-label, .desktop-icon.drop-target .di-label {
   color: var(--ui-text); text-shadow: none;
 }
+/* 亮色下选中底是半透明 accent 叠在深色壁纸上（合成后偏深），文字改用桌面白字；
+   深色主题本来就选中深蓝底白字，保持原样。 */
+:root[data-theme='light'] .desktop-icon.selected .di-label,
+:root[data-theme='light'] .desktop-icon.drop-target .di-label { color: var(--desk-label); }
 .desktop-icon.selected .di-icon-wrap, .desktop-icon.drop-target .di-icon-wrap { color: var(--ui-accent); }
 /* 图标槽（.di-icon-wrap / .di-icon-art）与「图标尺寸表」在 icon-slot.css：
    桌面磁贴与文件管理器图标视图共用同一份，槽的像素边长来自 --di-icon-size。
