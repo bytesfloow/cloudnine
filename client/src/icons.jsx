@@ -616,10 +616,12 @@ export const IconCopy = ({ size = 16, sw = 2 }) => (
     <path d="M15.6 5.6a2.2 2.2 0 0 0-2.2-2.2H6.2A2.2 2.2 0 0 0 4 5.6v7.2a2.2 2.2 0 0 0 2.2 2.2" />
   </svg>
 );
+// 重命名：与 Finder 16px 那枚同一语义 —— 名字基线上的文本光标（行内编辑），不是铅笔。
+// 桌面右键菜单 / FinderCommandBar 都用这一枚；「编辑路径」用 FinderIcons 里的 IconEdit 铅笔。
 export const IconRename = ({ size = 16, sw = 2 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4.3 19.7h4l10.6-10.6a2.4 2.4 0 0 0-3.4-3.4L4.9 16.3l-.6 3.4Z" />
-    <path d="M14.4 6.9 17.8 10.3" />
+    <path d="M12 4.4v10.4M9.4 4.4h5.2M9.4 14.8h5.2" />
+    <path d="M4 19.7h16" />
   </svg>
 );
 export const IconTrashLine = ({ size = 16, sw = 2 }) => (

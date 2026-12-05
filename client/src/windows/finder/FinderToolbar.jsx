@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   IconBack, IconFwd, IconPlus, IconUpload, IconDownload, IconCut, IconCopy, IconPaste,
-  IconRename, IconDelete, IconViewGrid, IconViewList, IconMore, IconSearch, IconClose,
+  IconRename, IconEdit, IconDelete, IconViewGrid, IconViewList, IconMore, IconSearch, IconClose,
   IconRefresh, IconChevDown, IconShare, IconNewFolder, IconNewFile, IconNewMd, IconNewJson,
   IconSort, IconEye, IconEyeOff, IconSelectAll, IconSelectNone, IconClipboardClear,
   IconFolderOutline, IconRestoreItem, IconTrashX,
@@ -269,7 +269,7 @@ export default function FinderToolbar({
             title="编辑路径（Ctrl+L）"
             aria-label="编辑路径"
             onClick={(e) => { e.stopPropagation(); onStartPathEdit(); }}
-          ><IconRename size={12} /></button>
+          ><IconEdit size={12} /></button>
         </Tooltip>
       )}
       {pathError && (
