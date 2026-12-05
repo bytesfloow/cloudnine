@@ -2680,12 +2680,17 @@ try {
         return {
           cls: el.className,
           text: el.innerText.replace(/\s+/g, ' '),
-          barWidth: el.querySelector('.tr-bar i')?.style.width || '',
-          hasCancel: [...el.querySelectorAll('button')].some((b) => b.innerText.trim() === '取消'),
+          barWidth: el.querySelector('.tr-progress i')?.style.width || '',
+          barColor: getComputedStyle(el.querySelector('.tr-progress i')).backgroundColor,
+          hasCancel: [...el.querySelectorAll('button')].some((b) => b.innerText.trim() === '取消' || b.getAttribute('aria-label') === '取消'),
         };
       }, bigName);
       check('APPS-02 5GB：条目进入失败态 t-error', !!bigItem && /\bt-error\b/.test(bigItem.cls), bigItem?.cls || 'item not found');
-      check('APPS-02 5GB：进度归零（进度条 0%）', !!bigItem && bigItem.barWidth === '0%', bigItem?.barWidth || 'no bar');
+      // 传输页改版：失败条改为「满格危险色」——不再用 0% 空条，失败状态一眼可见；
+      // 引擎侧 uploaded 仍归零（没有半截进度假装还在传），这里断言的是 UI 的危险色条。
+      check('APPS-02 5GB：失败显示危险色满条（不伪装进度）',
+        !!bigItem && bigItem.barWidth === '100%' && /196, 60, 44/.test(bigItem.barColor || ''),
+        JSON.stringify({ w: bigItem?.barWidth, c: bigItem?.barColor }));
       check('APPS-02 5GB：错误文案保留在条目里', !!bigItem && /4096|上限/.test(bigItem.text), bigItem?.text?.slice(0, 140) || '');
       await shot('APPS-02-5GB-413-失败不重试');
       // 不在这里删源文件：浏览器手上的 File 还引用着它们，删了会让 Chrome 抛
@@ -2703,7 +2708,8 @@ try {
       window.__upReq = [];
       window.__upDelayChunkMs = 250; // 每个分片晚 250ms 才放出去，留出点「取消」的时间窗
     });
-    const upBtns2 = await page.$$('.transfers-window .section-actions .btn');
+    // 传输页改版：主操作从区块标题右侧移到托盘内（.tr-tray-actions），旧 .section-actions 不再存在。
+    const upBtns2 = await page.$$('.transfers-window .tr-tray-actions .btn');
     check('取消用例：传输窗口的「选择文件」在（前面的 5GB 截图把窗口留在最上层）', upBtns2.length >= 1, `count=${upBtns2.length}`);
     if (upBtns2.length) {
       const [midChooser] = await Promise.all([
@@ -2718,7 +2724,7 @@ try {
       check('APPS-02 取消：分片上传已开始（有东西可取消）', chunkStarted, JSON.stringify(await page.evaluate(() => window.__upReq.length)));
       const clicked = await page.evaluate((n) => {
         const el = [...document.querySelectorAll('.transfers-window .transfer-item')].find((x) => x.innerText.includes(n));
-        const btn = el && [...el.querySelectorAll('button')].find((b) => b.innerText.trim() === '取消');
+        const btn = el && [...el.querySelectorAll('button')].find((b) => b.innerText.trim() === '取消' || b.getAttribute('aria-label') === '取消');
         if (btn) { btn.click(); return true; }
         return false;
       }, midName);
@@ -2729,7 +2735,7 @@ try {
         const el = [...document.querySelectorAll('.transfers-window .transfer-item')].find((x) => x.innerText.includes(n));
         return {
           cls: el?.className || '',
-          barWidth: el?.querySelector('.tr-bar i')?.style.width || '',
+          barWidth: el?.querySelector('.tr-progress i')?.style.width || '',
           total: (window.__upReq || []).length,
         };
       }, midName);
@@ -3497,8 +3503,9 @@ try {
     await clickTraySysBtn('传输');
     await page.waitForSelector('.transfers-window', { timeout: 8000 }).catch(() => {});
     check('系统条「传输」打开「传输」窗口', !!(await page.$('.transfers-window')), '未打开 .transfers-window');
-    // R2b：传输工具栏按钮都要有图标（选择文件/选择文件夹/清除已完成）
-    const trIcons = await page.evaluate(() => [...document.querySelectorAll('.transfers-window .section-actions .btn')]
+    // R2b：传输工具栏按钮都要有图标（选择文件 / 选择文件夹）
+    // 传输页改版：按钮组在托盘内（.tr-tray-actions），旧 .section-actions 已移除。
+    const trIcons = await page.evaluate(() => [...document.querySelectorAll('.transfers-window .tr-tray-actions .btn')]
       .map((b) => ({ t: b.textContent.trim(), svg: !!b.querySelector('svg') })));
     check('传输工具栏按钮都有 16px 内的图标', trIcons.length >= 2 && trIcons.every((x) => x.svg), JSON.stringify(trIcons));
     await page.evaluate(() => {

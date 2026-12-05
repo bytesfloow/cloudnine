@@ -87,7 +87,7 @@ export const BUILTIN_APPS = [
   // 任务栏必须每窗口一个按钮，按 type 去重会让按钮数与窗口数对不上（见 docs §5.3）
   {
     id: 'transfers', name: '传输', icon: AppIconTransfer, windowType: 'transfers',
-    defaults: { title: '传输', width: 720, height: 480, minWidth: 520, minHeight: 360, multi: false },
+    defaults: { title: '传输', width: 800, height: 560, minWidth: 520, minHeight: 360, multi: false },
     startMenu: true, taskbar: true, order: 40,
     load: () => import('../windows/Transfers.jsx'),
   },

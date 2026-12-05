@@ -100,6 +100,14 @@ export async function cancelUpload(id) {
   if (it.uploadId) api.uploadAbort(it.uploadId).catch(() => {});
   pump();
 }
+// 从列表移除一条已结束的上传（done / canceled / error）。
+// 还在跑的条目必须先走 cancelUpload：直接过滤会让 runItem 以为「没人在乎了」，
+// 但上传请求仍在飞，取消按钮看起来生效了、后台却继续写盘。
+export function removeUpload(id) {
+  const it = getState().transfers.find((x) => x.id === id);
+  if (!it || ['pending', 'uploading', 'paused'].includes(it.status)) return;
+  setState((s) => ({ transfers: s.transfers.filter((x) => x.id !== id) }));
+}
 export function clearFinishedUploads() {
   setState((s) => ({ transfers: s.transfers.filter((x) => !['done', 'canceled'].includes(x.status)) }));
 }

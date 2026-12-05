@@ -1,5 +1,5 @@
 /* ============ 传输 / 分享管理 / 磁盘窗口 ============ */
-.transfers-window { overflow: auto; padding: var(--ui-sp-4); display: flex; flex-direction: column; gap: var(--ui-sp-5); }
+.transfers-window { flex: 1; min-height: 0; overflow: auto; padding: var(--ui-sp-6); display: flex; flex-direction: column; gap: var(--ui-sp-5); background: var(--ui-window); }
 .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .section-head h4 { display: flex; align-items: center; gap: var(--ui-sp-2); font-size: var(--ui-fs-13); font-weight: 600; }
 .section-head h4::before { content: ''; width: 3px; height: 12px; border-radius: var(--ui-r-pill); background: var(--ui-accent); }
@@ -9,13 +9,105 @@
   color: var(--ui-text-2); text-align: center; padding: var(--ui-sp-5) var(--ui-sp-4); font-size: var(--ui-fs-13);
   border: 1px dashed var(--ui-stroke); border-radius: var(--ui-r-panel);
 }
-/* 传输空态：结构 / 字号 / 插画槽走共用件 EmptyState（size="sm" variant="panel"），
-   这里只留它在面板里的摆放。 */
-.empty-state { width: 100%; }
+/* 传输空态：桌面窗已改为托盘（.tr-tray），这里只剩移动端 .m-transfers 的旧卡片样式。 */
 .transfer-list { display: flex; flex-direction: column; gap: var(--ui-sp-2); }
 .m-clear-finished { margin-top: var(--ui-sp-4); align-self: flex-start; }
-/* 任务卡片：--ui-card-h（64 = 2×32 控件高）定高，图标 32、名称 13、进度条 4/r-pill。
-   原来靠 10+34+10 的 padding 凑出 68/74 高，现在高度由令牌给、内容居中。 */
+
+/* ============ 传输页改版（托盘 + 上传/任务列表） ============
+   规格：桌面「传输页-界面说明.md」。颜色 / 字号 / 圆角 / 控件高度全部走 tokens.css 的 --ui-*，
+   只有托盘 200/72、行 56、进度条 4/r2 这几个设计稿定值按像素写。
+   列表行沿用旧选择器 .transfer-item 供既有测试定位，但视觉在这里整体覆盖，
+   移动端（.m-transfers）仍吃上面的旧卡片样式。 */
+.transfers-window .tr-tray {
+  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--ui-sp-2); min-height: 200px; padding: var(--ui-sp-6); text-align: center;
+  background: var(--ui-menu); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-cell);
+  transition: background-color var(--ui-dur) var(--ui-ease), border-color var(--ui-dur) var(--ui-ease), border-width var(--ui-dur) var(--ui-ease);
+}
+.tr-tray-icon { display: inline-flex; flex: none; color: var(--ui-accent); margin-bottom: var(--ui-sp-1); }
+.tr-tray-copy { min-width: 0; }
+.tr-tray-title {
+  margin: 0; font-size: var(--ui-fs-16); line-height: var(--ui-lh-16); font-weight: 600; color: var(--ui-text);
+}
+.tr-tray-sub { margin: 0; font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); color: var(--ui-text-3); }
+.tr-tray-actions { display: flex; align-items: center; justify-content: center; gap: var(--ui-sp-2); flex-wrap: wrap; margin-top: var(--ui-sp-2); }
+.transfers-window .tr-tray .btn { height: var(--ui-ctl-h); padding: 0 var(--ui-sp-3); gap: 6px; font-size: var(--ui-fs-13); font-weight: 500; }
+.transfers-window .tr-tray .btn:not(.btn-primary) { background: var(--ui-menu); border-color: var(--ui-stroke-2); }
+.transfers-window .tr-tray .btn:not(.btn-primary):hover { background: var(--ui-content); }
+.transfers-window .tr-tray .btn:not(.btn-primary):active { background: var(--ui-panel); }
+
+/* 有上传时收成 72px 扁条：文案在左、按钮在右 */
+.tr-tray.is-compact {
+  min-height: 72px; height: 72px; padding: 0 var(--ui-sp-4);
+  flex-direction: row; justify-content: space-between; gap: var(--ui-sp-3); text-align: left;
+}
+.tr-tray.is-compact .tr-tray-icon, .tr-tray.is-compact .tr-tray-sub { display: none; }
+.tr-tray.is-compact .tr-tray-copy { flex: 1; }
+.tr-tray.is-compact .tr-tray-title {
+  font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); font-weight: 500;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tr-tray.is-compact .tr-tray-actions { margin-top: 0; flex: none; flex-wrap: nowrap; }
+
+/* 拖入态：强调浅底 + 1.5px 强调描边；收起按钮与辅文，只留一行提示 */
+.tr-tray.is-dragover { background: var(--ui-accent-soft); border: 1.5px solid var(--ui-accent); box-shadow: inset 0 0 0 .5px var(--ui-accent); }
+.tr-tray.is-dragover .tr-tray-sub,
+.tr-tray.is-dragover .tr-tray-actions { display: none; }
+.tr-tray.is-dragover .tr-tray-title { color: var(--ui-accent-text); }
+
+/* 上传列表 */
+.tr-uploads, .tr-rows { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.transfers-window .tr-row {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; align-items: center;
+  gap: var(--ui-sp-3); min-height: 56px; padding: 4px 4px 4px 2px;
+  border-radius: var(--ui-r-ctl); background: transparent; border: 0; transition: none;
+}
+.transfers-window .tr-row:hover { background: var(--ui-hover); box-shadow: none; }
+.tr-row-ico { width: 28px; height: 28px; display: grid; place-items: center; color: var(--ui-text-2); }
+.tr-row-main { min-width: 0; display: flex; flex-direction: column; gap: var(--ui-sp-1); }
+.tr-row-name {
+  font-size: var(--ui-fs-14); line-height: 18px; font-weight: 500; color: var(--ui-text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tr-row-meta {
+  font-size: var(--ui-fs-12); line-height: var(--ui-lh-12); color: var(--ui-text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tr-row.is-error .tr-row-meta { color: var(--ui-danger-text); }
+.tr-progress { height: 4px; border-radius: 2px; background: var(--ui-stroke); overflow: hidden; }
+.tr-progress > i {
+  display: block; height: 100%; width: 0; border-radius: 2px; background: var(--ui-accent);
+  transition: width var(--ui-dur) var(--ui-ease);
+}
+.tr-row.is-done .tr-progress > i { background: var(--ui-ok); }
+.tr-row.is-error .tr-progress > i { background: var(--ui-danger); }
+.tr-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.tr-x {
+  position: relative; width: 28px; height: 28px; min-width: 28px; padding: 0;
+  border: 0; border-radius: var(--ui-r-ctl); background: transparent; color: var(--ui-text-3);
+  display: grid; place-items: center;
+}
+/* 视觉 28，命中区补到 32（可点区 ≥ 32） */
+.tr-x::after { content: ''; position: absolute; inset: -2px; }
+.tr-x:hover { background: var(--ui-hover); color: var(--ui-text); }
+.tr-x:active { background: var(--ui-press); }
+.tr-x:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+/* 后台任务区 */
+.tr-tasks { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--ui-sp-2); }
+.tr-sec-title {
+  margin: 0; font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); font-weight: 600; color: var(--ui-text-2);
+}
+.tr-sec-empty { margin: 0; padding-top: var(--ui-sp-1); font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); color: var(--ui-text-3); }
+
+/* 窄窗：托盘扁条允许按钮换行前先收掉左侧文案省略，列表不横向溢出 */
+@media (max-width: 560px) {
+  .transfers-window { padding: var(--ui-sp-4); }
+  .tr-tray.is-compact { gap: var(--ui-sp-2); }
+  .tr-tray.is-compact .tr-tray-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+}
+/* 旧传输卡片：仅移动端 .m-transfers 仍在用；桌面窗已改走上面的 .tr-* 结构。
+   --ui-card-h（64 = 2×32 控件高）定高，图标 32、名称 13、进度条 4/r-pill。 */
 .transfer-item {
   display: flex; align-items: center; gap: var(--ui-sp-3); min-height: var(--ui-card-h); padding: 0 var(--ui-sp-3);
   background: var(--ui-content); border: 1px solid var(--ui-stroke); border-radius: var(--ui-r-panel);
