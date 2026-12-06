@@ -155,7 +155,15 @@
   position: relative; flex: 1 1 140px; min-width: 96px; height: 32px;
   display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent;
 }
-.crumbs-wrap.editing { padding: 0 8px; border: 1px solid var(--fm-accent); border-radius: var(--fm-r-sm); background: var(--fm-content); box-shadow: 0 0 0 3px var(--fm-accent-soft); }
+/* 编辑态焦点环：2px accent 全部画在框内（1px 边框 + 1px 内描边），四边闭合、圆角随框。
+   不能靠输入框自己的 3px 外发光：输入框高 30px、编辑框高 32px，上下只差 1px，
+   发光会把编辑框上下两条 1px 描边盖成浅蓝、只剩左右两段（括号）；内描边不占外空间，
+   也不会被工具栏上沿 / 相邻按钮裁到。border 宽度保持 1px，几何与退出编辑态都不变。 */
+.crumbs-wrap.editing {
+  padding: 0 8px; border: 1px solid var(--fm-accent); border-radius: var(--fm-r-sm);
+  background: var(--fm-content);
+  box-shadow: inset 0 0 0 1px var(--fm-accent), 0 0 0 3px var(--fm-accent-soft);
+}
 .crumbs-box {
   display: flex; align-items: center; min-width: 0; max-width: 100%; height: 32px; padding: 0 4px 0 8px;
   border: 1px solid var(--fm-stroke); border-radius: var(--fm-r-sm); background: var(--fm-content);
@@ -170,7 +178,9 @@
 .crumbs li:last-child .crumb { color: var(--fm-text); font-weight: 600; }
 .crumb-sep { color: var(--fm-text-3); font-size: 12px; padding: 0 1px; pointer-events: none; }
 .addr-input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; padding: 0 4px; font-size: var(--fm-fs-13); color: var(--fm-text); font-family: inherit; }
-.addr-input:focus-visible { outline: none; }
+/* 焦点环由外层 .crumbs-wrap.editing 统一画（见上）。这里必须同时清掉全局 input:focus 的
+   3px 外发光（base.css）与浏览器默认 outline，否则外发光会盖住上下描边。 */
+.finder-toolbar .addr-input:focus, .finder-toolbar .addr-input:focus-visible { outline: none; box-shadow: none; }
 
 /* ---------- 搜索 ---------- */
 .finder-toolbar .finder-search {
