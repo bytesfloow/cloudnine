@@ -26,6 +26,13 @@ npm run dev:server    # 后端 :8480，开发时配合 npm run dev:client（:517
   ```
 - 测试会把大量截图留在 `shots/`（可达 10GB+）和临时数据 `testroot/`，跑完记得删掉；两者都在 `.gitignore` 里，别提交
 
+## 部署
+
+- 目标：用户自有的 Linux 服务器（systemd + nginx）。**主机 IP、SSH 用户名、私钥一律不入库、不写进本文件**；私钥由用户在会话中提供后存进加密 secret，用时才解出到临时 0600 文件，用完即删。
+- 流程：本地 `npm run test:fast` 通过 → commit + push 到 `main` → 在云电脑上执行 `python3 scripts/deploy_cloudnine.py --host <IP> --user <user> --key <临时私钥> --skip-smoke`（远端已初始化的单账号实例无法走默认冒烟登录，功能回归由本地测试保证）→ 确认健康检查通过
+- 脚本内部：目标机 `git fetch` → checkout main → `npm ci` → 构建前端 → 重启 `cloudnine` → 查 `/api/state`，任一步失败自动回滚到上一个 commit
+- `scripts/bootstrap.sh` 只在首次部署（空服务器）时通过 `--bootstrap` 触发
+
 ## 约定
 
 - 不提交：`node_modules/`、`client/dist/`、`server/data/`、`testroot/`、`shots/`、`.secrets/`、`*.env`
