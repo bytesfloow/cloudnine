@@ -270,6 +270,9 @@ a { color: var(--accent-text); text-decoration: none; }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .btn-primary:active:not(:disabled) { background: var(--accent-active); }
 .btn-danger { background: var(--danger); border-color: transparent; color: var(--on-danger); }
+/* 危险填充按钮的 hover / active 必须保持白字可读，不能被通用 .btn:hover 的浅色底覆盖 */
+.btn-danger:hover:not(:disabled) { background: var(--danger-active); }
+.btn-danger:active:not(:disabled) { background: var(--danger-active); border-color: transparent; }
 .btn-small {
   height: var(--ui-control-sm); line-height: var(--ui-control-sm-lh);
   padding: 0 8px; border-radius: var(--ui-r-ctl); font-size: 12px;

@@ -60,7 +60,7 @@
 .dialog h3 { font-size: var(--ui-fs-16); line-height: var(--ui-lh-16); font-weight: 600; margin-bottom: 12px; }
 .dialog-message { color: var(--ui-text-2); font-size: var(--ui-fs-13); line-height: var(--ui-lh-13); margin-bottom: 16px; word-break: break-all; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
-.dialog-actions.three { justify-content: space-between; }
+.dialog-actions.three { justify-content: flex-end; }
 .dialog-actions .btn { min-width: 76px; font-size: var(--ui-fs-14); font-weight: 500; }
 /* 输入框用 3px 的 accent-soft 环（盒阴影），不再叠一层实线 outline；
    按钮 / 链接只在键盘 :focus-visible 时出现 1px 细环（比主按钮低一档权重）。 */
