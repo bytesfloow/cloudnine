@@ -901,6 +901,31 @@ async function main() {
   selectedCount = await page.evaluate(() => document.querySelectorAll('.finder-item.selected').length);
   check('点击列表空白区清除选中高亮', selectedCount === 0);
 
+  // 点击删除打开确认框 → 取消后焦点归还按钮，Tooltip 不应常驻
+  await page.mouse.click(selPt.x, selPt.y);
+  await sleep(250);
+  const delPt = await page.evaluate(() => {
+    const el = document.querySelector('.finder-toolbar [data-cmd="删除"]');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  });
+  await page.mouse.click(delPt.x, delPt.y);
+  await page.waitForSelector('.dialog-actions .btn', { timeout: 5000 });
+  await sleep(250);
+  const cancelPt = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.dialog-actions .btn')].find((x) => x.textContent.trim() === '取消');
+    if (!b) return null;
+    const r = b.getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  });
+  await page.mouse.click(cancelPt.x, cancelPt.y);
+  await sleep(500);
+  const leftoverTip = await page.evaluate(() => document.querySelectorAll('.ui-tip[role="tooltip"]').length);
+  check('取消删除确认后工具栏 Tooltip 不残留', leftoverTip === 0, `tooltip=${leftoverTip}`);
+  await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
+  await sleep(400);
+
   // ---------- ④ 禁用态 ----------
   section('④ 无选中禁用态（后退已回可用）');
   const noSel = {

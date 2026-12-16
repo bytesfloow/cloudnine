@@ -120,7 +120,14 @@ export default function Tooltip({ label, children, placement = 'top', disabled =
     onPointerEnter: (e) => { child.props.onPointerEnter?.(e); show(false); },
     onPointerLeave: (e) => { child.props.onPointerLeave?.(e); hide(); },
     onPointerDown: (e) => { child.props.onPointerDown?.(e); hide(); },
-    onFocus: (e) => { child.props.onFocus?.(e); show(true); },
+    onFocus: (e) => {
+      child.props.onFocus?.(e);
+      // 只有键盘聚焦（:focus-visible）才立即显示；鼠标点击或弹窗关闭后把焦点
+      // 归还给触发按钮时，不应该把提示重新挂出来（否则取消弹窗后 tooltip 常驻）。
+      let viaKeyboard = true;
+      try { viaKeyboard = e.currentTarget.matches(':focus-visible'); } catch { /* 忽略 */ }
+      if (viaKeyboard) show(true);
+    },
     onBlur: (e) => { child.props.onBlur?.(e); hide(); },
     'aria-describedby': open ? id : child.props['aria-describedby'],
   };
