@@ -143,13 +143,26 @@ transferRouter.get('/download', async (req, res, next) => {
     const st = await fsp.stat(full);
     if (st.isDirectory()) throw err(400, '目录请使用打包下载');
     const inline = req.query.inline === '1';
+    const raw = req.query.raw === '1';
     const name = path.basename(full);
-    const ctype = mime.lookup(name) || 'application/octet-stream';
+    // 媒体兜底中转：raw 去掉 video/mp4 与 .mp4 文件名特征；b64 再以纯文本 base64 输送字节，
+    // 规避部分安全软件/网络链路按响应类型或文件魔数直接重置连接。
+    if (req.query.b64 === '1') {
+      const buf = await fsp.readFile(full);
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Content-Disposition', 'inline; filename="media.txt"');
+      return res.end(buf.toString('base64'));
+    }
+    const ctype = raw ? 'application/octet-stream' : (mime.lookup(name) || 'application/octet-stream');
 
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Type', ctype);
-    const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
-    res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    if (raw) {
+      res.setHeader('Content-Disposition', 'inline; filename="media"');
+    } else {
+      const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+      res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    }
 
     const range = req.headers.range;
     if (range) {

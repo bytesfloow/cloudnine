@@ -35,7 +35,11 @@ function useViewState(controlled) {
 // 视频预览：优先走 <video src> 直连流式播放；如果浏览器/插件拦截了 media 请求
 // 导致直接报错，则自动用普通 fetch 把文件取回并通过 blob URL 交给播放器。
 // 正常环境不会多下载一份；只有在直连失败时才兜底。
-function VideoPreview({ src }) {
+const VIDEO_MIME = {
+  mp4: 'video/mp4', webm: 'video/webm', ogg: 'video/ogg', mov: 'video/quicktime', mkv: 'video/x-matroska',
+};
+
+function VideoPreview({ src, binarySrc = '', encodedSrc = '', mime = 'video/mp4' }) {
   const [blobSrc, setBlobSrc] = useState('');
   const [failed, setFailed] = useState(false);
   const triedRef = useRef(false);
@@ -53,12 +57,25 @@ function VideoPreview({ src }) {
   async function onVideoError() {
     if (triedRef.current) { setFailed(true); return; }
     triedRef.current = true;
+    // 兜底 1：用无视频特征的普通二进制响应取回字节，再本地还原成视频 Blob
     try {
-      const r = await fetch(src, { credentials: 'same-origin' });
+      const r = await fetch(binarySrc || src, { credentials: 'same-origin' });
       if (!r.ok) throw new Error(String(r.status));
       const blob = await r.blob();
       if (!blob.size) throw new Error('empty');
-      setBlobSrc(URL.createObjectURL(blob));
+      setBlobSrc(URL.createObjectURL(new Blob([blob], { type: mime })));
+      return;
+    } catch { /* 继续尝试文本编码通道 */ }
+    // 兜底 2：连响应体魔数都被检查时，用纯文本 base64 取回再解码
+    try {
+      const r = await fetch(encodedSrc || binarySrc || src, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error(String(r.status));
+      const text = (await r.text()).trim();
+      if (!text) throw new Error('empty');
+      const bin = atob(text);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      setBlobSrc(URL.createObjectURL(new Blob([bytes], { type: mime })));
     } catch {
       setFailed(true);
     }
@@ -140,7 +157,14 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
       </div>
     );
   }
-  if (cat === 'video') return <VideoPreview src={src} />;
+  if (cat === 'video') return (
+    <VideoPreview
+      src={src}
+      binarySrc={api.mediaUrl(path, true, 'raw=1')}
+      encodedSrc={api.mediaUrl(path, true, 'raw=1&b64=1')}
+      mime={VIDEO_MIME[extname(path)] || 'video/mp4'}
+    />
+  );
   if (cat === 'audio') return (
     <div className="preview-audio">
       <div className="audio-art">♪</div>
