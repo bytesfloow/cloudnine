@@ -307,6 +307,10 @@ export default function Finder({ win }) {
   function startMarquee(e) {
     // C10：框选修饰键只认 Ctrl
     if (e.button !== 0 || e.ctrlKey || e.target.closest('.finder-item, input, button, .rename-input')) return;
+    // 路径输入框处于编辑态时，点击列表空白区先退出编辑：
+    // 下面的 preventDefault 会阻止浏览器把焦点从输入框移走（onBlur 不触发），
+    // 所以这一下不拦默认行为、也不起框选，让点击自然结束编辑态。
+    if (pathEditing) { cancelPathEdit(); return; }
     // 空白处只做橡皮筋框选，别让浏览器同时启动原生文本拖选
     e.preventDefault();
     const box = bodyRef.current.getBoundingClientRect();

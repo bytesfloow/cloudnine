@@ -811,6 +811,31 @@ async function main() {
   await sleep(300);
   editing = await page.evaluate(() => !!document.querySelector('.addr-input'));
   check('Esc 退出编辑态', editing === false);
+
+  // 路径编辑态下点击文件列表应退出编辑态：空白区不能因框选 preventDefault 卡住焦点，文件项点击同理
+  await page.evaluate(() => document.querySelector('.crumb-edit')?.click());
+  await sleep(300);
+  editing = await page.evaluate(() => !!document.querySelector('.addr-input'));
+  check('点编辑按钮进入编辑态', editing);
+  const contentPt = await page.evaluate(() => {
+    const r = document.querySelector('.finder-content').getBoundingClientRect();
+    return { x: Math.round(r.right - 24), y: Math.round(r.bottom - 24) };
+  });
+  await page.mouse.click(contentPt.x, contentPt.y);
+  await sleep(300);
+  editing = await page.evaluate(() => !!document.querySelector('.addr-input'));
+  check('编辑态下点击列表空白区退出编辑态', editing === false);
+  await page.evaluate(() => document.querySelector('.crumb-edit')?.click());
+  await sleep(300);
+  const itemPt = await page.evaluate(() => {
+    const r = document.querySelector('.finder-item').getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  });
+  await page.mouse.click(itemPt.x, itemPt.y);
+  await sleep(300);
+  editing = await page.evaluate(() => !!document.querySelector('.addr-input'));
+  check('编辑态下点击文件项退出编辑态', editing === false);
+
   await page.evaluate(() => document.querySelector('.finder-content')?.focus?.() || document.body.focus());
   await page.keyboard.down('Control'); await page.keyboard.press('KeyL'); await page.keyboard.up('Control');
   await sleep(400);
