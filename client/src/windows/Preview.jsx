@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useStore, setWindowTitle, updateWindowProps, notify, basename, fmtSize, fmtTime, fileCat, extname } from '../store.js';
 import { api } from '../api.js';
 import { FileIcon } from '../icons.jsx';
@@ -30,6 +30,62 @@ function ZoomTools({ view, onDownload }) {
 function useViewState(controlled) {
   const local = useImageView();
   return controlled || local;
+}
+
+// 视频预览：优先走 <video src> 直连流式播放；如果浏览器/插件拦截了 media 请求
+// 导致直接报错，则自动用普通 fetch 把文件取回并通过 blob URL 交给播放器。
+// 正常环境不会多下载一份；只有在直连失败时才兜底。
+function VideoPreview({ src }) {
+  const [blobSrc, setBlobSrc] = useState('');
+  const [failed, setFailed] = useState(false);
+  const triedRef = useRef(false);
+
+  useEffect(() => {
+    setBlobSrc('');
+    setFailed(false);
+    triedRef.current = false;
+  }, [src]);
+
+  useEffect(() => () => {
+    if (blobSrc) URL.revokeObjectURL(blobSrc);
+  }, [blobSrc]);
+
+  async function onVideoError() {
+    if (triedRef.current) { setFailed(true); return; }
+    triedRef.current = true;
+    try {
+      const r = await fetch(src, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error(String(r.status));
+      const blob = await r.blob();
+      if (!blob.size) throw new Error('empty');
+      setBlobSrc(URL.createObjectURL(blob));
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  if (failed) {
+    return (
+      <ErrorBanner
+        className="preview-error"
+        variant="block"
+        severity="error"
+        message="无法播放这个视频：浏览器不支持它的编码，或文件已损坏。可以下载后用本地播放器打开。"
+      />
+    );
+  }
+  return (
+    <video
+      key={blobSrc || src}
+      className="preview-media"
+      src={blobSrc || src}
+      controls
+      autoPlay
+      playsInline
+      preload="auto"
+      onError={onVideoError}
+    />
+  );
 }
 
 // 预览内容组件：桌面预览窗口、移动端预览共用
@@ -84,17 +140,7 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
       </div>
     );
   }
-  if (cat === 'video') return (
-    <video
-      className="preview-media"
-      src={src}
-      controls
-      autoPlay
-      playsInline
-      preload="auto"
-      onError={() => setError('无法播放这个视频：浏览器不支持它的编码，或文件已损坏。可以下载后用本地播放器打开。')}
-    />
-  );
+  if (cat === 'video') return <VideoPreview src={src} />;
   if (cat === 'audio') return (
     <div className="preview-audio">
       <div className="audio-art">♪</div>
