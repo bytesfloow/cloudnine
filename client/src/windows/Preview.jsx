@@ -84,7 +84,17 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
       </div>
     );
   }
-  if (cat === 'video') return <video className="preview-media" src={src} controls autoPlay />;
+  if (cat === 'video') return (
+    <video
+      className="preview-media"
+      src={src}
+      controls
+      autoPlay
+      playsInline
+      preload="auto"
+      onError={() => setError('无法播放这个视频：浏览器不支持它的编码，或文件已损坏。可以下载后用本地播放器打开。')}
+    />
+  );
   if (cat === 'audio') return (
     <div className="preview-audio">
       <div className="audio-art">♪</div>
