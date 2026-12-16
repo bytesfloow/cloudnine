@@ -132,7 +132,14 @@ transferRouter.get('/upload/status/:id', async (req, res, next) => {
 // ================= 下载（Range 支持） =================
 transferRouter.get('/download', async (req, res, next) => {
   try {
-    const full = safeJoin(config.fileRoot, req.query.path);
+    // path 为明文相对路径；enc 为 base64url 编码的等价写法（前端媒体预览用，
+    // 避免请求 URL 里直接带出 .mp4 等扩展名被部分网络链路/安全软件按规则重置连接）。
+    let rel = req.query.path;
+    if (req.query.enc != null) {
+      try { rel = Buffer.from(String(req.query.enc), 'base64url').toString('utf8'); }
+      catch { throw err(400, '参数错误'); }
+    }
+    const full = safeJoin(config.fileRoot, rel);
     const st = await fsp.stat(full);
     if (st.isDirectory()) throw err(400, '目录请使用打包下载');
     const inline = req.query.inline === '1';

@@ -119,7 +119,7 @@ export function PreviewContent({ path, compact = false, onEdit, view, onDownload
 
   if (error) return <ErrorBanner className="preview-error" variant="block" severity="error" message={error} />;
 
-  const src = api.downloadUrl(path, true);
+  const src = ['video', 'audio'].includes(cat) ? api.mediaUrl(path) : api.downloadUrl(path, true);
 
   if (cat === 'image') {
     return (
@@ -389,7 +389,7 @@ export default function PreviewWindow({ win }) {
         {isImage && <ZoomTools view={view} />}
         {isImage && <span className="preview-sep" />}
         {isImage && <button className="btn btn-small" onClick={openInEditorGuarded}>用编辑器打开</button>}
-        <button className="btn btn-small" onClick={() => window.open(api.downloadUrl(path))}>下载</button>
+        <button className="btn btn-small" onClick={() => window.open(['video', 'audio'].includes(fileCat(path, 'file')) ? api.mediaUrl(path, false) : api.downloadUrl(path))}>下载</button>
         <button className="btn btn-small" onClick={() => navigator.clipboard?.writeText('/' + path).then(() => notify({ title: '路径已复制' }))}>复制路径</button>
       </div>
     </div>

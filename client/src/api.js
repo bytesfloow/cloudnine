@@ -71,6 +71,15 @@ export const api = {
 
   // 下载
   downloadUrl: (path, inline) => `/api/download?path=${encodeURIComponent(path)}${inline ? '&inline=1' : ''}`,
+  // 媒体预览专用：路径用 base64url 编码，URL 里不出现扩展名，规避部分网络链路对 .mp4 等
+  // 字样的请求拦截/连接重置；服务端 /api/download 同样支持 enc 参数。
+  mediaUrl: (path, inline = true) => {
+    const bytes = new TextEncoder().encode(path);
+    let bin = '';
+    for (const byte of bytes) bin += String.fromCharCode(byte);
+    const enc = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return `/api/download?enc=${enc}${inline ? '&inline=1' : ''}`;
+  },
   zipUrl: (paths) => `/api/download/zip?paths=${encodeURIComponent(JSON.stringify(paths))}`,
 
   // 插件（服务端运行时见 docs/plugins.md）
