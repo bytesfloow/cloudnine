@@ -885,6 +885,22 @@ async function main() {
   await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
   await sleep(400);
 
+  // 点击列表空白区应清除选中高亮（单击空白不拖动也要生效）
+  const selPt = await page.evaluate(() => {
+    const el = document.querySelector('.finder-item[data-name="a.txt"]');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  });
+  await page.mouse.click(selPt.x, selPt.y);
+  await sleep(250);
+  let selectedCount = await page.evaluate(() => document.querySelectorAll('.finder-item.selected').length);
+  check('点击文件项出现选中高亮', selectedCount === 1);
+  await page.mouse.click(blankPt.x, blankPt.y);
+  await sleep(300);
+  selectedCount = await page.evaluate(() => document.querySelectorAll('.finder-item.selected').length);
+  check('点击列表空白区清除选中高亮', selectedCount === 0);
+
   // ---------- ④ 禁用态 ----------
   section('④ 无选中禁用态（后退已回可用）');
   const noSel = {

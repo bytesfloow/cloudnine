@@ -307,6 +307,9 @@ export default function Finder({ win }) {
   function startMarquee(e) {
     // C10：框选修饰键只认 Ctrl
     if (e.button !== 0 || e.ctrlKey || e.target.closest('.finder-item, input, button, .rename-input')) return;
+    // 点击空白处先清空选中高亮（随后若拖动框选，会按框内元素重新写入选择集）
+    setSel(new Set());
+    setAnchor(null);
     // 路径输入框处于编辑态时，点击列表空白区先退出编辑：
     // 下面的 preventDefault 会阻止浏览器把焦点从输入框移走（onBlur 不触发），
     // 所以这一下不拦默认行为、也不起框选，让点击自然结束编辑态。
