@@ -189,7 +189,12 @@ export function TerminalView({ cwd, actionFilter, className = '', terminalRef, c
       hostEl.removeEventListener('contextmenu', onCtx);
       ro.disconnect();
       try { wsRef.current?.close(); } catch { /* 忽略 */ }
-      term.dispose();
+      // xterm 5.5.0 的 Viewport 在构造 / reset 时会挂未取消的 setTimeout / requestAnimationFrame，
+      // 刚打开或刚重置就关闭窗口时，这些回调会在 dispose 之后访问已释放的渲染器并抛错。
+      // 等两帧再销毁，让挂起的界面刷新先跑完。
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+        try { term.dispose(); } catch { /* 忽略 */ }
+      }, 0)));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
