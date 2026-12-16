@@ -249,6 +249,12 @@ export default function DesktopIcons() {
     // C10：框选修饰键只认 Ctrl
     if (e.button !== 0 || e.ctrlKey) return;
     if (e.target.closest('.desktop-icon, .desktop-sysicon, input, button')) return;
+    // 重命名输入框激活时，点击空白区先让输入框失焦（失焦即提交并退出），
+    // 不能 preventDefault 把焦点锁在输入框里。
+    if (renaming != null) {
+      layerRef.current?.querySelector('.rename-input')?.blur();
+      return;
+    }
     // 空白处只做橡皮筋框选，别让浏览器同时启动原生文本拖选（拖动会越过新开的窗口）
     e.preventDefault();
     const layer = layerRef.current;

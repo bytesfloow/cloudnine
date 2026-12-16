@@ -861,6 +861,30 @@ async function main() {
   await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
   await sleep(1000);
 
+  // 重命名输入框激活时点击列表空白区应退出编辑态（失焦提交，不能被框选 preventDefault 卡住）
+  const renameItemPt = await page.evaluate(() => {
+    const el = document.querySelector('.finder-item[data-name="a.txt"]');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  });
+  await page.mouse.click(renameItemPt.x, renameItemPt.y);
+  await sleep(300);
+  await page.keyboard.press('F2');
+  await sleep(300);
+  let renamingNow = await page.evaluate(() => !!document.querySelector('.rename-input'));
+  check('F2 进入重命名编辑态', renamingNow);
+  const blankPt = await page.evaluate(() => {
+    const r = document.querySelector('.finder-content').getBoundingClientRect();
+    return { x: Math.round(r.right - 24), y: Math.round(r.bottom - 24) };
+  });
+  await page.mouse.click(blankPt.x, blankPt.y);
+  await sleep(400);
+  renamingNow = await page.evaluate(() => !!document.querySelector('.rename-input'));
+  check('重命名编辑态下点击列表空白区退出编辑态', renamingNow === false);
+  await page.evaluate(() => document.querySelector('.crumb[data-dir=""]')?.click());
+  await sleep(400);
+
   // ---------- ④ 禁用态 ----------
   section('④ 无选中禁用态（后退已回可用）');
   const noSel = {

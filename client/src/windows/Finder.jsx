@@ -311,6 +311,12 @@ export default function Finder({ win }) {
     // 下面的 preventDefault 会阻止浏览器把焦点从输入框移走（onBlur 不触发），
     // 所以这一下不拦默认行为、也不起框选，让点击自然结束编辑态。
     if (pathEditing) { cancelPathEdit(); return; }
+    // 重命名输入框激活时同理：点击空白区先让输入框失焦（失焦即提交并退出），
+    // 不能 preventDefault 把焦点锁在输入框里。
+    if (renaming != null) {
+      containerRef.current?.querySelector('.rename-input')?.blur();
+      return;
+    }
     // 空白处只做橡皮筋框选，别让浏览器同时启动原生文本拖选
     e.preventDefault();
     const box = bodyRef.current.getBoundingClientRect();
