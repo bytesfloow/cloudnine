@@ -51,7 +51,7 @@
 
 - 插件是一份纯静态前端包（`plugin.json` + 入口 HTML），装进 `<DATA_DIR>/plugins/<id>/` 后就和内置应用一样出现在桌面、开始菜单里，双击打开成窗口
 - 页面跑在 `<iframe sandbox="allow-scripts allow-forms">` 里，只能通过宿主提供的少量能力工作：私有存储（1MB）、读 / 写 `FILE_ROOT` 内的文本文件、读取图片、写剪贴板、弹桌面通知、设置窗口标题与未保存标记、打开外链；没有后端、拿不到终端
-- 内置示例插件都在 `examples/plugins/` 下：`hello`（主题色块 + 计数）、`todo`（待办清单）、`json`（JSON 工具）、`md`（Markdown 编辑器）、`filelink-probe`（文件关联探针）；改完跑 `node scripts/plugin-dev-install.mjs <id>`（`--list` 可看全部），刷新浏览器即可。已安装的内置插件会在服务重启时自动同步为仓库版本（本地手改的副本会被覆盖，用户删掉的不会自动装回，已打开的窗口需关掉重开）
+- 内置示例插件都在 `examples/plugins/` 下：`hello`（主题色块 + 计数）、`todo`（待办清单 · 富文本详情与贴图）、`json`（JSON 工具）、`md`（Markdown 编辑器）、`filelink-probe`（文件关联探针）；改完跑 `node scripts/plugin-dev-install.mjs <id>`（`--list` 可看全部），刷新浏览器即可。已安装的内置插件会在服务重启时自动同步为仓库版本（本地手改的副本会被覆盖，用户删掉的不会自动装回，已打开的窗口需关掉重开）
 - 清单字段、权限、错误码、通信协议、打包上传与自测脚本见 **[docs/plugins.md](docs/plugins.md)**
 
 ## 技术栈

@@ -368,7 +368,7 @@ img.src = r.dataUrl;                                        // {dataUrl, mime, b
 ```
 
 完整可运行的例子见 [`examples/plugins/hello/`](../examples/plugins/hello/)（主题色块 + storage 持久化的点击计数），
-真正能用的小应用见 [`examples/plugins/todo/`](../examples/plugins/todo/)（待办清单：增删改查 + 筛选 + 明暗跟随 + 键盘与窄宽度），
+真正能用的小应用见 [`examples/plugins/todo/`](../examples/plugins/todo/)（待办清单：增删改查 + 富文本详情 + 贴图压缩 + 筛选 + 明暗跟随 + 键盘与窄宽度），
 文件关联的最小例子见 [`examples/plugins/filelink-probe/`](../examples/plugins/filelink-probe/)（§6.6），
 带预览的编辑器见 [`examples/plugins/md/`](../examples/plugins/md/)（Markdown：三态视图 + GFM 预览 + 自写高亮 + `ui.openExternal` 开外链）。
 
@@ -385,6 +385,7 @@ img.src = r.dataUrl;                                        // {dataUrl, mime, b
    也可以打成 zip 从「设置 → 插件」装（§6.5.2）。
 
 对照 `examples/plugins/todo/` 看这四步在真实应用里的样子：输入框 + 列表 + 筛选 + 空状态 + 键盘操作 + 窄宽度布局，
+再加上 contenteditable 富文本详情（白名单清洗后存 `descHtml`）与内嵌贴图（压缩成 WebP 存 `images[]`，正文用 `<img data-img>` 引用），
 全部在一个 HTML 文件里（内联 CSS/JS，不引 CDN），持久化就是每次改动后 `storage.set` 整个 JSON。
 
 ### 6.5 开发期安装（不打包也能迭代）

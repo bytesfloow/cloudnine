@@ -29,7 +29,7 @@ npm run --silent test -- --list    # 只列套件，不跑
 | `mobile` | `scripts/uitest.mjs --mobile` | core | 随机（夹具） | 移动端用例（同一个文件的另一条路） |
 | `dev-plugin` | `scripts/uitest-dev-plugin.mjs` | plugin | 8741（后端）+ 5273（vite） | vite dev server 的 `/pa`、`/plugin-sdk` 代理与插件开窗 |
 | `plugins` | `scripts/uitest-plugins.mjs` | plugin | 8599 | 插件外壳接入：图标 / 开窗 / 沙箱 / 主题注入 / postMessage 协议 |
-| `todo` | `scripts/uitest-todo.mjs` | plugin | 8699 | 示例插件 `todo` 端到端（含重启服务后的持久化） |
+| `todo` | `scripts/uitest-todo.mjs` | plugin | 8699 | 示例插件 `todo` 端到端（富文本详情 / 贴图 / 粘贴清洗 / v1 迁移 / 重启持久化） |
 | `openwith` | `scripts/uitest-openwith.mjs` | plugin | 8644 | 文件关联：`打开方式` / `defaultFor` / `file.rel` / `ui.markDirty` |
 | `json-plugin` | `scripts/uitest-json-plugin.mjs` | plugin | 8733 | 示例插件 `json` 端到端 |
 | `md-plugin` | `scripts/uitest-md-plugin.mjs` | plugin | 8702 | 示例插件 `markdown` 端到端 |

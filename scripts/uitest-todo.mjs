@@ -67,6 +67,10 @@ const PASSWORD = arg('password', 'Uitest12345');
 const CHROME = arg('chrome', '/usr/bin/google-chrome');
 const KEEP = flag('keep');
 const OUT_DIR = resolve(ROOT, arg('out', 'shots/todo'));
+// 富文本贴图用例用的小图片（1×1 PNG，测试期间写到 testroot/，跑完删掉）
+const TEST_IMG = join(ROOT, 'testroot', 'todo-uitest-shot.png');
+const TEST_IMG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+try { mkdirSync(join(ROOT, 'testroot'), { recursive: true }); writeFileSync(TEST_IMG, Buffer.from(TEST_IMG_B64, 'base64')); } catch { /* 忽略 */ }
 
 const GREEN = '\x1b[32m', RED = '\x1b[31m', YELLOW = '\x1b[33m', CYAN = '\x1b[36m', DIM = '\x1b[2m', BOLD = '\x1b[1m', RESET = '\x1b[0m';
 const passed = [];
@@ -190,6 +194,7 @@ async function cleanup() {
     await sleep(300);
     try { child.kill('SIGKILL'); } catch { /* 已退出 */ }
   }
+  try { rmSync(TEST_IMG, { force: true }); } catch { /* 忽略 */ }
   if (tmpRoot && !KEEP) {
     try { rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* Windows 上偶发占用：留着不影响 */ }
   } else if (tmpRoot) {
@@ -333,6 +338,13 @@ async function main() {
     el.click();
     return true;
   }, text, act);
+  const selectRow = (f, text) => f.evaluate((t) => {
+    const li = [...document.querySelectorAll('#list .todo-item')]
+      .find((x) => (x.querySelector('.todo-text')?.textContent || '').trim() === t);
+    if (!li) return false;
+    li.click();
+    return true;
+  }, text);
   const textCenter = async (f, text) => {
     const r = await f.evaluate((t) => {
       const li = [...document.querySelectorAll('#list .todo-item')]
@@ -406,8 +418,8 @@ async function main() {
     const res = await fetch(f.getAttribute('src'), { cache: 'no-store' });
     return { status: res.status, version: res.headers.get('X-Plugin-Version') };
   });
-  check('APPS-26 插件入口带 X-Plugin-Version=1.0.2（安装副本随启动同步刷新）',
-    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.0.2', JSON.stringify(r3dEntry));
+  check('APPS-26 插件入口带 X-Plugin-Version=1.1.0（安装副本随启动同步刷新）',
+    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.1.0', JSON.stringify(r3dEntry));
   const r3dSkin = frame ? await frame.evaluate(() => {
     const btn = [...document.querySelectorAll('.btn')].find((b) => b.offsetParent);
     const bcs = btn ? getComputedStyle(btn) : null;
@@ -427,8 +439,8 @@ async function main() {
   check('iframe src 直接是服务端 entryUrl（/pa/<token>/todo/index.html，不再经 blob:）', /^\/pa\/[0-9a-f]{32}\/todo\/index\.html$/.test(attrs?.src || ''), attrs?.src);
   const todoBase = frame ? await frameHref(frame) : '';
   check('插件页地址 = 服务端 entryUrl（/pa/<token>/todo/index.html）', /\/pa\/[0-9a-f]{32}\/todo\/index\.html$/.test(todoBase), todoBase);
-  check('窗口初始尺寸取 manifest 的 720×560（视口够大时不收敛）',
-    Math.abs((attrs?.winW || 0) - 720) <= 1 && Math.abs((attrs?.winH || 0) - 560) <= 1,
+  check('窗口初始尺寸取 manifest 的 980×660（视口够大时不收敛）',
+    Math.abs((attrs?.winW || 0) - 980) <= 1 && Math.abs((attrs?.winH || 0) - 660) <= 1,
     `${attrs?.winW}×${attrs?.winH}`);
   check('插件已就绪（输入框可用，说明 cn:init + storage.get 都通了）', await waitReady(frame));
   const initial = await readTodo(frame);
@@ -522,6 +534,182 @@ async function main() {
   await waitSaved(frame);
   await shot('插件窗口-改文字');
 
+  // ---------- 5.5 富文本详情与贴图 ----------
+  section('富文本详情（加粗 / 标题 / 列表 / 链接 / 粘贴清洗 / 贴图 / 灯箱）');
+  const rtTarget = await textCenter(frame, '写周报（v2）');
+  check('找到「写周报（v2）」这一行', !!rtTarget);
+  if (rtTarget) await page.mouse.click(rtTarget.x, rtTarget.y);
+  await sleep(300);
+  const detailOpen = await frame.evaluate(() => ({
+    bodyVisible: !document.getElementById('detail-body').hidden,
+    title: document.getElementById('d-title').value,
+    editor: !!document.getElementById('d-rich'),
+  }));
+  check('点击条目在右栏打开详情（标题一致、富文本编辑器存在）',
+    detailOpen.bodyVisible && detailOpen.title === '写周报（v2）' && detailOpen.editor, JSON.stringify(detailOpen));
+
+  // 输入两行
+  await frame.$eval('#d-rich', (el) => el.focus());
+  await page.keyboard.type('周报要点');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('下周计划');
+  // 选中第一行 → 加粗
+  await frame.evaluate(() => {
+    const root = document.getElementById('d-rich');
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let n; while ((n = walker.nextNode())) { if (n.nodeValue.includes('周报要点')) break; }
+    const i = n.nodeValue.indexOf('周报要点');
+    const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 4);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  });
+  await frame.$eval('[data-rt="bold"]', (el) => el.click());
+  await sleep(120);
+  const boldState = await frame.evaluate(() => ({
+    html: document.getElementById('d-rich').innerHTML,
+    pressed: document.querySelector('[data-rt="bold"]').getAttribute('aria-pressed'),
+  }));
+  check('工具栏加粗：选区变 <b>/<strong> 且按钮为按下态',
+    /<(b|strong)>(?:<a[^>]*>)?周报要点(?:<\/a>)?<\/(b|strong)>/.test(boldState.html) && boldState.pressed === 'true', boldState.html.slice(0, 180));
+
+  // 第二行设为 H3
+  await frame.evaluate(() => {
+    const root = document.getElementById('d-rich');
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let n; while ((n = walker.nextNode())) { if (n.nodeValue.includes('下周计划')) break; }
+    const i = n.nodeValue.indexOf('下周计划');
+    const r = document.createRange(); r.setStart(n, i + 1); r.collapse(true);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  });
+  await frame.$eval('[data-rt="h3"]', (el) => el.click());
+  await sleep(120);
+  check('工具栏小标题：该段变成 <h3>', await frame.evaluate(() =>
+    [...document.querySelectorAll('#d-rich h3')].some((h) => h.textContent.includes('下周计划'))));
+
+  // 在标题末尾回车新起一行 → 无序列表
+  await frame.evaluate(() => {
+    const root = document.getElementById('d-rich');
+    const h3 = [...root.querySelectorAll('h3')].find((h) => h.textContent.includes('下周计划'));
+    const r = document.createRange(); r.selectNodeContents(h3); r.collapse(false);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    root.focus();
+  });
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('整理文档');
+  await frame.$eval('[data-rt="ul"]', (el) => el.click());
+  await sleep(120);
+  check('工具栏无序列表：生成 <ul><li>', await frame.evaluate(() =>
+    [...document.querySelectorAll('#d-rich ul li')].some((li) => li.textContent.includes('整理文档'))));
+
+  // 给「周报要点」加链接（浮层输入 example.org/notes → 自动补 https://）
+  await frame.evaluate(() => {
+    const root = document.getElementById('d-rich');
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let n; while ((n = walker.nextNode())) { if (n.nodeValue.includes('周报要点')) break; }
+    const i = n.nodeValue.indexOf('周报要点');
+    const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 4);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  });
+  await frame.$eval('[data-rt="link"]', (el) => el.click());
+  await sleep(120);
+  const linkPopOpen = await frame.evaluate(() => !document.getElementById('link-pop').hidden);
+  check('点工具栏「链接」弹出地址浮层', linkPopOpen);
+  await frame.$eval('#link-url', (el) => { el.value = 'example.org/notes'; });
+  await frame.$eval('#link-apply', (el) => el.click());
+  await sleep(200);
+  const linkState = await frame.evaluate(() => ({
+    hrefs: [...document.querySelectorAll('#d-rich a')].map((a) => [a.textContent, a.getAttribute('href')]),
+    popHidden: document.getElementById('link-pop').hidden,
+  }));
+  check('链接自动补全协议且只保留 http/https/mailto（example.org → https://）',
+    linkState.hrefs.some(([t, h]) => t.includes('周报要点') && h === 'https://example.org/notes') && linkState.popHidden,
+    JSON.stringify(linkState.hrefs));
+
+  // 粘贴外部 HTML：只保留白名单格式，脚本 / 事件属性 / javascript: 链接 / 外链图片都要清掉
+  await frame.evaluate(() => {
+    const root = document.getElementById('d-rich');
+    const last = root.lastElementChild || root;
+    const r = document.createRange(); r.selectNodeContents(last); r.collapse(false);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    const dt = new DataTransfer();
+    dt.setData('text/html', '<b onclick="window.__cnPwn=1">粘贴加粗</b><img src="x" onerror="window.__cnPwn=2"><a href="javascript:alert(1)">坏链接</a>');
+    dt.setData('text/plain', '粘贴加粗 坏链接');
+    root.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await sleep(250);
+  const sanitized = await frame.evaluate(() => ({
+    pwn: window.__cnPwn || 0,
+    hasScript: !!document.querySelector('#d-rich script'),
+    hasOnclick: !!document.querySelector('#d-rich [onclick]'),
+    hasJsLink: !!document.querySelector('#d-rich a[href^="javascript"]'),
+    hasBadImg: !!document.querySelector('#d-rich img:not([data-img])'),
+    text: document.getElementById('d-rich').textContent,
+  }));
+  check('粘贴外部 HTML：<b> 保留、onclick / javascript: 链接 / 外链图片被清掉且不执行脚本',
+    sanitized.pwn === 0 && !sanitized.hasScript && !sanitized.hasOnclick && !sanitized.hasJsLink && !sanitized.hasBadImg
+    && sanitized.text.includes('粘贴加粗'),
+    JSON.stringify({ pwn: sanitized.pwn, script: sanitized.hasScript, onclick: sanitized.hasOnclick, jsLink: sanitized.hasJsLink, badImg: sanitized.hasBadImg, tail: sanitized.text.slice(-24) }));
+
+  // 贴图：光标放到正文末尾，通过隐藏的 file input 上传（1×1 PNG）
+  await frame.evaluate(() => {
+    const root = document.getElementById('d-rich');
+    const r = document.createRange(); r.selectNodeContents(root); r.collapse(false);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    root.focus();
+  });
+  const fileInput = await frame.$('#file-input');
+  await fileInput.uploadFile(TEST_IMG);
+  const imgInserted = await waitTodo(frame, () => !!document.querySelector('#d-rich img.rt-img[data-img]'), 12000);
+  check('上传图片后压缩并以 <img data-img> 插入正文', imgInserted && await frame.evaluate(() =>
+    document.querySelectorAll('#d-rich img.rt-img[src^="data:image"]').length >= 1));
+  check('富文本与图片已自动保存（状态「已保存」）', await waitSaved(frame));
+  const imgState = await frame.evaluate(() => ({
+    imgs: document.querySelectorAll('#d-rich img.rt-img').length,
+    withSrc: document.querySelectorAll('#d-rich img.rt-img[src^="data:image"]').length,
+    chip: (document.querySelector('#list .todo-item[data-selected="1"] .row-sub .chip')?.textContent || '').trim(),
+    budget: document.getElementById('d-budget-num').textContent,
+    lastTag: document.getElementById('d-rich').lastElementChild?.tagName || '',
+    lastHtml: document.getElementById('d-rich').lastElementChild?.innerHTML || '',
+    prevTag: document.getElementById('d-rich').lastElementChild?.previousElementSibling?.tagName || '',
+  }));
+  check('列表出现图片数 chip、容量条有数值、图片后保留可继续输入的段落',
+    imgState.chip === String(imgState.imgs) && /\d+ KB \/ 1 MB/.test(imgState.budget)
+    && imgState.prevTag === 'IMG' && imgState.lastTag === 'P' && /^(<br>)?$/.test(imgState.lastHtml),
+    JSON.stringify(imgState));
+  await shot('富文本详情-内容与贴图');
+
+  // 灯箱：点正文图片打开，Esc 关闭
+  await frame.$eval('#d-rich img.rt-img', (el) => el.click());
+  await sleep(250);
+  const lbOpen = await frame.evaluate(() => ({
+    open: !document.getElementById('lightbox').hidden,
+    name: document.getElementById('lb-name').textContent,
+    size: document.getElementById('lb-size').textContent,
+  }));
+  check('点击正文图片打开灯箱（显示序号 / 分辨率 / 大小）',
+    lbOpen.open && /\d+ \/ \d+/.test(lbOpen.name) && /\d+ × \d+/.test(lbOpen.size), JSON.stringify(lbOpen));
+  await shot('富文本详情-图片灯箱');
+  await page.keyboard.press('Escape');
+  await sleep(200);
+  check('Esc 关闭灯箱', await frame.evaluate(() => document.getElementById('lightbox').hidden));
+
+  // 核对磁盘：v2 结构 + descHtml 标签 + images[] 数据
+  const richDisk = readTodoFile();
+  const richDiskItem = (richDisk?.items || []).find((it) => it.text === '写周报（v2）');
+  check('落盘为 v2：descHtml 含加粗 / H3 / 列表 / 链接 / 图片引用（data-img）',
+    richDisk?.version === 2 && !!richDiskItem
+    && /<(b|strong)>(?:<a[^>]*>)?周报要点(?:<\/a>)?<\/(b|strong)>/.test(richDiskItem.descHtml || '')
+    && /<h3>/.test(richDiskItem.descHtml || '')
+    && /<ul>/.test(richDiskItem.descHtml || '')
+    && /<a href="https:\/\/example\.org\/notes">/.test(richDiskItem.descHtml || '')
+    && /<img[^>]+data-img="i[\w-]+"/.test(richDiskItem.descHtml || ''),
+    JSON.stringify(richDiskItem)?.slice(0, 240));
+  check('图片二进制存进 images[]（data:image/webp|jpeg，带尺寸与字节数），正文不重复存 data URL',
+    Array.isArray(richDiskItem?.images) && richDiskItem.images.length === 1
+    && /^data:image\/(webp|jpeg);base64,/.test(richDiskItem.images[0].dataUrl || '')
+    && richDiskItem.images[0].bytes > 0 && richDiskItem.images[0].w > 0
+    && !/data:image/.test(richDiskItem.descHtml || ''),
+    JSON.stringify(richDiskItem?.images?.map((im) => ({ mime: im.mime, w: im.w, h: im.h, bytes: im.bytes }))));
+
   // ---------- 6. 刷新页面后数据还在 ----------
   section('刷新页面重开窗口（读回 storage）');
   const onDisk = readTodoFile();
@@ -544,6 +732,21 @@ async function main() {
     afterReload && afterReload.remaining === '剩余 2 项未完成' && afterReload.done === 1, JSON.stringify(afterReload));
   check('刷新后改过的文字还在（写周报（v2））',
     (afterReload?.allTexts || []).includes('写周报（v2）'), JSON.stringify(afterReload?.allTexts));
+  // 刷新后点开「写周报（v2）」：富文本详情与图片仍在
+  await selectRow(frame, '写周报（v2）');
+  await sleep(350);
+  const richReload = await frame.evaluate(() => ({
+    bodyVisible: !document.getElementById('detail-body').hidden,
+    html: document.getElementById('d-rich').innerHTML,
+    h3: [...document.querySelectorAll('#d-rich h3')].some((h) => h.textContent.includes('下周计划')),
+    link: [...document.querySelectorAll('#d-rich a')].some((a) => a.getAttribute('href') === 'https://example.org/notes'),
+    imgs: document.querySelectorAll('#d-rich img.rt-img').length,
+    withSrc: document.querySelectorAll('#d-rich img.rt-img[src^="data:image"]').length,
+  }));
+  check('刷新后富文本详情仍在（加粗 / 标题 / 链接 / 图片回填 src）',
+    richReload.bodyVisible && /<(b|strong)>(?:<a[^>]*>)?周报要点(?:<\/a>)?<\/(b|strong)>/.test(richReload.html)
+    && richReload.h3 && richReload.link && richReload.imgs >= 1 && richReload.withSrc === richReload.imgs,
+    JSON.stringify({ bodyVisible: richReload.bodyVisible, h3: richReload.h3, link: richReload.link, imgs: richReload.imgs, withSrc: richReload.withSrc }));
   await shot('刷新后-数据仍在');
 
   // ---------- 7. 重启服务进程 ----------
@@ -565,6 +768,15 @@ async function main() {
     check('重启后文字与剩余计数不变',
       (afterRestart?.allTexts || []).includes('写周报（v2）') && afterRestart?.remaining === '剩余 2 项未完成',
       JSON.stringify(afterRestart));
+    await selectRow(frame, '写周报（v2）');
+    await sleep(350);
+    const richRestart = await frame.evaluate(() => ({
+      html: document.getElementById('d-rich').innerHTML,
+      imgs: document.querySelectorAll('#d-rich img.rt-img[src^="data:image"]').length,
+    }));
+    check('重启服务后富文本与图片仍在（读的是磁盘 todo.json）',
+      /<(b|strong)>(?:<a[^>]*>)?周报要点(?:<\/a>)?<\/(b|strong)>/.test(richRestart.html) && richRestart.imgs >= 1,
+      JSON.stringify({ imgs: richRestart.imgs }));
     await shot('重启服务-数据仍在');
   } else {
     console.log(`${DIM}（复用外部实例，跳过重启服务用例）${RESET}`);
@@ -592,6 +804,45 @@ async function main() {
     JSON.stringify(diskFinal?.items));
   await shot('插件窗口-清除已完成');
 
+  // ---------- 8.5 v1 旧数据迁移 ----------
+  section('v1 旧数据迁移（纯文本 desc → 富文本 descHtml，自动升级 v2）');
+  const v1Payload = {
+    version: 1,
+    items: [{
+      id: 'legacy-1', text: '旧版待办', done: false, createdAt: Date.now() - 86400000,
+      desc: '旧描述第一行\n第二行 <b>不该当标签</b>',
+    }],
+  };
+  const putV1 = await fetch(`${URL_BASE}/api/plugins/todo/storage`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: `cloudnine_sid=${sid}` },
+    body: JSON.stringify({ data: v1Payload }),
+  });
+  check('通过 HTTP API 写入 v1 旧数据（PUT /api/plugins/todo/storage）', putV1.ok, `HTTP ${putV1.status}`);
+  await page.reload({ waitUntil: 'networkidle2', timeout: 45000 });
+  await page.waitForSelector('.desktop-appicon[data-app="plugin:todo"]', { timeout: 20000 });
+  frame = await openTodo();
+  const v1Ready = frame ? await waitReady(frame) : false;
+  const v1View = v1Ready && frame ? await frame.evaluate(() => ({
+    listTexts: [...document.querySelectorAll('#list .todo-item .todo-text')].map((e) => e.textContent.trim()),
+    html: document.getElementById('d-rich').innerHTML,
+    hasBoldTag: !!document.querySelector('#d-rich p b'),
+    count: document.getElementById('d-desc-count').textContent,
+  })) : null;
+  check('v1 纯文本 desc 迁移成富文本段落（换行拆段，HTML 被转义而不是当标签执行）',
+    !!v1View && v1View.listTexts.includes('旧版待办')
+    && v1View.html.includes('<p>旧描述第一行</p>')
+    && v1View.html.includes('<p>第二行 &lt;b&gt;不该当标签&lt;/b&gt;</p>')
+    && !v1View.hasBoldTag,
+    JSON.stringify(v1View)?.slice(0, 280));
+  await waitSaved(frame);
+  const afterMigrate = readTodoFile();
+  check('迁移后自动落盘为 v2（version=2、有 descHtml、不再有 desc）',
+    afterMigrate?.version === 2 && typeof afterMigrate.items?.[0]?.descHtml === 'string'
+    && afterMigrate.items[0].descHtml.includes('旧描述第一行') && afterMigrate.items[0].desc === undefined,
+    JSON.stringify(afterMigrate)?.slice(0, 220));
+  await shot('v1数据迁移-富文本段落');
+
   // ---------- 9. 明暗主题 ----------
   section('跟随宿主主题（亮 / 暗）');
   const hostToken = (name) => page.evaluate((n) => {
@@ -612,28 +863,17 @@ async function main() {
       tokenCount: document.documentElement.style.length,
     };
   });
-  // 账户菜单（任务栏右端头像）切主题。焦点可能还在插件 iframe 里，页面收不到键盘事件，
-  // 所以关弹层前先把焦点交回宿主页面，否则下一步点「头像」会把弹层又切掉。
+  // 任务栏的明暗开关（.tray-theme，点一下在 light / dark 间切换；弹层已收进任务栏按钮）。
+  // 用 evaluate 触发点击，不受焦点停在插件 iframe 里的影响。
   const setHostTheme = async (label) => {
-    if (!await page.$('.account-popover')) {
-      await page.evaluate(() => document.querySelector('.tray-account')?.click());
-      await page.waitForSelector('.account-popover', { timeout: 5000 }).catch(() => {});
+    const want = String(label).includes('深') ? 'dark' : 'light';
+    let theme = await page.evaluate(() => document.documentElement.dataset.theme || 'light');
+    for (let i = 0; i < 4 && theme !== want; i++) {
+      await page.evaluate(() => document.querySelector('.tray-theme')?.click());
+      await sleep(350);
+      theme = await page.evaluate(() => document.documentElement.dataset.theme || 'light');
     }
-    const res = await page.evaluate((t) => {
-      const btn = [...document.querySelectorAll('.account-popover .dropdown-item')]
-        .find((b) => (b.textContent || '').includes(t));
-      if (!btn) return { clicked: false, theme: document.documentElement.dataset.theme };
-      btn.click();
-      return { clicked: true, theme: document.documentElement.dataset.theme };
-    }, label);
-    await page.evaluate(() => {
-      const f = document.querySelector('.window .plugin-frame');
-      if (f) f.blur();
-      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    });
-    await page.keyboard.press('Escape');
-    await sleep(400);
-    return res;
+    return { clicked: theme === want, theme };
   };
 
   const lightSwitch = await setHostTheme('浅色主题');
@@ -711,6 +951,31 @@ async function main() {
     narrow && narrow.actionsOpacity === '1', String(narrow?.actionsOpacity));
   check('窄窗口里数据仍在', narrow && narrow.listCount === 1, String(narrow?.listCount));
   await shot('窄窗口-380px');
+
+  // 窄窗口点条目：详情变成右滑覆盖层，占满宽度、有返回按钮
+  await selectRow(frame, '旧版待办');
+  await sleep(400);
+  const narrowDetail = frame ? await frame.evaluate(() => {
+    const d = document.getElementById('detail');
+    const r = d.getBoundingClientRect();
+    return {
+      narrowClass: document.getElementById('app').classList.contains('narrow'),
+      open: d.classList.contains('open'),
+      w: Math.round(r.width),
+      left: Math.round(r.left),
+      closeVisible: getComputedStyle(document.getElementById('d-close')).display !== 'none',
+      winW: window.innerWidth,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  }) : null;
+  check('窄窗口点条目：详情以覆盖层打开（铺满窗口宽、返回按钮可见、无横向溢出）',
+    !!narrowDetail && narrowDetail.narrowClass && narrowDetail.open
+    && Math.abs(narrowDetail.w - narrowDetail.winW) <= 1 && narrowDetail.closeVisible && narrowDetail.overflow <= 0,
+    JSON.stringify(narrowDetail));
+  await shot('窄窗口-详情覆盖层');
+  if (narrowDetail?.open) { await clickIn(frame, '#d-close'); await sleep(300); }
+  check('点返回按钮收起详情覆盖层，回到列表',
+    frame ? await frame.evaluate(() => !document.getElementById('detail').classList.contains('open')) : false);
 
   // ---------- 11. 控制台 ----------
   section('控制台');
