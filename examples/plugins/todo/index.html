@@ -101,23 +101,15 @@
   .todo-item:hover .drag-handle, .todo-item[data-selected="1"] .drag-handle, .todo-item:focus-within .drag-handle { opacity: .7; }
   .drag-handle:hover { opacity: 1; background: var(--active); color: var(--text); }
   .drag-handle:active { cursor: grabbing; }
-  .todo-item.dragging { opacity: .32; }
-  .todo-item.drag-ghost {
-    position: fixed; z-index: 60; pointer-events: none; margin: 0; opacity: .96;
-    border-radius: 8px; background: var(--panel-bg); border: 1px solid var(--accent);
-    box-shadow: 0 10px 26px rgba(0,0,0,.22);
+  /* SortableJS 拖拽：原位虚线占位 + 跟随指针的浮层 + 其它行平滑让位 */
+  .todo-item.sortable-chosen { background: var(--hover); }
+  .todo-item.sortable-ghost { opacity: .45; background: var(--accent-soft); border: 1px dashed var(--accent); }
+  .todo-item.sortable-drag, .todo-item.sortable-fallback {
+    opacity: .98 !important; background: var(--panel-bg); border: 1px solid var(--accent);
+    border-radius: 8px; box-shadow: 0 10px 26px rgba(0,0,0,.22); list-style: none;
   }
-  .drag-ghost .todo-actions { opacity: 1; }
-  .drag-ghost .drag-handle { opacity: 1; visibility: hidden; }
-  body.drag-sorting, body.drag-sorting * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
-  .drop-indicator {
-    position: absolute; left: 8px; right: 8px; height: 2px; margin-top: -1px; z-index: 2;
-    border-radius: 1px; background: var(--accent); pointer-events: none;
-  }
-  .drop-indicator::before {
-    content: ""; position: absolute; left: -3px; top: -3px; width: 8px; height: 8px;
-    border-radius: 50%; background: var(--accent);
-  }
+  .sortable-drag .todo-actions, .sortable-fallback .todo-actions { opacity: 1; }
+  body.sorting-todo, body.sorting-todo * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
   @media (hover: none) { .drag-handle { opacity: .7; } }
   .app.narrow .drag-handle { opacity: .7; }
 
@@ -413,6 +405,7 @@
 <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" multiple hidden />
 
 <script src="/plugin-sdk/v1/cloudnine.js"></script>
+<script src="vendor/Sortable.min.js"></script>
 <script>
 (function () {
   'use strict';
@@ -944,12 +937,6 @@
       '</div>';
 
     var handle = li.querySelector('.drag-handle');
-    handle.addEventListener('pointerdown', function (e) {
-      if (typeof e.button === 'number' && e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      startItemDrag(item.id, li, e);
-    });
     handle.addEventListener('click', function (e) { e.stopPropagation(); });
     handle.addEventListener('dblclick', function (e) { e.stopPropagation(); });
 
@@ -1707,185 +1694,82 @@
     }
   }
 
-  // ------------------------------------------------------------------ 拖拽排序（列表）
+  // ------------------------------------------------------------------ 拖拽排序（SortableJS）
 
-  var dragState = null;
+  var sortable = null;
 
-  function visibleListNodes(exceptId) {
-    var out = [];
-    for (var i = 0; i < state.items.length; i++) {
-      var it = state.items[i];
-      if (it.id === exceptId || !matchesFilter(it)) continue;
-      var li = nodes[it.id];
-      if (li && !li.hidden) out.push(li);
+  // 拖拽结束后按当前 DOM 中可见项的顺序回写 state.items；隐藏项保持原位
+  function syncOrderFromDom() {
+    var visNodes = [];
+    var kids = el.list.children;
+    for (var i = 0; i < kids.length; i++) {
+      var k = kids[i];
+      if (k.classList && k.classList.contains('todo-item') && !k.hidden) visNodes.push(k);
     }
-    return out;
-  }
-
-  function startItemDrag(id, li, e) {
-    if (dragState) cleanupItemDrag();
-    if (el.storagePop && !el.storagePop.hidden) setStoragePop(false);
-    dragState = {
-      id: id, li: li, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
-      active: false, ghost: null, indicator: null, others: [], beforeId: null, lastX: e.clientX, lastY: e.clientY,
-      offX: 0, offY: 0,
-    };
-    document.addEventListener('pointermove', onItemDragMove, { passive: false });
-    document.addEventListener('pointerup', onItemDragEnd);
-    document.addEventListener('pointercancel', onItemDragEnd);
-    window.addEventListener('blur', onItemDragCancel);
-    window.addEventListener('keydown', onItemDragKey, true);
-  }
-
-  function activateItemDrag() {
-    var d = dragState;
-    if (!d || d.active) return;
-    d.active = true;
-    document.body.classList.add('drag-sorting');
-    d.li.classList.add('dragging');
-    d.others = visibleListNodes(d.id);
-    var rect = d.li.getBoundingClientRect();
-    d.offX = d.startX - rect.left;
-    d.offY = d.startY - rect.top;
-    var ghost = d.li.cloneNode(true);
-    ghost.classList.remove('dragging');
-    ghost.classList.add('drag-ghost');
-    ghost.setAttribute('aria-hidden', 'true');
-    ghost.style.width = rect.width + 'px';
-    ghost.style.height = rect.height + 'px';
-    ghost.style.left = Math.round(rect.left) + 'px';
-    ghost.style.top = Math.round(rect.top) + 'px';
-    document.body.appendChild(ghost);
-    d.ghost = ghost;
-    var ind = document.createElement('div');
-    ind.className = 'drop-indicator';
-    el.list.appendChild(ind);
-    d.indicator = ind;
-    updateItemDrag(d.lastX, d.lastY);
-  }
-
-  function updateItemDrag(x, y) {
-    var d = dragState;
-    if (!d || !d.active) return;
-    d.lastX = x; d.lastY = y;
-    if (d.ghost) {
-      d.ghost.style.left = Math.round(x - d.offX) + 'px';
-      d.ghost.style.top = Math.round(y - d.offY) + 'px';
+    var visItems = [];
+    for (var j = 0; j < visNodes.length; j++) {
+      var it = findItem(visNodes[j].dataset.id);
+      if (!it || !matchesFilter(it)) return false;
+      visItems.push(it);
     }
-    // 靠近列表上下边缘时自动滚动
-    var wrapRect = el.listWrap.getBoundingClientRect();
-    if (y < wrapRect.top + 26) el.listWrap.scrollTop -= 10;
-    else if (y > wrapRect.bottom - 26) el.listWrap.scrollTop += 10;
-
-    var before = null;
-    for (var i = 0; i < d.others.length; i++) {
-      var r = d.others[i].getBoundingClientRect();
-      if (y < r.top + r.height / 2) { before = d.others[i]; break; }
+    if (!visItems.length) return false;
+    var vi = 0;
+    var next = [];
+    for (var m = 0; m < state.items.length; m++) {
+      var cur = state.items[m];
+      if (matchesFilter(cur)) {
+        if (vi >= visItems.length) return false;
+        next.push(visItems[vi++]);
+      } else next.push(cur);
     }
-    d.beforeId = before ? before.dataset.id : null;
-    if (!d.indicator) return;
-    if (!d.others.length) { d.indicator.hidden = true; return; }
-    d.indicator.hidden = false;
-    var top;
-    if (before) top = before.offsetTop - 2;
-    else {
-      var last = d.others[d.others.length - 1];
-      top = last.offsetTop + last.offsetHeight + 1;
-    }
-    d.indicator.style.top = Math.round(top) + 'px';
-  }
-
-  function onItemDragMove(e) {
-    var d = dragState;
-    if (!d) return;
-    if (e.pointerId !== undefined && e.pointerId !== d.pointerId) return;
-    if (!d.active) {
-      var dx = e.clientX - d.startX, dy = e.clientY - d.startY;
-      if (dx * dx + dy * dy < 16) return;
-      activateItemDrag();
-    }
-    e.preventDefault();
-    updateItemDrag(e.clientX, e.clientY);
-  }
-
-  function cleanupItemDrag() {
-    var d = dragState;
-    if (!d) return;
-    dragState = null;
-    document.removeEventListener('pointermove', onItemDragMove);
-    document.removeEventListener('pointerup', onItemDragEnd);
-    document.removeEventListener('pointercancel', onItemDragEnd);
-    window.removeEventListener('blur', onItemDragCancel);
-    window.removeEventListener('keydown', onItemDragKey, true);
-    document.body.classList.remove('drag-sorting');
-    if (d.li) d.li.classList.remove('dragging');
-    if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
-    if (d.indicator && d.indicator.parentNode) d.indicator.parentNode.removeChild(d.indicator);
-  }
-
-  function onItemDragEnd(e) {
-    var d = dragState;
-    if (!d) return;
-    if (e && e.pointerId !== undefined && e.pointerId !== d.pointerId) return;
-    var wasActive = d.active;
-    var cancelled = !e || e.type === 'pointercancel';
-    var moved = wasActive && !cancelled ? applyItemReorder(d.id, d.beforeId) : false;
-    cleanupItemDrag();
-    if (wasActive) {
-      // 拖拽结束后紧随的 click 不再触发选中/勾选
-      var swallow = function (ev) { ev.preventDefault(); ev.stopPropagation(); };
-      document.addEventListener('click', swallow, true);
-      setTimeout(function () { document.removeEventListener('click', swallow, true); }, 0);
-    }
-    if (moved) {
-      setStatus('已调整排序');
-      save();
-    }
-  }
-
-  function onItemDragCancel() {
-    var d = dragState;
-    if (!d) return;
-    cleanupItemDrag();
-  }
-
-  function onItemDragKey(e) {
-    if (e.key !== 'Escape' || !dragState) return;
-    e.preventDefault();
-    e.stopPropagation();
-    var active = dragState.active;
-    cleanupItemDrag();
-    if (active) setStatus('已取消排序');
-  }
-
-  function applyItemReorder(dragId, beforeId) {
-    if (!dragId || dragId === beforeId) return false;
-    var items = state.items;
-    var from = -1;
-    for (var i = 0; i < items.length; i++) if (items[i].id === dragId) { from = i; break; }
-    if (from < 0) return false;
-    var arr = items.slice();
-    var moved = arr.splice(from, 1)[0];
-    var insertAt;
-    if (beforeId == null) {
-      // 放到当前筛选下可见列表的末尾
-      var lastIdx = -1;
-      for (var j = 0; j < arr.length; j++) if (matchesFilter(arr[j])) lastIdx = j;
-      if (lastIdx < 0) return false;
-      insertAt = lastIdx + 1;
-    } else {
-      insertAt = -1;
-      for (var k = 0; k < arr.length; k++) if (arr[k].id === beforeId) { insertAt = k; break; }
-      if (insertAt < 0) return false;
-    }
-    arr.splice(insertAt, 0, moved);
+    if (vi !== visItems.length) return false;
     var changed = false;
-    for (var m = 0; m < arr.length; m++) if (arr[m].id !== items[m].id) { changed = true; break; }
+    for (var n = 0; n < next.length; n++) if (next[n].id !== state.items[n].id) { changed = true; break; }
     if (!changed) return false;
     flushRichSave();
-    state.items = arr;
+    state.items = next;
     syncList();
     return true;
+  }
+
+  function initSortable() {
+    if (!window.Sortable || sortable) return;
+    sortable = window.Sortable.create(el.list, {
+      animation: 180,
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+      forceFallback: true,          // 统一用指针事件的浮层实现，行为在宿主 iframe / 触屏下更一致
+      fallbackOnBody: true,
+      fallbackTolerance: 4,
+      ghostClass: 'sortable-ghost',
+      chosenClass: 'sortable-chosen',
+      dragClass: 'sortable-drag',
+      // 复选框、编辑/删除按钮、标题内联输入框不触发拖拽；其余整行区域都能拖
+      filter: '.todo-check, .todo-actions, .todo-edit-input',
+      preventOnFilter: false,
+      delayOnTouchOnly: true,
+      delay: 120,
+      touchStartThreshold: 4,
+      onStart: function () {
+        if (el.storagePop && !el.storagePop.hidden) setStoragePop(false);
+        if (editingId) endInlineEdit(false);
+        document.body.classList.add('sorting-todo');
+      },
+      onEnd: function () {
+        document.body.classList.remove('sorting-todo');
+        // 拖拽结束后紧随的 click 不再触发选中/勾选
+        var swallow = function (ev) { ev.preventDefault(); ev.stopPropagation(); };
+        document.addEventListener('click', swallow, true);
+        setTimeout(function () { document.removeEventListener('click', swallow, true); }, 0);
+        if (syncOrderFromDom()) {
+          setStatus('已调整排序');
+          save();
+        }
+      },
+      onCancel: function () {
+        document.body.classList.remove('sorting-todo');
+        syncList(); // 还原 DOM 顺序
+      },
+    });
   }
 
   // ------------------------------------------------------------------ 事件绑定
@@ -2231,6 +2115,7 @@
   }
 
   function boot() {
+    initSortable();
     applyWidth();
     applyColorScheme();
     if (!cn) {

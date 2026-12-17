@@ -418,8 +418,8 @@ async function main() {
     const res = await fetch(f.getAttribute('src'), { cache: 'no-store' });
     return { status: res.status, version: res.headers.get('X-Plugin-Version') };
   });
-  check('APPS-26 插件入口带 X-Plugin-Version=1.2.0（安装副本随启动同步刷新）',
-    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.2.0', JSON.stringify(r3dEntry));
+  check('APPS-26 插件入口带 X-Plugin-Version=1.3.0（安装副本随启动同步刷新）',
+    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.3.0', JSON.stringify(r3dEntry));
   const r3dSkin = frame ? await frame.evaluate(() => {
     const btn = [...document.querySelectorAll('.btn')].find((b) => b.offsetParent);
     const bcs = btn ? getComputedStyle(btn) : null;
@@ -477,66 +477,76 @@ async function main() {
   await shot('插件窗口-新增3条');
 
   // ---------- 3.5 拖拽排序 ----------
-  section('拖拽排序（握把拖动 / 落点指示 / 持久化）');
+  section('拖拽排序（SortableJS：整行可拖 / 实时预览 / 持久化）');
   const rowOrder = (fx) => fx.evaluate(() => [...document.querySelectorAll('#list .todo-item')]
     .filter((li) => !li.hidden)
     .map((li) => (li.querySelector('.todo-text')?.textContent || '').trim()));
-  const handles = await frame.evaluate(() => {
-    const rows = [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden);
-    return {
-      count: rows.length,
-      allHaveHandle: rows.every((li) => !!li.querySelector('.drag-handle svg')),
-      selectedOpacity: rows[0] ? Number(getComputedStyle(rows[0].querySelector('.drag-handle')).opacity) : 0,
-    };
-  });
-  check('每行都有拖拽握把（选中行常显，未选中行悬停时出现）',
-    handles.count === 3 && handles.allHaveHandle && handles.selectedOpacity > 0.5, JSON.stringify(handles));
+  const sortableReady = await frame.evaluate(() => ({
+    lib: !!(window.Sortable && typeof window.Sortable.create === 'function'),
+    count: [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden).length,
+    allHaveHandle: [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden)
+      .every((li) => !!li.querySelector('.drag-handle svg')),
+  }));
+  check('已加载 SortableJS（vendor/Sortable.min.js），每行保留拖拽握把作为视觉提示',
+    sortableReady.lib && sortableReady.count === 3 && sortableReady.allHaveHandle, JSON.stringify(sortableReady));
   check('初始顺序：倒垃圾 / 写周报 / 买牛奶',
     JSON.stringify(await rowOrder(frame)) === JSON.stringify(['倒垃圾', '写周报', '买牛奶']),
     JSON.stringify(await rowOrder(frame)));
-  const dragStart = await frame.evaluate((fromText, toText) => {
-    const rows = [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden);
-    const from = rows.find((li) => (li.querySelector('.todo-text')?.textContent || '').trim() === fromText);
-    const to = rows.find((li) => (li.querySelector('.todo-text')?.textContent || '').trim() === toText);
-    if (!from || !to) return null;
-    const handle = from.querySelector('.drag-handle');
-    const hb = handle.getBoundingClientRect();
-    const tb = to.getBoundingClientRect();
-    const sx = hb.left + hb.width / 2, sy = hb.top + hb.height / 2;
-    const ex = sx, ey = tb.top + tb.height * 0.62;
-    const fire = (target, type, cx, cy, buttons) => target.dispatchEvent(new PointerEvent(type, {
-      bubbles: true, cancelable: true, clientX: cx, clientY: cy, pointerId: 7, button: 0, buttons: buttons, pointerType: 'mouse',
-    }));
-    fire(handle, 'pointerdown', sx, sy, 1);
-    fire(document, 'pointermove', sx, sy + 8, 1);
-    fire(document, 'pointermove', ex, ey, 1);
-    window.__dragTest = { ex, ey };
-    const ind = document.querySelector('#list .drop-indicator');
-    const last = [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden && li !== from).pop();
-    return {
-      draggingClass: from.classList.contains('dragging'),
-      ghost: !!document.querySelector('body > .drag-ghost'),
-      indicator: ind && !ind.hidden ? Math.round(parseFloat(ind.style.top)) : null,
-      indicatorBelowLast: !!(ind && last) && Math.abs(parseFloat(ind.style.top) - (last.offsetTop + last.offsetHeight + 1)) <= 1,
-    };
-  }, '倒垃圾', '买牛奶');
-  check('按住握把拖动：出现浮层卡片与落点指示线（落到列表末尾）',
-    !!dragStart && dragStart.draggingClass && dragStart.ghost
-    && dragStart.indicator !== null && dragStart.indicatorBelowLast,
-    JSON.stringify(dragStart));
-  await shot('列表-拖拽排序中');
-  await frame.evaluate(() => {
-    document.dispatchEvent(new PointerEvent('pointerup', {
-      bubbles: true, cancelable: true, clientX: window.__dragTest.ex, clientY: window.__dragTest.ey,
-      pointerId: 7, button: 0, buttons: 0, pointerType: 'mouse',
-    }));
-    delete window.__dragTest;
+
+  const iframeOrigin = () => page.evaluate(() => {
+    const b = document.querySelector('.window .plugin-frame').getBoundingClientRect();
+    return { x: b.x, y: b.y };
   });
-  await sleep(280);
-  const afterDrag = await rowOrder(frame);
-  check('拖到末尾后顺序变为 写周报 / 买牛奶 / 倒垃圾，浮层与指示线已收掉',
-    JSON.stringify(afterDrag) === JSON.stringify(['写周报', '买牛奶', '倒垃圾'])
-    && await frame.evaluate(() => !document.querySelector('.drag-ghost') && !document.querySelector('.drop-indicator')),
+  // 用行内文字区域（复选框和编辑图标之间）作为拖拽起点
+  const rowGeom = async (t) => {
+    const r = await frame.evaluate((txt) => {
+      const li = [...document.querySelectorAll('#list .todo-item')]
+        .find((x) => !x.hidden && (x.querySelector('.todo-text')?.textContent || '').trim() === txt);
+      if (!li) return null;
+      const b = li.getBoundingClientRect();
+      const tb = li.querySelector('.todo-text').getBoundingClientRect();
+      return {
+        textX: tb.left + Math.min(tb.width / 2, 40), textY: tb.top + tb.height / 2,
+        x: b.left + b.width / 2, top: b.top, bottom: b.bottom, h: b.height,
+      };
+    }, t);
+    if (!r) return null;
+    const off = await iframeOrigin();
+    return {
+      fromText: { x: off.x + r.textX, y: off.y + r.textY },
+      x: off.x + r.x, top: off.y + r.top, bottom: off.y + r.bottom, h: r.h,
+    };
+  };
+  const dragSnapshot = () => frame.evaluate(() => {
+    const vis = [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden);
+    return {
+      order: vis.map((li) => (li.querySelector('.todo-text')?.textContent || '').trim()),
+      ghost: vis.some((li) => li.classList.contains('sortable-ghost')),
+      chosen: vis.some((li) => li.classList.contains('sortable-chosen')),
+      floating: !!document.querySelector('.sortable-drag, .sortable-fallback'),
+      leftover: !!document.querySelector('.sortable-chosen, .sortable-ghost, .sortable-drag, .sortable-fallback'),
+    };
+  });
+
+  const from1 = await rowGeom('倒垃圾');
+  const last1 = await rowGeom('买牛奶');
+  check('找到行内文字区域与目标行坐标（从文字处开始拖）', !!from1 && !!last1);
+  await page.mouse.move(from1.fromText.x, from1.fromText.y);
+  await page.mouse.down();
+  await page.mouse.move(from1.fromText.x, from1.fromText.y + 10, { steps: 4 });
+  await page.mouse.move(from1.fromText.x, last1.bottom - 6, { steps: 18 });
+  await sleep(300);
+  const midDrag = await dragSnapshot();
+  check('拖动过程中列表项实时让位（已预览为新顺序 写周报 / 买牛奶 / 倒垃圾）',
+    JSON.stringify(midDrag.order) === JSON.stringify(['写周报', '买牛奶', '倒垃圾']), JSON.stringify(midDrag));
+  check('拖动过程中原位有虚线占位、指针下有浮层卡片（Sortable 状态类生效）',
+    (midDrag.ghost || midDrag.chosen) && midDrag.floating, JSON.stringify(midDrag));
+  await shot('列表-拖拽排序中（实时预览）');
+  await page.mouse.up();
+  await sleep(320);
+  const afterDrag = await dragSnapshot();
+  check('松手后顺序保持 写周报 / 买牛奶 / 倒垃圾，拖拽状态类已清理',
+    JSON.stringify(afterDrag.order) === JSON.stringify(['写周报', '买牛奶', '倒垃圾']) && !afterDrag.leftover,
     JSON.stringify(afterDrag));
   check('排序后状态提示「已调整排序」，随后落盘为「已保存」', await waitSaved(frame),
     await frame.$eval('#status', (el) => el.textContent));
@@ -544,25 +554,20 @@ async function main() {
   check('新顺序已落盘（todo.json 的 items 顺序同步更新）',
     JSON.stringify((dragDisk?.items || []).map((it) => it.text)) === JSON.stringify(['写周报', '买牛奶', '倒垃圾']),
     JSON.stringify((dragDisk?.items || []).map((it) => it.text)));
-  // 拖回第一位，恢复后续用例依赖的初始顺序
-  await frame.evaluate((fromText, toText) => {
-    const rows = [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden);
-    const from = rows.find((li) => (li.querySelector('.todo-text')?.textContent || '').trim() === fromText);
-    const to = rows.find((li) => (li.querySelector('.todo-text')?.textContent || '').trim() === toText);
-    const handle = from.querySelector('.drag-handle');
-    const hb = handle.getBoundingClientRect();
-    const tb = to.getBoundingClientRect();
-    const sx = hb.left + hb.width / 2, sy = hb.top + hb.height / 2;
-    const ex = sx, ey = tb.top + tb.height * 0.2;
-    const fire = (target, type, cx, cy, buttons) => target.dispatchEvent(new PointerEvent(type, {
-      bubbles: true, cancelable: true, clientX: cx, clientY: cy, pointerId: 8, button: 0, buttons: buttons, pointerType: 'mouse',
-    }));
-    fire(handle, 'pointerdown', sx, sy, 1);
-    fire(document, 'pointermove', sx, sy - 8, 1);
-    fire(document, 'pointermove', ex, ey, 1);
-    fire(document, 'pointerup', ex, ey, 0);
-  }, '倒垃圾', '写周报');
-  await sleep(280);
+
+  // 再从行内文字区把末尾项拖回顶部，恢复后续用例依赖的初始顺序
+  const from2 = await rowGeom('倒垃圾');
+  const first2 = await rowGeom('写周报');
+  await page.mouse.move(from2.fromText.x, from2.fromText.y);
+  await page.mouse.down();
+  await page.mouse.move(from2.fromText.x, from2.fromText.y - 10, { steps: 4 });
+  await page.mouse.move(from2.fromText.x, first2.top + first2.h * 0.22, { steps: 18 });
+  await sleep(300);
+  const midDrag2 = await dragSnapshot();
+  check('往回拖时同样实时预览（顺序已预览回 倒垃圾 / 写周报 / 买牛奶）',
+    JSON.stringify(midDrag2.order) === JSON.stringify(['倒垃圾', '写周报', '买牛奶']), JSON.stringify(midDrag2));
+  await page.mouse.up();
+  await sleep(320);
   const restoredOrder = await rowOrder(frame);
   check('再拖回顶部恢复 倒垃圾 / 写周报 / 买牛奶（后续用例顺序不变）',
     JSON.stringify(restoredOrder) === JSON.stringify(['倒垃圾', '写周报', '买牛奶']), JSON.stringify(restoredOrder));
