@@ -321,7 +321,8 @@ async function main() {
     () => /已保存/.test(document.getElementById('status').textContent), { timeout: 8000, polling: 100 },
   ).then(() => true).catch(() => false);
   const setFilter = (f, which) => f.evaluate((w) => {
-    document.querySelector(`[data-filter="${w}"]`).click();
+    const k = w === 'active' ? 'open' : w;
+    document.querySelector(`[data-filter="${k}"]`).click();
   }, which);
   // 这个 puppeteer-core 版本的 Frame 没有 click/press：一律用 $eval 点 + 先 focus 再走 page.keyboard
   const clickIn = (f, sel) => f.$eval(sel, (el) => el.click());
@@ -411,29 +412,35 @@ async function main() {
   check('窗口标题 = 「待办事项」', attrs?.winTitle === '待办事项', attrs?.winTitle);
   check('iframe title = 插件名', attrs?.title === '待办事项', attrs?.title);
 
-  // APPS-26：内置插件随宿主暖纸一套 —— 安装副本版本 1.0.2 + 暖纸令牌 + 32/r6/13 控件
+  // 重设计版：安装副本版本 1.4.0 + 暖纸令牌 + 设计稿主按钮 42/r10/13.5
   const r3dEntry = await page.evaluate(async () => {
     const f = document.querySelector('.window iframe.plugin-frame');
     if (!f) return null;
     const res = await fetch(f.getAttribute('src'), { cache: 'no-store' });
     return { status: res.status, version: res.headers.get('X-Plugin-Version') };
   });
-  check('APPS-26 插件入口带 X-Plugin-Version=1.3.1（安装副本随启动同步刷新）',
-    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.3.1', JSON.stringify(r3dEntry));
+  check('插件入口带 X-Plugin-Version=1.4.0（安装副本随启动同步刷新）',
+    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.4.0', JSON.stringify(r3dEntry));
   const r3dSkin = frame ? await frame.evaluate(() => {
-    const btn = [...document.querySelectorAll('.btn')].find((b) => b.offsetParent);
+    const btn = document.getElementById('add-btn');
     const bcs = btn ? getComputedStyle(btn) : null;
     const bb = btn ? btn.getBoundingClientRect() : null;
+    const ghost = document.getElementById('clear-done');
+    const gcs = ghost ? getComputedStyle(ghost) : null;
     return {
       bg: getComputedStyle(document.body).backgroundColor,
       btnH: bb ? Math.round(bb.height) : 0,
       btnR: bcs?.borderRadius || '',
       btnFs: bcs?.fontSize || '',
+      btnColor: bcs?.color || '',
+      ghostH: ghost ? Math.round(ghost.getBoundingClientRect().height) : 0,
+      ghostR: gcs?.borderRadius || '',
     };
   }) : null;
-  check('APPS-26 插件内部读宿主暖纸令牌且控件为 32 / r6 / 13',
+  check('插件内部读宿主暖纸令牌且主按钮为 42 / r10 / 13.5、次按钮 32 / r9',
     !!r3dSkin && /244, 241, 236|35, 33, 29/.test(r3dSkin.bg)
-    && r3dSkin.btnH === 32 && r3dSkin.btnR === '6px' && r3dSkin.btnFs === '13px',
+    && r3dSkin.btnH === 42 && r3dSkin.btnR === '10px' && r3dSkin.btnFs === '13.5px'
+    && r3dSkin.btnColor === 'rgb(255, 255, 255)' && r3dSkin.ghostH === 32 && r3dSkin.ghostR === '9px',
     JSON.stringify(r3dSkin));
   check('iframe sandbox 恰为 "allow-scripts allow-forms"', attrs?.sandbox === 'allow-scripts allow-forms', attrs?.sandbox);
   check('iframe src 直接是服务端 entryUrl（/pa/<token>/todo/index.html，不再经 blob:）', /^\/pa\/[0-9a-f]{32}\/todo\/index\.html$/.test(attrs?.src || ''), attrs?.src);
@@ -443,9 +450,10 @@ async function main() {
     Math.abs((attrs?.winW || 0) - 980) <= 1 && Math.abs((attrs?.winH || 0) - 660) <= 1,
     `${attrs?.winW}×${attrs?.winH}`);
   check('插件已就绪（输入框可用，说明 cn:init + storage.get 都通了）', await waitReady(frame));
+  await sleep(350);
   const initial = await readTodo(frame);
   check('空列表：空状态可见、计数全 0、清除已完成禁用',
-    !initial.emptyHidden && initial.total === 0 && initial.remaining.includes('暂无')
+    !initial.emptyHidden && initial.total === 0 && initial.remaining.includes('剩余 0 项未完成')
     && initial.clearDisabled && initial.emptyTitle.length > 0,
     JSON.stringify(initial));
   await shot('插件窗口-空状态');
@@ -477,18 +485,17 @@ async function main() {
   await shot('插件窗口-新增3条');
 
   // ---------- 3.5 拖拽排序 ----------
-  section('拖拽排序（SortableJS：整行可拖 / 实时预览 / 持久化）');
+  section('拖拽排序（握把拖动 / 浮层卡片 / 实时预览 / 持久化）');
   const rowOrder = (fx) => fx.evaluate(() => [...document.querySelectorAll('#list .todo-item')]
     .filter((li) => !li.hidden)
     .map((li) => (li.querySelector('.todo-text')?.textContent || '').trim()));
   const sortableReady = await frame.evaluate(() => ({
-    lib: !!(window.Sortable && typeof window.Sortable.create === 'function'),
     count: [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden).length,
     allHaveHandle: [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden)
       .every((li) => !!li.querySelector('.drag-handle svg')),
   }));
-  check('已加载 SortableJS（vendor/Sortable.min.js），每行保留拖拽握把作为视觉提示',
-    sortableReady.lib && sortableReady.count === 3 && sortableReady.allHaveHandle, JSON.stringify(sortableReady));
+  check('每行都有拖拽握把（设计稿的 6 点手柄）',
+    sortableReady.count === 3 && sortableReady.allHaveHandle, JSON.stringify(sortableReady));
   check('初始顺序：倒垃圾 / 写周报 / 买牛奶',
     JSON.stringify(await rowOrder(frame)) === JSON.stringify(['倒垃圾', '写周报', '买牛奶']),
     JSON.stringify(await rowOrder(frame)));
@@ -497,23 +504,22 @@ async function main() {
     const b = document.querySelector('.window .plugin-frame').getBoundingClientRect();
     return { x: b.x, y: b.y };
   });
-  // 用行内文字区域（复选框和编辑图标之间）作为拖拽起点
-  const rowGeom = async (t) => {
-    const r = await frame.evaluate((txt) => {
+  const rowGeom = async (txt) => {
+    const r = await frame.evaluate((t) => {
       const li = [...document.querySelectorAll('#list .todo-item')]
-        .find((x) => !x.hidden && (x.querySelector('.todo-text')?.textContent || '').trim() === txt);
+        .find((x) => !x.hidden && (x.querySelector('.todo-text')?.textContent || '').trim() === t);
       if (!li) return null;
       const b = li.getBoundingClientRect();
-      const tb = li.querySelector('.todo-text').getBoundingClientRect();
+      const hb = li.querySelector('.drag-handle').getBoundingClientRect();
       return {
-        textX: tb.left + Math.min(tb.width / 2, 40), textY: tb.top + tb.height / 2,
+        handleX: hb.left + hb.width / 2, handleY: hb.top + hb.height / 2,
         x: b.left + b.width / 2, top: b.top, bottom: b.bottom, h: b.height,
       };
-    }, t);
+    }, txt);
     if (!r) return null;
     const off = await iframeOrigin();
     return {
-      fromText: { x: off.x + r.textX, y: off.y + r.textY },
+      fromHandle: { x: off.x + r.handleX, y: off.y + r.handleY },
       x: off.x + r.x, top: off.y + r.top, bottom: off.y + r.bottom, h: r.h,
     };
   };
@@ -521,53 +527,51 @@ async function main() {
     const vis = [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden);
     return {
       order: vis.map((li) => (li.querySelector('.todo-text')?.textContent || '').trim()),
-      ghost: vis.some((li) => li.classList.contains('sortable-ghost')),
-      chosen: vis.some((li) => li.classList.contains('sortable-chosen')),
-      floating: !!document.querySelector('.sortable-drag, .sortable-fallback'),
-      leftover: !!document.querySelector('.sortable-chosen, .sortable-ghost, .sortable-drag, .sortable-fallback'),
+      dragging: vis.some((li) => li.classList.contains('is-drag-source')),
+      ghost: !!document.querySelector('.drag-ghost'),
+      leftover: !!document.querySelector('.is-drag-source, .drag-ghost'),
     };
   });
 
   const from1 = await rowGeom('倒垃圾');
   const last1 = await rowGeom('买牛奶');
-  check('找到行内文字区域与目标行坐标（从文字处开始拖）', !!from1 && !!last1);
-  await page.mouse.move(from1.fromText.x, from1.fromText.y);
+  check('找到握把与目标行坐标（从握把开始拖）', !!from1 && !!last1);
+  await page.mouse.move(from1.fromHandle.x, from1.fromHandle.y);
   await page.mouse.down();
-  await page.mouse.move(from1.fromText.x, from1.fromText.y + 10, { steps: 4 });
-  await page.mouse.move(from1.fromText.x, last1.bottom - 6, { steps: 18 });
+  await page.mouse.move(from1.fromHandle.x, from1.fromHandle.y + 10, { steps: 4 });
+  await page.mouse.move(from1.fromHandle.x, last1.bottom - 6, { steps: 18 });
   await sleep(300);
   const midDrag = await dragSnapshot();
   check('拖动过程中列表项实时让位（已预览为新顺序 写周报 / 买牛奶 / 倒垃圾）',
     JSON.stringify(midDrag.order) === JSON.stringify(['写周报', '买牛奶', '倒垃圾']), JSON.stringify(midDrag));
-  check('拖动过程中原位有虚线占位、指针下有浮层卡片（Sortable 状态类生效）',
-    (midDrag.ghost || midDrag.chosen) && midDrag.floating, JSON.stringify(midDrag));
+  check('拖动过程中原位为占位、指针下有浮层卡片', midDrag.dragging && midDrag.ghost, JSON.stringify(midDrag));
   await shot('列表-拖拽排序中（实时预览）');
   await page.mouse.up();
-  await sleep(320);
+  await sleep(360);
   const afterDrag = await dragSnapshot();
-  check('松手后顺序保持 写周报 / 买牛奶 / 倒垃圾，拖拽状态类已清理',
+  check('松手后顺序保持 写周报 / 买牛奶 / 倒垃圾，拖拽状态已清理',
     JSON.stringify(afterDrag.order) === JSON.stringify(['写周报', '买牛奶', '倒垃圾']) && !afterDrag.leftover,
     JSON.stringify(afterDrag));
-  check('排序后状态提示「已调整排序」，随后落盘为「已保存」', await waitSaved(frame),
+  check('排序后落盘为「已保存 HH:MM」', await waitSaved(frame),
     await frame.$eval('#status', (el) => el.textContent));
   const dragDisk = readTodoFile();
   check('新顺序已落盘（todo.json 的 items 顺序同步更新）',
     JSON.stringify((dragDisk?.items || []).map((it) => it.text)) === JSON.stringify(['写周报', '买牛奶', '倒垃圾']),
     JSON.stringify((dragDisk?.items || []).map((it) => it.text)));
 
-  // 再从行内文字区把末尾项拖回顶部，恢复后续用例依赖的初始顺序
+  // 再从握把把末尾项拖回顶部，恢复后续用例依赖的初始顺序
   const from2 = await rowGeom('倒垃圾');
   const first2 = await rowGeom('写周报');
-  await page.mouse.move(from2.fromText.x, from2.fromText.y);
+  await page.mouse.move(from2.fromHandle.x, from2.fromHandle.y);
   await page.mouse.down();
-  await page.mouse.move(from2.fromText.x, from2.fromText.y - 10, { steps: 4 });
-  await page.mouse.move(from2.fromText.x, first2.top + first2.h * 0.22, { steps: 18 });
+  await page.mouse.move(from2.fromHandle.x, from2.fromHandle.y - 10, { steps: 4 });
+  await page.mouse.move(from2.fromHandle.x, first2.top + first2.h * 0.22, { steps: 18 });
   await sleep(300);
   const midDrag2 = await dragSnapshot();
   check('往回拖时同样实时预览（顺序已预览回 倒垃圾 / 写周报 / 买牛奶）',
     JSON.stringify(midDrag2.order) === JSON.stringify(['倒垃圾', '写周报', '买牛奶']), JSON.stringify(midDrag2));
   await page.mouse.up();
-  await sleep(320);
+  await sleep(360);
   const restoredOrder = await rowOrder(frame);
   check('再拖回顶部恢复 倒垃圾 / 写周报 / 买牛奶（后续用例顺序不变）',
     JSON.stringify(restoredOrder) === JSON.stringify(['倒垃圾', '写周报', '买牛奶']), JSON.stringify(restoredOrder));
@@ -648,39 +652,33 @@ async function main() {
   const detailLayout = await frame.evaluate(() => {
     const q = (id) => document.getElementById(id);
     const detail = q('detail').getBoundingClientRect();
-    const meta = document.querySelector('.d-meta').getBoundingClientRect();
+    const listPanel = document.querySelector('.list-panel').getBoundingClientRect();
     const created = q('d-created').getBoundingClientRect();
-    const scroll = q('detail-scroll');
-    const srect = scroll.getBoundingClientRect();
+    const body = q('detail-body').getBoundingClientRect();
+    const card = q('editor-card').getBoundingClientRect();
     const rich = q('d-rich').getBoundingClientRect();
-    const rtbox = q('rt-box').getBoundingClientRect();
-    const saved = q('d-saved');
     const pop = q('storage-pop');
+    const toggle = q('detail-toggle-done');
     return {
+      twoCol: detail.left >= listPanel.right + 4,
       hasDeleteBtn: !!q('d-delete'),
+      backDisplay: getComputedStyle(q('d-close')).display,
       createdRightGap: Math.round(detail.right - created.right),
-      createdInMeta: created.left >= meta.left && created.right <= meta.right,
       richH: Math.round(rich.height),
-      rtboxH: Math.round(rtbox.height),
-      hasHint: !!q('rt-hint'),
-      hasBudgetCard: !!q('d-budget'),
+      gapBelowCard: Math.round(body.bottom - card.bottom),
       popHidden: pop ? pop.hidden : null,
-      gapBelowBox: Math.round(srect.bottom - rtbox.bottom),
-      savedShown: saved.classList.contains('show'),
-      savedOpacity: getComputedStyle(saved).opacity,
-      scrollH: Math.round(srect.height),
+      toggleText: toggle ? toggle.textContent.trim() : '',
+      statusPill: q('status-pill') ? q('status-pill').textContent.trim() : '',
     };
   });
-  check('详情头部无删除按钮，创建时间在行内右对齐且平时不显示「已保存」',
-    !detailLayout.hasDeleteBtn && detailLayout.createdInMeta
-    && detailLayout.createdRightGap >= 12 && detailLayout.createdRightGap <= 20
-    && !detailLayout.savedShown && detailLayout.savedOpacity === '0',
+  check('双栏布局（左列表 + 右详情），详情头部有完成切换与删除，宽屏隐藏返回按钮',
+    detailLayout.twoCol && detailLayout.hasDeleteBtn && detailLayout.backDisplay === 'none'
+    && detailLayout.createdRightGap >= 16 && detailLayout.createdRightGap <= 30
+    && detailLayout.toggleText.includes('标记为已完成') && detailLayout.statusPill === '进行中',
     JSON.stringify(detailLayout));
-  check('详情栏底部提示区与存储卡片已移除（存储气泡默认收起）',
-    !detailLayout.hasHint && !detailLayout.hasBudgetCard && detailLayout.popHidden === true,
-    JSON.stringify(detailLayout));
-  check('富文本编辑区撑满详情栏垂直剩余空间（超出原先 320px 上限、贴近栏底）',
-    detailLayout.richH > 320 && detailLayout.gapBelowBox >= 8 && detailLayout.gapBelowBox <= 24,
+  check('编辑器卡片撑满详情栏垂直剩余空间，存储气泡默认收起',
+    detailLayout.richH > 280 && detailLayout.gapBelowCard >= 12 && detailLayout.gapBelowCard <= 28
+    && detailLayout.popHidden === true,
     JSON.stringify(detailLayout));
 
   // 输入两行
@@ -798,27 +796,21 @@ async function main() {
     document.querySelectorAll('#d-rich img.rt-img[src^="data:image"]').length >= 1));
   check('富文本与图片已自动保存（状态「已保存」）', await waitSaved(frame));
   const savedFlash = await frame.evaluate(() => {
-    const s = document.getElementById('d-saved');
-    return { show: s.classList.contains('show'), text: s.textContent.trim(), opacity: getComputedStyle(s).opacity };
+    const s = document.getElementById('status');
+    return { text: s.textContent.trim(), mode: s.getAttribute('data-mode') };
   });
-  check('保存完成后详情头部短暂显示「已保存」', savedFlash.show && /已保存/.test(savedFlash.text), JSON.stringify(savedFlash));
-  await sleep(2200);
-  const savedFaded = await frame.evaluate(() => {
-    const s = document.getElementById('d-saved');
-    return { show: s.classList.contains('show'), opacity: getComputedStyle(s).opacity };
-  });
-  check('「已保存」自动淡出，不再一直常驻', !savedFaded.show && savedFaded.opacity === '0', JSON.stringify(savedFaded));
+  check('保存完成后底部状态显示「已保存 HH:MM」', /^已保存 \d{2}:\d{2}$/.test(savedFlash.text) && savedFlash.mode === 'saved', JSON.stringify(savedFlash));
   const imgState = await frame.evaluate(() => ({
     imgs: document.querySelectorAll('#d-rich img.rt-img').length,
     withSrc: document.querySelectorAll('#d-rich img.rt-img[src^="data:image"]').length,
-    chip: (document.querySelector('#list .todo-item[data-selected="1"] .row-sub .chip')?.textContent || '').trim(),
+    noteVisible: (() => { const n = document.querySelector('#list .todo-item[data-selected="1"] .todo-note'); return !!n && !n.hidden; })(),
     budget: document.getElementById('d-budget-num').textContent,
     lastTag: document.getElementById('d-rich').lastElementChild?.tagName || '',
     lastHtml: document.getElementById('d-rich').lastElementChild?.innerHTML || '',
     prevTag: document.getElementById('d-rich').lastElementChild?.previousElementSibling?.tagName || '',
   }));
-  check('列表出现图片数 chip、容量条有数值、图片后保留可继续输入的段落',
-    imgState.chip === String(imgState.imgs) && /\d+ KB \/ 1 MB/.test(imgState.budget)
+  check('列表选中项显示「含描述」图标、容量条有数值、图片后保留可继续输入的段落',
+    imgState.noteVisible && /\d+(\.\d+)? KB \/ 1 MB/.test(imgState.budget)
     && imgState.prevTag === 'IMG' && imgState.lastTag === 'P' && /^(<br>)?$/.test(imgState.lastHtml),
     JSON.stringify(imgState));
   await shot('富文本详情-内容与贴图');
@@ -839,36 +831,38 @@ async function main() {
       expanded: b.getAttribute('aria-expanded'),
       belowBtn: pr.top >= br.bottom && pr.top - br.bottom <= 20,
       inView: pr.left >= 0 && pr.right <= window.innerWidth && pr.top >= 0 && pr.bottom <= window.innerHeight,
-      pointer: (() => { const s = getComputedStyle(p, '::before'); return s.content !== 'none' && parseFloat(s.left) > 0; })(),
+      pointer: (() => { const s = getComputedStyle(p, '::before'); return s.content !== 'none' && parseFloat(s.right) > 0; })(),
     };
   });
   const headView = await frame.evaluate(() => {
-    const head = document.querySelector('.detail-head').getBoundingClientRect();
     const title = document.getElementById('d-title').getBoundingClientRect();
+    const descHead = document.querySelector('.desc-head').getBoundingClientRect();
     const label = document.getElementById('d-rich-label').getBoundingClientRect();
     const count = document.getElementById('d-desc-count');
     const cr = count.getBoundingClientRect();
+    const root = document.getElementById('d-rich');
+    const text = (root.innerText || root.textContent || '').replace(/\u200b/g, '').replace(/\n+$/, '');
     return {
       hasCheck: !!document.getElementById('d-check'),
-      titleLeftGap: Math.round(title.left - head.left),
+      titleLeftGap: Math.round(title.left - document.querySelector('.detail-head').getBoundingClientRect().left),
       titleText: document.getElementById('d-title').value,
       countText: count.textContent.trim(),
-      editorLen: (document.getElementById('d-rich').textContent || '').length,
-      countNextToLabel: cr.left >= label.right && cr.left - label.right <= 12,
+      editorLen: text.length,
+      countOnRight: Math.abs(descHead.right - cr.right) <= 14,
       countSameRow: Math.abs((cr.top + cr.height / 2) - (label.top + label.height / 2)) <= 3,
       labelText: document.getElementById('d-rich-label').textContent.trim(),
     };
   });
-  check('详情头部已去掉完成复选框（标题贴近左缘）',
-    !headView.hasCheck && headView.titleLeftGap <= 16, JSON.stringify(headView));
-  check('字数统计移到「描述」左侧同行，显示为 描述 (N/5000) 且与内容字数一致',
-    headView.labelText === '描述' && headView.countText === '(' + headView.editorLen + '/5000)'
-    && headView.countNextToLabel && headView.countSameRow,
+  check('详情头部无旧复选框，标题贴近左缘',
+    !headView.hasCheck && headView.titleLeftGap <= 24, JSON.stringify(headView));
+  check('描述标签在左、字数统计同行靠右，格式为 N / 5000 且与内容字数一致',
+    headView.labelText === '描述' && headView.countText === headView.editorLen + ' / 5000'
+    && headView.countOnRight && headView.countSameRow,
     JSON.stringify(headView));
 
   check('点「存储」按钮弹出气泡：显示占用 / 进度条 / 说明，贴在按钮下方且指向按钮',
     popOpen.open && /插件存储占用/.test(popOpen.text) && /图片占用/.test(popOpen.text)
-    && /\d+ KB \/ 1 MB/.test(popOpen.num) && parseFloat(popOpen.fill) > 0
+    && /\d+(\.\d+)? KB \/ 1 MB/.test(popOpen.num) && parseFloat(popOpen.fill) > 0
     && popOpen.expanded === 'true' && popOpen.belowBtn && popOpen.inView && popOpen.pointer,
     JSON.stringify(popOpen));
   await shot('存储状态气泡');
@@ -998,7 +992,32 @@ async function main() {
   check('删除后剩 2 条', afterDelete.total === 2 && afterDelete.visibleCount === 2, JSON.stringify(afterDelete.allTexts));
   check('删除一条未完成项后剩余计数变 1',
     afterDelete.remaining === '剩余 1 项未完成', afterDelete.remaining);
-  check('「清除已完成」可用', afterDelete.clearDisabled === false);
+  const delToast = await frame.evaluate(() => {
+    const btn = [...document.querySelectorAll('.toast .toast-action')].find((b) => b.offsetParent);
+    const toast = btn ? btn.closest('.toast') : null;
+    return { text: toast?.querySelector('.toast-msg')?.textContent || '', label: btn?.textContent || '' };
+  });
+  check('删除后弹出带「撤销」的 Toast',
+    delToast.text.includes('已删除「倒垃圾」') && delToast.label === '撤销', JSON.stringify(delToast));
+  await frame.evaluate(() => {
+    const btn = [...document.querySelectorAll('.toast .toast-action')].find((b) => b.offsetParent);
+    if (btn) btn.click();
+  });
+  const afterUndo = await waitTodo(frame, () => document.getElementById('cnt-all').textContent === '3')
+    .then(() => readTodo(frame));
+  check('点「撤销」恢复被删条目与顺序',
+    afterUndo.total === 3 && JSON.stringify(afterUndo.visibleTexts) === JSON.stringify(['倒垃圾', '写周报（v2）', '买牛奶']),
+    JSON.stringify(afterUndo.visibleTexts));
+  await waitSaved(frame);
+  const diskUndo = readTodoFile();
+  check('撤销后的 3 条数据已落盘',
+    (diskUndo?.items || []).length === 3 && (diskUndo.items || []).some((it) => it.text === '倒垃圾'),
+    JSON.stringify((diskUndo?.items || []).map((it) => it.text)));
+  await shot('删除-撤销恢复');
+  check('再次删除「倒垃圾」以继续清除已完备用例', await itemAction(frame, '倒垃圾', 'delete'));
+  const afterDeleteAgain = await waitTodo(frame, () => document.getElementById('cnt-all').textContent === '2')
+    .then(() => readTodo(frame));
+  check('「清除已完成」可用', afterDeleteAgain.clearDisabled === false, JSON.stringify(afterDeleteAgain));
   await clickIn(frame, '#clear-done');
   const afterClear = await waitTodo(frame, () => document.getElementById('cnt-all').textContent === '1')
     .then(() => readTodo(frame));
@@ -1041,7 +1060,7 @@ async function main() {
     !!v1View && v1View.listTexts.includes('旧版待办')
     && v1View.html.includes('<p>旧描述第一行</p>')
     && v1View.html.includes('<p>第二行 &lt;b&gt;不该当标签&lt;/b&gt;</p>')
-    && !v1View.hasBoldTag && /^\(\d+\/5000\)$/.test(v1View.count || ''),
+    && !v1View.hasBoldTag && /^\d+ \/ 5000$/.test(v1View.count || ''),
     JSON.stringify(v1View)?.slice(0, 280));
   await waitSaved(frame);
   const afterMigrate = readTodoFile();
@@ -1145,7 +1164,7 @@ async function main() {
     filterVisible: [...document.querySelectorAll('[data-filter]')].every((b) => b.offsetWidth > 0),
     clearVisible: !!document.getElementById('clear-done').offsetWidth,
     storageVisible: !!document.getElementById('storage-btn').offsetWidth,
-    footVisible: !!document.querySelector('.foot').offsetWidth,
+    footVisible: !!document.querySelector('.statusbar').offsetWidth,
     actionsOpacity: getComputedStyle(document.querySelector('#list .todo-item .todo-actions') || document.body).opacity,
     listCount: document.querySelectorAll('#list .todo-item').length,
   })) : null;
@@ -1196,9 +1215,10 @@ async function main() {
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     };
   }) : null;
-  check('窄窗口点条目：详情以覆盖层打开（铺满窗口宽、返回按钮可见、无横向溢出）',
+  check('窄窗口点条目：详情以覆盖层打开（左右留 8px 边距、返回按钮可见、无横向溢出）',
     !!narrowDetail && narrowDetail.narrowClass && narrowDetail.open
-    && Math.abs(narrowDetail.w - narrowDetail.winW) <= 1 && narrowDetail.closeVisible && narrowDetail.overflow <= 0,
+    && Math.abs(narrowDetail.left - 8) <= 1 && Math.abs(narrowDetail.w - (narrowDetail.winW - 16)) <= 2
+    && narrowDetail.closeVisible && narrowDetail.overflow <= 0,
     JSON.stringify(narrowDetail));
   await shot('窄窗口-详情覆盖层');
   if (narrowDetail?.open) { await clickIn(frame, '#d-close'); await sleep(300); }
