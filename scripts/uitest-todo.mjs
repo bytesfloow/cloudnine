@@ -418,8 +418,8 @@ async function main() {
     const res = await fetch(f.getAttribute('src'), { cache: 'no-store' });
     return { status: res.status, version: res.headers.get('X-Plugin-Version') };
   });
-  check('APPS-26 插件入口带 X-Plugin-Version=1.3.0（安装副本随启动同步刷新）',
-    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.3.0', JSON.stringify(r3dEntry));
+  check('APPS-26 插件入口带 X-Plugin-Version=1.3.1（安装副本随启动同步刷新）',
+    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.3.1', JSON.stringify(r3dEntry));
   const r3dSkin = frame ? await frame.evaluate(() => {
     const btn = [...document.querySelectorAll('.btn')].find((b) => b.offsetParent);
     const bcs = btn ? getComputedStyle(btn) : null;
@@ -842,6 +842,30 @@ async function main() {
       pointer: (() => { const s = getComputedStyle(p, '::before'); return s.content !== 'none' && parseFloat(s.left) > 0; })(),
     };
   });
+  const headView = await frame.evaluate(() => {
+    const head = document.querySelector('.detail-head').getBoundingClientRect();
+    const title = document.getElementById('d-title').getBoundingClientRect();
+    const label = document.getElementById('d-rich-label').getBoundingClientRect();
+    const count = document.getElementById('d-desc-count');
+    const cr = count.getBoundingClientRect();
+    return {
+      hasCheck: !!document.getElementById('d-check'),
+      titleLeftGap: Math.round(title.left - head.left),
+      titleText: document.getElementById('d-title').value,
+      countText: count.textContent.trim(),
+      editorLen: (document.getElementById('d-rich').textContent || '').length,
+      countNextToLabel: cr.left >= label.right && cr.left - label.right <= 12,
+      countSameRow: Math.abs((cr.top + cr.height / 2) - (label.top + label.height / 2)) <= 3,
+      labelText: document.getElementById('d-rich-label').textContent.trim(),
+    };
+  });
+  check('详情头部已去掉完成复选框（标题贴近左缘）',
+    !headView.hasCheck && headView.titleLeftGap <= 16, JSON.stringify(headView));
+  check('字数统计移到「描述」左侧同行，显示为 描述 (N/5000) 且与内容字数一致',
+    headView.labelText === '描述' && headView.countText === '(' + headView.editorLen + '/5000)'
+    && headView.countNextToLabel && headView.countSameRow,
+    JSON.stringify(headView));
+
   check('点「存储」按钮弹出气泡：显示占用 / 进度条 / 说明，贴在按钮下方且指向按钮',
     popOpen.open && /插件存储占用/.test(popOpen.text) && /图片占用/.test(popOpen.text)
     && /\d+ KB \/ 1 MB/.test(popOpen.num) && parseFloat(popOpen.fill) > 0
@@ -1017,7 +1041,7 @@ async function main() {
     !!v1View && v1View.listTexts.includes('旧版待办')
     && v1View.html.includes('<p>旧描述第一行</p>')
     && v1View.html.includes('<p>第二行 &lt;b&gt;不该当标签&lt;/b&gt;</p>')
-    && !v1View.hasBoldTag,
+    && !v1View.hasBoldTag && /^\(\d+\/5000\)$/.test(v1View.count || ''),
     JSON.stringify(v1View)?.slice(0, 280));
   await waitSaved(frame);
   const afterMigrate = readTodoFile();

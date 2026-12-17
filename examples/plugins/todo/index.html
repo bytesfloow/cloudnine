@@ -136,12 +136,11 @@
   .detail-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .detail-body[hidden] { display: none; }
   .detail-head { flex: none; display: flex; align-items: flex-start; gap: 9px; padding: 14px 14px 4px 16px; }
-  .detail-head .todo-check { width: 18px; height: 18px; margin-top: 9px; }
   .d-title { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; margin: -1px 0 0 -1px; outline: none; }
   .d-title:hover { border-color: var(--line); }
   .d-title:focus { background: var(--input-bg); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
   .narrow-only { display: none !important; }
-  .d-meta { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px 8px 44px; font-size: 12px; color: var(--text-3); }
+  .d-meta { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px 8px 22px; font-size: 12px; color: var(--text-3); }
   .d-meta .spacer { flex: 1; }
   .d-meta #d-created { white-space: nowrap; }
   .d-meta .saved { display: inline-flex; align-items: center; gap: 4px; color: var(--ok); opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility 0s linear .25s; }
@@ -318,7 +317,6 @@
 
       <div class="detail-body" id="detail-body" hidden>
         <div class="detail-head">
-          <input type="checkbox" class="todo-check" id="d-check" aria-label="完成状态" />
           <input class="d-title" id="d-title" maxlength="200" aria-label="事项标题" />
           <button type="button" class="icon-btn narrow-only" id="d-close" title="返回列表" aria-label="返回列表">
             <svg viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -337,8 +335,7 @@
           <section class="d-sec">
             <div class="d-label-row">
               <label class="d-label" id="d-rich-label">描述</label>
-              <span class="spacer"></span>
-              <span class="d-count" id="d-desc-count">0 / 5000</span>
+              <span class="d-count" id="d-desc-count">(0/5000)</span>
             </div>
             <div class="rt-box" id="rt-box">
               <div class="rt-toolbar" id="rt-toolbar" role="toolbar" aria-label="富文本格式">
@@ -461,7 +458,6 @@
     detailEmpty: document.getElementById('detail-empty'),
     detailBody: document.getElementById('detail-body'),
     detailScroll: document.getElementById('detail-scroll'),
-    dCheck: document.getElementById('d-check'),
     dTitle: document.getElementById('d-title'),
     dClose: document.getElementById('d-close'),
     dCreated: document.getElementById('d-created'),
@@ -1010,7 +1006,7 @@
 
   function updateCounter() {
     var text = el.dRich.textContent || '';
-    el.dDescCount.textContent = text.length + ' / ' + MAX_DESC;
+    el.dDescCount.textContent = '(' + text.length + '/' + MAX_DESC + ')';
     el.dDescCount.classList.toggle('over', text.length > MAX_DESC);
   }
 
@@ -1026,8 +1022,6 @@
     }
     el.detailEmpty.hidden = true;
     el.detailBody.hidden = false;
-    el.dCheck.checked = !!item.done;
-    el.dCheck.setAttribute('aria-label', item.done ? '取消完成' : '标记完成');
     if (document.activeElement !== el.dTitle) el.dTitle.value = item.text;
     el.dCreated.textContent = '创建于 ' + fmtTime(item.createdAt);
     // 编辑器内容
@@ -1381,10 +1375,6 @@
     item.done = !!done;
     item.updatedAt = Date.now();
     syncList();
-    if (state.selectedId === id) {
-      el.dCheck.checked = item.done;
-      el.dCheck.setAttribute('aria-label', item.done ? '取消完成' : '标记完成');
-    }
     save();
     setStatus(item.done ? '已完成' : '已恢复为未完成');
   }
@@ -1816,17 +1806,6 @@
   document.addEventListener('click', function () { if (el.storagePop && !el.storagePop.hidden) setStoragePop(false); });
   window.addEventListener('resize', positionStoragePop);
   el.dClose.addEventListener('click', function () { el.detail.classList.remove('open'); });
-
-  el.dCheck.addEventListener('change', function () {
-    var item = findSelected();
-    if (!item) return;
-    for (var i = 0; i < state.items.length; i++) {
-      if (state.items[i].id === item.id) { state.items[i].done = el.dCheck.checked; state.items[i].updatedAt = Date.now(); }
-    }
-    syncList();
-    save();
-    setStatus(el.dCheck.checked ? '已完成' : '已恢复为未完成');
-  });
 
   el.dTitle.addEventListener('input', function () {
     var item = findSelected();
