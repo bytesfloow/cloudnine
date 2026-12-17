@@ -1,7 +1,7 @@
 {
   "id": "todo",
   "name": "待办事项",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "待办清单：进度环、筛选与存储气泡、拖拽排序、撤销删除、富文本详情与贴图，数据存在插件私有存储里",
   "author": "CloudNine",
   "icon": "icon.svg",

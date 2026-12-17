@@ -412,15 +412,16 @@ async function main() {
   check('窗口标题 = 「待办事项」', attrs?.winTitle === '待办事项', attrs?.winTitle);
   check('iframe title = 插件名', attrs?.title === '待办事项', attrs?.title);
 
-  // 重设计版：安装副本版本 1.4.0 + 暖纸令牌 + 设计稿主按钮 42/r10/13.5
+  // 重设计版：安装副本版本 1.4.1 + 暖纸令牌 + 设计稿主按钮 42/r10/13.5
   const r3dEntry = await page.evaluate(async () => {
     const f = document.querySelector('.window iframe.plugin-frame');
     if (!f) return null;
     const res = await fetch(f.getAttribute('src'), { cache: 'no-store' });
     return { status: res.status, version: res.headers.get('X-Plugin-Version') };
   });
-  check('插件入口带 X-Plugin-Version=1.4.0（安装副本随启动同步刷新）',
-    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.4.0', JSON.stringify(r3dEntry));
+  check('插件入口带 X-Plugin-Version=1.4.1（安装副本随启动同步刷新）',
+    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.4.1', JSON.stringify(r3dEntry));
+  if (frame) { await waitReady(frame); await sleep(200); }
   const r3dSkin = frame ? await frame.evaluate(() => {
     const btn = document.getElementById('add-btn');
     const bcs = btn ? getComputedStyle(btn) : null;
@@ -485,7 +486,7 @@ async function main() {
   await shot('插件窗口-新增3条');
 
   // ---------- 3.5 拖拽排序 ----------
-  section('拖拽排序（握把拖动 / 浮层卡片 / 实时预览 / 持久化）');
+  section('拖拽排序（整行内容区可拖 / 浮层卡片 / 实时预览 / 持久化）');
   const rowOrder = (fx) => fx.evaluate(() => [...document.querySelectorAll('#list .todo-item')]
     .filter((li) => !li.hidden)
     .map((li) => (li.querySelector('.todo-text')?.textContent || '').trim()));
@@ -494,7 +495,7 @@ async function main() {
     allHaveHandle: [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden)
       .every((li) => !!li.querySelector('.drag-handle svg')),
   }));
-  check('每行都有拖拽握把（设计稿的 6 点手柄）',
+  check('每行保留拖拽握把（6 点手柄）',
     sortableReady.count === 3 && sortableReady.allHaveHandle, JSON.stringify(sortableReady));
   check('初始顺序：倒垃圾 / 写周报 / 买牛奶',
     JSON.stringify(await rowOrder(frame)) === JSON.stringify(['倒垃圾', '写周报', '买牛奶']),
@@ -511,8 +512,10 @@ async function main() {
       if (!li) return null;
       const b = li.getBoundingClientRect();
       const hb = li.querySelector('.drag-handle').getBoundingClientRect();
+      const tb = li.querySelector('.todo-text').getBoundingClientRect();
       return {
         handleX: hb.left + hb.width / 2, handleY: hb.top + hb.height / 2,
+        textX: tb.left + Math.min(tb.width / 2, 60), textY: tb.top + tb.height / 2,
         x: b.left + b.width / 2, top: b.top, bottom: b.bottom, h: b.height,
       };
     }, txt);
@@ -520,6 +523,7 @@ async function main() {
     const off = await iframeOrigin();
     return {
       fromHandle: { x: off.x + r.handleX, y: off.y + r.handleY },
+      fromText: { x: off.x + r.textX, y: off.y + r.textY },
       x: off.x + r.x, top: off.y + r.top, bottom: off.y + r.bottom, h: r.h,
     };
   };
@@ -535,11 +539,11 @@ async function main() {
 
   const from1 = await rowGeom('倒垃圾');
   const last1 = await rowGeom('买牛奶');
-  check('找到握把与目标行坐标（从握把开始拖）', !!from1 && !!last1);
-  await page.mouse.move(from1.fromHandle.x, from1.fromHandle.y);
+  check('找到行内文字区域与目标行坐标（整行内容区可拖）', !!from1 && !!last1 && !!from1.fromText);
+  await page.mouse.move(from1.fromText.x, from1.fromText.y);
   await page.mouse.down();
-  await page.mouse.move(from1.fromHandle.x, from1.fromHandle.y + 10, { steps: 4 });
-  await page.mouse.move(from1.fromHandle.x, last1.bottom - 6, { steps: 18 });
+  await page.mouse.move(from1.fromText.x, from1.fromText.y + 10, { steps: 4 });
+  await page.mouse.move(from1.fromText.x, last1.bottom - 6, { steps: 18 });
   await sleep(300);
   const midDrag = await dragSnapshot();
   check('拖动过程中列表项实时让位（已预览为新顺序 写周报 / 买牛奶 / 倒垃圾）',
@@ -559,13 +563,13 @@ async function main() {
     JSON.stringify((dragDisk?.items || []).map((it) => it.text)) === JSON.stringify(['写周报', '买牛奶', '倒垃圾']),
     JSON.stringify((dragDisk?.items || []).map((it) => it.text)));
 
-  // 再从握把把末尾项拖回顶部，恢复后续用例依赖的初始顺序
+  // 再从行内文字区把末尾项拖回顶部，恢复后续用例依赖的初始顺序
   const from2 = await rowGeom('倒垃圾');
   const first2 = await rowGeom('写周报');
-  await page.mouse.move(from2.fromHandle.x, from2.fromHandle.y);
+  await page.mouse.move(from2.fromText.x, from2.fromText.y);
   await page.mouse.down();
-  await page.mouse.move(from2.fromHandle.x, from2.fromHandle.y - 10, { steps: 4 });
-  await page.mouse.move(from2.fromHandle.x, first2.top + first2.h * 0.22, { steps: 18 });
+  await page.mouse.move(from2.fromText.x, from2.fromText.y - 10, { steps: 4 });
+  await page.mouse.move(from2.fromText.x, first2.top + first2.h * 0.22, { steps: 18 });
   await sleep(300);
   const midDrag2 = await dragSnapshot();
   check('往回拖时同样实时预览（顺序已预览回 倒垃圾 / 写周报 / 买牛奶）',

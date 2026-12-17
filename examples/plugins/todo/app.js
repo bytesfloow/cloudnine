@@ -964,6 +964,11 @@
     if (!d.active) {
       if (Math.abs(dy) < 5 && Math.abs(e.clientX - d.startX) < 5) return;
       activateDrag();
+      document.body.classList.add('dragging-todo');
+      try {
+        var blankSel = window.getSelection();
+        if (blankSel) blankSel.removeAllRanges();
+      } catch (errSel) {}
     }
     if (e.cancelable) e.preventDefault();
     d.ghost.style.transform = 'translate3d(0,' + (e.clientY - d.grabOffset) + 'px,0) rotate(0.6deg) scale(1.015)';
@@ -1018,6 +1023,7 @@
     window.removeEventListener('pointercancel', onDragEnd);
     drag = null;
     document.body.style.cursor = '';
+    document.body.classList.remove('dragging-todo');
     if (!d.active) return;
     if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
     d.li.classList.remove('is-drag-source');
@@ -1951,13 +1957,19 @@
     if (li) startInlineEdit(li.getAttribute('data-id'));
   });
   el.list.addEventListener('pointerdown', function (e) {
-    var handle = e.target.closest ? e.target.closest('.drag-handle') : null;
-    if (!handle) return;
+    var target = e.target;
+    if (!target || !target.closest) return;
+    var li = target.closest('.todo-item');
+    if (!li) return;
+    var handle = target.closest('.drag-handle');
+    if (!handle) {
+      // 触屏保留「只从握把拖」以免和列表滚动冲突；鼠标 / 触控笔整行可拖
+      if (e.pointerType === 'touch') return;
+      if (target.closest('.check, .todo-actions, .icon-btn, .todo-edit, button, input, a, select, textarea')) return;
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.isPrimary === false) return;
-    var li = handle.closest('.todo-item');
-    if (!li) return;
-    e.preventDefault();
+    if (handle) e.preventDefault();
     if (drag) return;
     drag = {
       li: li, id: li.getAttribute('data-id'), pointerId: e.pointerId,
