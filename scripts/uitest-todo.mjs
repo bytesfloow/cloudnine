@@ -418,8 +418,8 @@ async function main() {
     const res = await fetch(f.getAttribute('src'), { cache: 'no-store' });
     return { status: res.status, version: res.headers.get('X-Plugin-Version') };
   });
-  check('APPS-26 插件入口带 X-Plugin-Version=1.1.1（安装副本随启动同步刷新）',
-    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.1.1', JSON.stringify(r3dEntry));
+  check('APPS-26 插件入口带 X-Plugin-Version=1.1.2（安装副本随启动同步刷新）',
+    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.1.2', JSON.stringify(r3dEntry));
   const r3dSkin = frame ? await frame.evaluate(() => {
     const btn = [...document.querySelectorAll('.btn')].find((b) => b.offsetParent);
     const bcs = btn ? getComputedStyle(btn) : null;
@@ -557,17 +557,18 @@ async function main() {
     const srect = scroll.getBoundingClientRect();
     const rich = q('d-rich').getBoundingClientRect();
     const rtbox = q('rt-box').getBoundingClientRect();
-    const budget = q('d-budget').getBoundingClientRect();
-    const hint = q('rt-hint').getBoundingClientRect();
     const saved = q('d-saved');
+    const pop = q('storage-pop');
     return {
       hasDeleteBtn: !!q('d-delete'),
       createdRightGap: Math.round(detail.right - created.right),
       createdInMeta: created.left >= meta.left && created.right <= meta.right,
       richH: Math.round(rich.height),
       rtboxH: Math.round(rtbox.height),
-      gapBelowBudget: Math.round(srect.bottom - budget.bottom),
-      hintGap: Math.round(hint.top - rtbox.bottom),
+      hasHint: !!q('rt-hint'),
+      hasBudgetCard: !!q('d-budget'),
+      popHidden: pop ? pop.hidden : null,
+      gapBelowBox: Math.round(srect.bottom - rtbox.bottom),
       savedShown: saved.classList.contains('show'),
       savedOpacity: getComputedStyle(saved).opacity,
       scrollH: Math.round(srect.height),
@@ -578,9 +579,11 @@ async function main() {
     && detailLayout.createdRightGap >= 12 && detailLayout.createdRightGap <= 20
     && !detailLayout.savedShown && detailLayout.savedOpacity === '0',
     JSON.stringify(detailLayout));
-  check('富文本编辑区撑满详情栏垂直剩余空间（提示与容量条落在面板底部）',
-    detailLayout.richH > 280 && detailLayout.gapBelowBudget >= 0 && detailLayout.gapBelowBudget <= 24
-    && detailLayout.hintGap >= 4 && detailLayout.hintGap <= 12,
+  check('详情栏底部提示区与存储卡片已移除（存储气泡默认收起）',
+    !detailLayout.hasHint && !detailLayout.hasBudgetCard && detailLayout.popHidden === true,
+    JSON.stringify(detailLayout));
+  check('富文本编辑区撑满详情栏垂直剩余空间（超出原先 320px 上限、贴近栏底）',
+    detailLayout.richH > 320 && detailLayout.gapBelowBox >= 8 && detailLayout.gapBelowBox <= 24,
     JSON.stringify(detailLayout));
 
   // 输入两行
@@ -722,6 +725,44 @@ async function main() {
     && imgState.prevTag === 'IMG' && imgState.lastTag === 'P' && /^(<br>)?$/.test(imgState.lastHtml),
     JSON.stringify(imgState));
   await shot('富文本详情-内容与贴图');
+
+  // 存储状态气泡：点「清除已完成」旁的「存储」按钮弹出，点外部 / 再点按钮关闭
+  await frame.$eval('#storage-btn', (el) => el.click());
+  await sleep(180);
+  const popOpen = await frame.evaluate(() => {
+    const p = document.getElementById('storage-pop');
+    const b = document.getElementById('storage-btn');
+    const pr = p.getBoundingClientRect();
+    const br = b.getBoundingClientRect();
+    return {
+      open: !p.hidden,
+      text: p.textContent.replace(/\s+/g, ' ').trim(),
+      num: document.getElementById('d-budget-num').textContent,
+      fill: document.getElementById('d-budget-fill').style.width,
+      expanded: b.getAttribute('aria-expanded'),
+      belowBtn: pr.top >= br.bottom && pr.top - br.bottom <= 20,
+      inView: pr.left >= 0 && pr.right <= window.innerWidth && pr.top >= 0 && pr.bottom <= window.innerHeight,
+      pointer: (() => { const s = getComputedStyle(p, '::before'); return s.content !== 'none' && parseFloat(s.left) > 0; })(),
+    };
+  });
+  check('点「存储」按钮弹出气泡：显示占用 / 进度条 / 说明，贴在按钮下方且指向按钮',
+    popOpen.open && /插件存储占用/.test(popOpen.text) && /图片占用/.test(popOpen.text)
+    && /\d+ KB \/ 1 MB/.test(popOpen.num) && parseFloat(popOpen.fill) > 0
+    && popOpen.expanded === 'true' && popOpen.belowBtn && popOpen.inView && popOpen.pointer,
+    JSON.stringify(popOpen));
+  await shot('存储状态气泡');
+  await frame.evaluate(() => document.getElementById('list').click());
+  await sleep(150);
+  check('点击气泡外部自动关闭，按钮 aria-expanded 回到 false',
+    await frame.evaluate(() => document.getElementById('storage-pop').hidden
+      && document.getElementById('storage-btn').getAttribute('aria-expanded') === 'false'));
+  await frame.$eval('#storage-btn', (el) => el.click());
+  await sleep(120);
+  await frame.evaluate(() => document.getElementById('storage-btn').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await page.keyboard.press('Escape');
+  await sleep(150);
+  check('再点「存储」按钮 / 按 Esc 可收起气泡',
+    await frame.evaluate(() => document.getElementById('storage-pop').hidden));
 
   // 灯箱：点正文图片打开，Esc 关闭
   await frame.$eval('#d-rich img.rt-img', (el) => el.click());
@@ -982,6 +1023,7 @@ async function main() {
     addVisible: !!document.getElementById('add-btn').offsetWidth,
     filterVisible: [...document.querySelectorAll('[data-filter]')].every((b) => b.offsetWidth > 0),
     clearVisible: !!document.getElementById('clear-done').offsetWidth,
+    storageVisible: !!document.getElementById('storage-btn').offsetWidth,
     footVisible: !!document.querySelector('.foot').offsetWidth,
     actionsOpacity: getComputedStyle(document.querySelector('#list .todo-item .todo-actions') || document.body).opacity,
     listCount: document.querySelectorAll('#list .todo-item').length,
@@ -990,9 +1032,28 @@ async function main() {
   check('窗口实际宽度收敛到 380px', narrow && Math.abs(narrow.w - 380) <= 1, String(narrow?.w));
   check('窄宽度下没有横向溢出（doc/body scrollWidth 不超过可视宽）',
     narrow && narrow.docOverflow <= 0 && narrow.bodyOverflow <= 0, JSON.stringify(narrow));
-  check('窄宽度下输入框 / 添加 / 三个筛选 / 清除 / 底栏都还看得见',
-    narrow && narrow.inputVisible && narrow.addVisible && narrow.filterVisible && narrow.clearVisible && narrow.footVisible,
+  check('窄宽度下输入框 / 添加 / 三个筛选 / 清除 / 存储 / 底栏都还看得见',
+    narrow && narrow.inputVisible && narrow.addVisible && narrow.filterVisible && narrow.clearVisible
+    && narrow.storageVisible && narrow.footVisible,
     JSON.stringify(narrow));
+  await frame.$eval('#storage-btn', (el) => el.click());
+  await sleep(180);
+  const narrowPop = await frame.evaluate(() => {
+    const p = document.getElementById('storage-pop');
+    const r = p.getBoundingClientRect();
+    return {
+      open: !p.hidden, left: Math.round(r.left), right: Math.round(r.right),
+      top: Math.round(r.top), bottom: Math.round(r.bottom),
+      winW: window.innerWidth, winH: window.innerHeight,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  check('窄窗口里存储气泡完整落在可视区域内（不横向溢出）',
+    narrowPop.open && narrowPop.left >= 0 && narrowPop.right <= narrowPop.winW
+    && narrowPop.top >= 0 && narrowPop.bottom <= narrowPop.winH && narrowPop.overflow <= 0,
+    JSON.stringify(narrowPop));
+  await frame.$eval('#storage-btn', (el) => el.click());
+  await sleep(120);
   check('窄宽度下条目动作按钮常显（触屏/窄窗没有 hover）',
     narrow && narrow.actionsOpacity === '1', String(narrow?.actionsOpacity));
   check('窄窗口里数据仍在', narrow && narrow.listCount === 1, String(narrow?.listCount));

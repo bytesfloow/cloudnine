@@ -182,21 +182,30 @@
   .link-pop input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
   .link-pop .btn { height: 28px; padding: 0 9px; font-size: 12.5px; }
 
-  .rt-hint { flex: none; display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 12px; color: var(--text-3); line-height: 1.45; }
-  .rt-hint svg { width: 14px; height: 14px; flex: none; }
-  .rt-hint.busy { color: var(--accent-text); }
-
-  .budget { flex: none; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--hover); }
+  /* 存储状态气泡（挂在「清除已完成」旁的「存储」按钮下） */
+  .storage-wrap { position: relative; display: inline-flex; flex: none; }
+  .storage-pop {
+    position: fixed; z-index: 30; width: 248px; max-width: calc(100vw - 16px);
+    padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--menu-bg, var(--panel-bg)); box-shadow: 0 10px 28px rgba(0,0,0,.18);
+  }
+  .storage-pop[hidden] { display: none; }
+  .storage-pop::before {
+    content: ""; position: absolute; top: -5px; left: var(--arrow-x, 20px); width: 9px; height: 9px;
+    background: var(--menu-bg, var(--panel-bg)); border-left: 1px solid var(--line); border-top: 1px solid var(--line);
+    transform: rotate(45deg); border-radius: 2px 0 0 0;
+  }
+  .storage-pop.above::before { top: auto; bottom: -5px; transform: rotate(225deg); border-radius: 0 2px 0 0; }
   .budget-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--text-2); }
-  .budget-top .num { font-variant-numeric: tabular-nums; }
+  .budget-top .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .budget-bar { height: 4px; border-radius: 2px; background: var(--active); margin-top: 6px; overflow: hidden; }
   .budget-fill { height: 100%; width: 0%; border-radius: 2px; background: var(--accent); transition: width .2s ease, background .2s; }
-  .budget.warn .budget-fill { background: var(--warn); }
-  .budget.danger .budget-fill { background: var(--danger-text); }
-  .budget.warn .budget-top .num { color: var(--warn); }
-  .budget.danger .budget-top .num { color: var(--danger-text); }
+  .storage-pop.warn .budget-fill { background: var(--warn); }
+  .storage-pop.danger .budget-fill { background: var(--danger-text); }
+  .storage-pop.warn .budget-top .num { color: var(--warn); }
+  .storage-pop.danger .budget-top .num { color: var(--danger-text); }
   .budget-note { margin-top: 5px; font-size: 11.5px; color: var(--text-3); line-height: 1.45; }
-  .budget.warn .budget-note, .budget.danger .budget-note { color: var(--danger-text); }
+  .storage-pop.warn .budget-note, .storage-pop.danger .budget-note { color: var(--danger-text); }
 
   /* 窄窗口：详情变右滑覆盖层 */
   .app.narrow .narrow-only { display: inline-flex !important; }
@@ -243,6 +252,17 @@
         </div>
         <span class="spacer"></span>
         <button type="button" id="clear-done" class="btn ghost" disabled>清除已完成</button>
+        <div class="storage-wrap">
+          <button type="button" id="storage-btn" class="btn ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="storage-pop">存储</button>
+          <div class="storage-pop" id="storage-pop" role="dialog" aria-label="存储状态" hidden>
+            <div class="budget-top">
+              <span>插件存储占用</span>
+              <span class="num" id="d-budget-num">0 KB / 1 MB</span>
+            </div>
+            <div class="budget-bar"><div class="budget-fill" id="d-budget-fill"></div></div>
+            <div class="budget-note" id="d-budget-note">全部待办（含图片）共占 0 KB；图片占用 0 KB，自动压缩为 WebP 并内嵌在描述里。</div>
+          </div>
+        </div>
       </div>
 
       <div class="list-wrap" id="list-wrap">
@@ -330,18 +350,6 @@
               </div>
               <div class="d-rich" id="d-rich" contenteditable="true" role="textbox" aria-multiline="true"
                    aria-labelledby="d-rich-label" data-placeholder="补充任务背景、步骤、链接或验收标准…" spellcheck="false"></div>
-            </div>
-            <div class="rt-hint" id="rt-hint">
-              <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="1.6"/><circle cx="8.5" cy="10" r="1.5" fill="currentColor"/><path d="M4 16.5l5-4.5 4 3.5 3-2.5 4 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span id="rt-hint-text">支持拖入图片或 Ctrl+V 粘贴截图，会插入到光标位置（自动压缩为 WebP）。</span>
-            </div>
-            <div class="budget" id="d-budget">
-              <div class="budget-top">
-                <span>插件存储占用</span>
-                <span class="num" id="d-budget-num">0 KB / 1 MB</span>
-              </div>
-              <div class="budget-bar"><div class="budget-fill" id="d-budget-fill"></div></div>
-              <div class="budget-note" id="d-budget-note">图片会自动压缩为 WebP 后内嵌在描述里保存。</div>
             </div>
           </section>
         </div>
@@ -441,9 +449,8 @@
     linkUrl: document.getElementById('link-url'),
     linkApply: document.getElementById('link-apply'),
     linkCancel: document.getElementById('link-cancel'),
-    rtHintText: document.getElementById('rt-hint-text'),
-    rtHint: document.getElementById('rt-hint'),
-    dBudget: document.getElementById('d-budget'),
+    storageBtn: document.getElementById('storage-btn'),
+    storagePop: document.getElementById('storage-pop'),
     dBudgetNum: document.getElementById('d-budget-num'),
     dBudgetFill: document.getElementById('d-budget-fill'),
     dBudgetNote: document.getElementById('d-budget-note'),
@@ -1011,8 +1018,8 @@
     state.items.forEach(function (it) { (it.images || []).forEach(function (im) { imgBytes += im.dataUrl.length; }); });
     el.dBudgetNum.textContent = fmtSize(total) + ' / 1 MB';
     el.dBudgetFill.style.width = pct.toFixed(1) + '%';
-    el.dBudget.classList.toggle('warn', pct >= 80 && pct < 96);
-    el.dBudget.classList.toggle('danger', pct >= 96);
+    el.storagePop.classList.toggle('warn', pct >= 80 && pct < 96);
+    el.storagePop.classList.toggle('danger', pct >= 96);
     if (pct >= 96) {
       el.dBudgetNote.textContent = '存储即将写满：请删除部分图片，或精简描述内容。';
     } else if (pct >= 80) {
@@ -1550,11 +1557,8 @@
     files = files.filter(function (f) { return f && /^image\//i.test(f.type || ''); });
     if (!files.length) { setStatus('没有找到可用的图片文件', true); return; }
     if (!item.images) item.images = [];
-    var hintSpan = document.getElementById('rt-hint-text');
-    var hintDefault = '支持拖入图片或 Ctrl+V 粘贴截图，会插入到光标位置（自动压缩为 WebP）。';
-    el.rtHint.classList.add('busy');
     processing += 1;
-    if (hintSpan) hintSpan.textContent = '正在处理图片…';
+    setStatus('正在处理图片…');
     var added = 0, rejected = [];
     for (var i = 0; i < files.length; i++) {
       var f = files[i];
@@ -1579,10 +1583,6 @@
       }
     }
     processing -= 1;
-    if (processing === 0) {
-      el.rtHint.classList.remove('busy');
-      if (hintSpan) hintSpan.textContent = hintDefault;
-    }
     renderBudget();
     updateCounter();
     var li = nodes[item.id];
@@ -1676,6 +1676,37 @@
     b.addEventListener('click', function () { setFilter(b.dataset.filter); });
   });
   el.clearDone.addEventListener('click', clearDone);
+
+  // 存储状态气泡：点「存储」按钮开关，点外部 / Esc 关闭；位置跟随按钮并限制在可视区域内
+  function positionStoragePop() {
+    if (!el.storagePop || el.storagePop.hidden) return;
+    var b = el.storageBtn.getBoundingClientRect();
+    var w = el.storagePop.offsetWidth || 248;
+    var h = el.storagePop.offsetHeight || 120;
+    var left = Math.min(Math.max(8, b.right - w), Math.max(8, window.innerWidth - w - 8));
+    var below = b.bottom + 8;
+    var above = below + h > window.innerHeight - 8 && b.top - 8 - h >= 8;
+    var top = above ? b.top - 8 - h : below;
+    el.storagePop.classList.toggle('above', above);
+    el.storagePop.style.left = Math.round(left) + 'px';
+    el.storagePop.style.top = Math.round(top) + 'px';
+    var arrow = Math.round(b.left + b.width / 2 - left - 5);
+    arrow = Math.max(12, Math.min(w - 22, arrow));
+    el.storagePop.style.setProperty('--arrow-x', arrow + 'px');
+  }
+  function setStoragePop(open) {
+    if (!el.storagePop) return;
+    el.storagePop.hidden = !open;
+    el.storageBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) { renderBudget(); positionStoragePop(); }
+  }
+  el.storageBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setStoragePop(el.storagePop.hidden);
+  });
+  el.storagePop.addEventListener('click', function (e) { e.stopPropagation(); });
+  document.addEventListener('click', function () { if (el.storagePop && !el.storagePop.hidden) setStoragePop(false); });
+  window.addEventListener('resize', positionStoragePop);
   el.dClose.addEventListener('click', function () { el.detail.classList.remove('open'); });
 
   el.dCheck.addEventListener('change', function () {
@@ -1820,23 +1851,15 @@
   });
 
   // 图片入口：工具栏 image 按钮在 applyToolbar 里触发 fileInput
-  el.rtHint.addEventListener('click', function () {
-    if (!findSelected()) return;
-    el.fileInput.value = '';
-    el.fileInput.click();
-  });
   el.fileInput.addEventListener('change', function () {
     if (el.fileInput.files && el.fileInput.files.length) addImageFiles(el.fileInput.files);
     el.fileInput.value = '';
   });
 
   // 拖拽图片到详情栏（插入到末尾或当前光标）
-  var dragDepth = 0;
   el.detail.addEventListener('dragenter', function (e) {
     if (!findSelected()) return;
-    if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) {
-      e.preventDefault(); dragDepth += 1; el.rtHint.classList.add('busy');
-    }
+    if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) e.preventDefault();
   });
   el.detail.addEventListener('dragover', function (e) {
     if (!findSelected()) return;
@@ -1844,15 +1867,10 @@
       e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
     }
   });
-  el.detail.addEventListener('dragleave', function () {
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) el.rtHint.classList.remove('busy');
-  });
   el.detail.addEventListener('drop', function (e) {
     if (!findSelected()) return;
     if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
       e.preventDefault();
-      dragDepth = 0; el.rtHint.classList.remove('busy');
       savedRange = null; // 拖入的图默认追加到正文末尾
       addImageFiles(e.dataTransfer.files);
     }
@@ -1873,6 +1891,10 @@
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLightbox(); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); stepLightbox(-1); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); stepLightbox(1); }
+      return;
+    }
+    if (e.key === 'Escape' && el.storagePop && !el.storagePop.hidden) {
+      e.preventDefault(); setStoragePop(false); el.storageBtn.focus();
       return;
     }
     var tag = (document.activeElement && document.activeElement.tagName) || '';

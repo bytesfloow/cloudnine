@@ -1,7 +1,7 @@
 {
   "id": "todo",
   "name": "待办事项",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "待办清单：新增 / 完成 / 富文本详情（标题、列表、引用、链接、贴图）/ 筛选，数据存在插件私有存储里",
   "author": "CloudNine",
   "icon": "icon.svg",
