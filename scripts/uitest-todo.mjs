@@ -418,8 +418,8 @@ async function main() {
     const res = await fetch(f.getAttribute('src'), { cache: 'no-store' });
     return { status: res.status, version: res.headers.get('X-Plugin-Version') };
   });
-  check('APPS-26 插件入口带 X-Plugin-Version=1.1.0（安装副本随启动同步刷新）',
-    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.1.0', JSON.stringify(r3dEntry));
+  check('APPS-26 插件入口带 X-Plugin-Version=1.1.1（安装副本随启动同步刷新）',
+    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.1.1', JSON.stringify(r3dEntry));
   const r3dSkin = frame ? await frame.evaluate(() => {
     const btn = [...document.querySelectorAll('.btn')].find((b) => b.offsetParent);
     const bcs = btn ? getComputedStyle(btn) : null;
@@ -548,6 +548,41 @@ async function main() {
   check('点击条目在右栏打开详情（标题一致、富文本编辑器存在）',
     detailOpen.bodyVisible && detailOpen.title === '写周报（v2）' && detailOpen.editor, JSON.stringify(detailOpen));
 
+  const detailLayout = await frame.evaluate(() => {
+    const q = (id) => document.getElementById(id);
+    const detail = q('detail').getBoundingClientRect();
+    const meta = document.querySelector('.d-meta').getBoundingClientRect();
+    const created = q('d-created').getBoundingClientRect();
+    const scroll = q('detail-scroll');
+    const srect = scroll.getBoundingClientRect();
+    const rich = q('d-rich').getBoundingClientRect();
+    const rtbox = q('rt-box').getBoundingClientRect();
+    const budget = q('d-budget').getBoundingClientRect();
+    const hint = q('rt-hint').getBoundingClientRect();
+    const saved = q('d-saved');
+    return {
+      hasDeleteBtn: !!q('d-delete'),
+      createdRightGap: Math.round(detail.right - created.right),
+      createdInMeta: created.left >= meta.left && created.right <= meta.right,
+      richH: Math.round(rich.height),
+      rtboxH: Math.round(rtbox.height),
+      gapBelowBudget: Math.round(srect.bottom - budget.bottom),
+      hintGap: Math.round(hint.top - rtbox.bottom),
+      savedShown: saved.classList.contains('show'),
+      savedOpacity: getComputedStyle(saved).opacity,
+      scrollH: Math.round(srect.height),
+    };
+  });
+  check('详情头部无删除按钮，创建时间在行内右对齐且平时不显示「已保存」',
+    !detailLayout.hasDeleteBtn && detailLayout.createdInMeta
+    && detailLayout.createdRightGap >= 12 && detailLayout.createdRightGap <= 20
+    && !detailLayout.savedShown && detailLayout.savedOpacity === '0',
+    JSON.stringify(detailLayout));
+  check('富文本编辑区撑满详情栏垂直剩余空间（提示与容量条落在面板底部）',
+    detailLayout.richH > 280 && detailLayout.gapBelowBudget >= 0 && detailLayout.gapBelowBudget <= 24
+    && detailLayout.hintGap >= 4 && detailLayout.hintGap <= 12,
+    JSON.stringify(detailLayout));
+
   // 输入两行
   await frame.$eval('#d-rich', (el) => el.focus());
   await page.keyboard.type('周报要点');
@@ -662,6 +697,17 @@ async function main() {
   check('上传图片后压缩并以 <img data-img> 插入正文', imgInserted && await frame.evaluate(() =>
     document.querySelectorAll('#d-rich img.rt-img[src^="data:image"]').length >= 1));
   check('富文本与图片已自动保存（状态「已保存」）', await waitSaved(frame));
+  const savedFlash = await frame.evaluate(() => {
+    const s = document.getElementById('d-saved');
+    return { show: s.classList.contains('show'), text: s.textContent.trim(), opacity: getComputedStyle(s).opacity };
+  });
+  check('保存完成后详情头部短暂显示「已保存」', savedFlash.show && /已保存/.test(savedFlash.text), JSON.stringify(savedFlash));
+  await sleep(2200);
+  const savedFaded = await frame.evaluate(() => {
+    const s = document.getElementById('d-saved');
+    return { show: s.classList.contains('show'), opacity: getComputedStyle(s).opacity };
+  });
+  check('「已保存」自动淡出，不再一直常驻', !savedFaded.show && savedFaded.opacity === '0', JSON.stringify(savedFaded));
   const imgState = await frame.evaluate(() => ({
     imgs: document.querySelectorAll('#d-rich img.rt-img').length,
     withSrc: document.querySelectorAll('#d-rich img.rt-img[src^="data:image"]').length,
