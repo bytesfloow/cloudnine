@@ -418,8 +418,8 @@ async function main() {
     const res = await fetch(f.getAttribute('src'), { cache: 'no-store' });
     return { status: res.status, version: res.headers.get('X-Plugin-Version') };
   });
-  check('APPS-26 插件入口带 X-Plugin-Version=1.1.2（安装副本随启动同步刷新）',
-    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.1.2', JSON.stringify(r3dEntry));
+  check('APPS-26 插件入口带 X-Plugin-Version=1.2.0（安装副本随启动同步刷新）',
+    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.2.0', JSON.stringify(r3dEntry));
   const r3dSkin = frame ? await frame.evaluate(() => {
     const btn = [...document.querySelectorAll('.btn')].find((b) => b.offsetParent);
     const bcs = btn ? getComputedStyle(btn) : null;
@@ -475,6 +475,98 @@ async function main() {
     await waitSaved(frame) && (await frame.$eval('#new-input', (el) => el.value)) === '',
     added.status);
   await shot('插件窗口-新增3条');
+
+  // ---------- 3.5 拖拽排序 ----------
+  section('拖拽排序（握把拖动 / 落点指示 / 持久化）');
+  const rowOrder = (fx) => fx.evaluate(() => [...document.querySelectorAll('#list .todo-item')]
+    .filter((li) => !li.hidden)
+    .map((li) => (li.querySelector('.todo-text')?.textContent || '').trim()));
+  const handles = await frame.evaluate(() => {
+    const rows = [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden);
+    return {
+      count: rows.length,
+      allHaveHandle: rows.every((li) => !!li.querySelector('.drag-handle svg')),
+      selectedOpacity: rows[0] ? Number(getComputedStyle(rows[0].querySelector('.drag-handle')).opacity) : 0,
+    };
+  });
+  check('每行都有拖拽握把（选中行常显，未选中行悬停时出现）',
+    handles.count === 3 && handles.allHaveHandle && handles.selectedOpacity > 0.5, JSON.stringify(handles));
+  check('初始顺序：倒垃圾 / 写周报 / 买牛奶',
+    JSON.stringify(await rowOrder(frame)) === JSON.stringify(['倒垃圾', '写周报', '买牛奶']),
+    JSON.stringify(await rowOrder(frame)));
+  const dragStart = await frame.evaluate((fromText, toText) => {
+    const rows = [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden);
+    const from = rows.find((li) => (li.querySelector('.todo-text')?.textContent || '').trim() === fromText);
+    const to = rows.find((li) => (li.querySelector('.todo-text')?.textContent || '').trim() === toText);
+    if (!from || !to) return null;
+    const handle = from.querySelector('.drag-handle');
+    const hb = handle.getBoundingClientRect();
+    const tb = to.getBoundingClientRect();
+    const sx = hb.left + hb.width / 2, sy = hb.top + hb.height / 2;
+    const ex = sx, ey = tb.top + tb.height * 0.62;
+    const fire = (target, type, cx, cy, buttons) => target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, clientX: cx, clientY: cy, pointerId: 7, button: 0, buttons: buttons, pointerType: 'mouse',
+    }));
+    fire(handle, 'pointerdown', sx, sy, 1);
+    fire(document, 'pointermove', sx, sy + 8, 1);
+    fire(document, 'pointermove', ex, ey, 1);
+    window.__dragTest = { ex, ey };
+    const ind = document.querySelector('#list .drop-indicator');
+    const last = [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden && li !== from).pop();
+    return {
+      draggingClass: from.classList.contains('dragging'),
+      ghost: !!document.querySelector('body > .drag-ghost'),
+      indicator: ind && !ind.hidden ? Math.round(parseFloat(ind.style.top)) : null,
+      indicatorBelowLast: !!(ind && last) && Math.abs(parseFloat(ind.style.top) - (last.offsetTop + last.offsetHeight + 1)) <= 1,
+    };
+  }, '倒垃圾', '买牛奶');
+  check('按住握把拖动：出现浮层卡片与落点指示线（落到列表末尾）',
+    !!dragStart && dragStart.draggingClass && dragStart.ghost
+    && dragStart.indicator !== null && dragStart.indicatorBelowLast,
+    JSON.stringify(dragStart));
+  await shot('列表-拖拽排序中');
+  await frame.evaluate(() => {
+    document.dispatchEvent(new PointerEvent('pointerup', {
+      bubbles: true, cancelable: true, clientX: window.__dragTest.ex, clientY: window.__dragTest.ey,
+      pointerId: 7, button: 0, buttons: 0, pointerType: 'mouse',
+    }));
+    delete window.__dragTest;
+  });
+  await sleep(280);
+  const afterDrag = await rowOrder(frame);
+  check('拖到末尾后顺序变为 写周报 / 买牛奶 / 倒垃圾，浮层与指示线已收掉',
+    JSON.stringify(afterDrag) === JSON.stringify(['写周报', '买牛奶', '倒垃圾'])
+    && await frame.evaluate(() => !document.querySelector('.drag-ghost') && !document.querySelector('.drop-indicator')),
+    JSON.stringify(afterDrag));
+  check('排序后状态提示「已调整排序」，随后落盘为「已保存」', await waitSaved(frame),
+    await frame.$eval('#status', (el) => el.textContent));
+  const dragDisk = readTodoFile();
+  check('新顺序已落盘（todo.json 的 items 顺序同步更新）',
+    JSON.stringify((dragDisk?.items || []).map((it) => it.text)) === JSON.stringify(['写周报', '买牛奶', '倒垃圾']),
+    JSON.stringify((dragDisk?.items || []).map((it) => it.text)));
+  // 拖回第一位，恢复后续用例依赖的初始顺序
+  await frame.evaluate((fromText, toText) => {
+    const rows = [...document.querySelectorAll('#list .todo-item')].filter((li) => !li.hidden);
+    const from = rows.find((li) => (li.querySelector('.todo-text')?.textContent || '').trim() === fromText);
+    const to = rows.find((li) => (li.querySelector('.todo-text')?.textContent || '').trim() === toText);
+    const handle = from.querySelector('.drag-handle');
+    const hb = handle.getBoundingClientRect();
+    const tb = to.getBoundingClientRect();
+    const sx = hb.left + hb.width / 2, sy = hb.top + hb.height / 2;
+    const ex = sx, ey = tb.top + tb.height * 0.2;
+    const fire = (target, type, cx, cy, buttons) => target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, clientX: cx, clientY: cy, pointerId: 8, button: 0, buttons: buttons, pointerType: 'mouse',
+    }));
+    fire(handle, 'pointerdown', sx, sy, 1);
+    fire(document, 'pointermove', sx, sy - 8, 1);
+    fire(document, 'pointermove', ex, ey, 1);
+    fire(document, 'pointerup', ex, ey, 0);
+  }, '倒垃圾', '写周报');
+  await sleep(280);
+  const restoredOrder = await rowOrder(frame);
+  check('再拖回顶部恢复 倒垃圾 / 写周报 / 买牛奶（后续用例顺序不变）',
+    JSON.stringify(restoredOrder) === JSON.stringify(['倒垃圾', '写周报', '买牛奶']), JSON.stringify(restoredOrder));
+  await waitSaved(frame);
 
   // ---------- 4. 勾选 1 条 ----------
   section('勾选完成 / 剩余计数 / 已完成筛选');

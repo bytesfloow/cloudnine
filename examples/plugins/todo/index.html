@@ -66,7 +66,7 @@
   .toolbar .spacer { flex: 1 1 auto; }
 
   .list-wrap { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 8px 10px; scrollbar-color: var(--scrollbar-thumb, rgba(28,25,21,.28)) transparent; }
-  ul.todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  ul.todo-list { position: relative; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
   .todo-item { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 9px 8px 9px 10px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; transition: background .12s, border-color .12s; }
   .todo-item:hover { background: var(--hover); }
   .todo-item[data-selected="1"] { background: var(--accent-soft); }
@@ -89,6 +89,37 @@
   .icon-btn:hover { background: var(--active); color: var(--text); }
   .icon-btn.danger:hover { background: var(--danger-soft); color: var(--danger-text); }
   .icon-btn svg { width: 14px; height: 14px; }
+
+  /* ---- 拖拽排序 ---- */
+  .drag-handle {
+    flex: none; align-self: flex-start; width: 14px; height: 24px; margin: 1px -4px 0 -2px;
+    display: inline-flex; align-items: center; justify-content: center; padding: 0;
+    color: var(--text-3); opacity: 0; cursor: grab; border-radius: 4px;
+    touch-action: none; transition: opacity .12s, background .12s, color .12s;
+  }
+  .drag-handle svg { width: 12px; height: 12px; }
+  .todo-item:hover .drag-handle, .todo-item[data-selected="1"] .drag-handle, .todo-item:focus-within .drag-handle { opacity: .7; }
+  .drag-handle:hover { opacity: 1; background: var(--active); color: var(--text); }
+  .drag-handle:active { cursor: grabbing; }
+  .todo-item.dragging { opacity: .32; }
+  .todo-item.drag-ghost {
+    position: fixed; z-index: 60; pointer-events: none; margin: 0; opacity: .96;
+    border-radius: 8px; background: var(--panel-bg); border: 1px solid var(--accent);
+    box-shadow: 0 10px 26px rgba(0,0,0,.22);
+  }
+  .drag-ghost .todo-actions { opacity: 1; }
+  .drag-ghost .drag-handle { opacity: 1; visibility: hidden; }
+  body.drag-sorting, body.drag-sorting * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+  .drop-indicator {
+    position: absolute; left: 8px; right: 8px; height: 2px; margin-top: -1px; z-index: 2;
+    border-radius: 1px; background: var(--accent); pointer-events: none;
+  }
+  .drop-indicator::before {
+    content: ""; position: absolute; left: -3px; top: -3px; width: 8px; height: 8px;
+    border-radius: 50%; background: var(--accent);
+  }
+  @media (hover: none) { .drag-handle { opacity: .7; } }
+  .app.narrow .drag-handle { opacity: .7; }
 
   .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 40px 24px; text-align: center; color: var(--text-2); }
   .empty[hidden] { display: none; }
@@ -414,6 +445,7 @@
 
   var ICON_EDIT = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7M6.5 7l.8 12.1A1.5 1.5 0 0 0 8.8 20.5h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_GRIP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
   var ICON_IMG = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="10" r="1.5" fill="currentColor"/><path d="M4 16.5l5-4.5 4 3.5 3-2.5 4 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   var el = {
@@ -903,12 +935,23 @@
     li.className = 'todo-item';
     li.dataset.id = item.id;
     li.innerHTML =
+      '<span class="drag-handle" title="拖拽排序" aria-label="拖拽排序">' + ICON_GRIP + '</span>' +
       '<input type="checkbox" class="todo-check" />' +
       '<div class="row-main"><span class="todo-text"></span></div>' +
       '<div class="todo-actions">' +
         '<button type="button" class="icon-btn" data-act="edit" title="编辑标题" aria-label="编辑待办">' + ICON_EDIT + '</button>' +
         '<button type="button" class="icon-btn danger" data-act="delete" title="删除" aria-label="删除待办">' + ICON_TRASH + '</button>' +
       '</div>';
+
+    var handle = li.querySelector('.drag-handle');
+    handle.addEventListener('pointerdown', function (e) {
+      if (typeof e.button === 'number' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      startItemDrag(item.id, li, e);
+    });
+    handle.addEventListener('click', function (e) { e.stopPropagation(); });
+    handle.addEventListener('dblclick', function (e) { e.stopPropagation(); });
 
     var cb = li.querySelector('.todo-check');
     cb.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -1662,6 +1705,187 @@
         updateLightbox();
       }
     }
+  }
+
+  // ------------------------------------------------------------------ 拖拽排序（列表）
+
+  var dragState = null;
+
+  function visibleListNodes(exceptId) {
+    var out = [];
+    for (var i = 0; i < state.items.length; i++) {
+      var it = state.items[i];
+      if (it.id === exceptId || !matchesFilter(it)) continue;
+      var li = nodes[it.id];
+      if (li && !li.hidden) out.push(li);
+    }
+    return out;
+  }
+
+  function startItemDrag(id, li, e) {
+    if (dragState) cleanupItemDrag();
+    if (el.storagePop && !el.storagePop.hidden) setStoragePop(false);
+    dragState = {
+      id: id, li: li, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
+      active: false, ghost: null, indicator: null, others: [], beforeId: null, lastX: e.clientX, lastY: e.clientY,
+      offX: 0, offY: 0,
+    };
+    document.addEventListener('pointermove', onItemDragMove, { passive: false });
+    document.addEventListener('pointerup', onItemDragEnd);
+    document.addEventListener('pointercancel', onItemDragEnd);
+    window.addEventListener('blur', onItemDragCancel);
+    window.addEventListener('keydown', onItemDragKey, true);
+  }
+
+  function activateItemDrag() {
+    var d = dragState;
+    if (!d || d.active) return;
+    d.active = true;
+    document.body.classList.add('drag-sorting');
+    d.li.classList.add('dragging');
+    d.others = visibleListNodes(d.id);
+    var rect = d.li.getBoundingClientRect();
+    d.offX = d.startX - rect.left;
+    d.offY = d.startY - rect.top;
+    var ghost = d.li.cloneNode(true);
+    ghost.classList.remove('dragging');
+    ghost.classList.add('drag-ghost');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.style.width = rect.width + 'px';
+    ghost.style.height = rect.height + 'px';
+    ghost.style.left = Math.round(rect.left) + 'px';
+    ghost.style.top = Math.round(rect.top) + 'px';
+    document.body.appendChild(ghost);
+    d.ghost = ghost;
+    var ind = document.createElement('div');
+    ind.className = 'drop-indicator';
+    el.list.appendChild(ind);
+    d.indicator = ind;
+    updateItemDrag(d.lastX, d.lastY);
+  }
+
+  function updateItemDrag(x, y) {
+    var d = dragState;
+    if (!d || !d.active) return;
+    d.lastX = x; d.lastY = y;
+    if (d.ghost) {
+      d.ghost.style.left = Math.round(x - d.offX) + 'px';
+      d.ghost.style.top = Math.round(y - d.offY) + 'px';
+    }
+    // 靠近列表上下边缘时自动滚动
+    var wrapRect = el.listWrap.getBoundingClientRect();
+    if (y < wrapRect.top + 26) el.listWrap.scrollTop -= 10;
+    else if (y > wrapRect.bottom - 26) el.listWrap.scrollTop += 10;
+
+    var before = null;
+    for (var i = 0; i < d.others.length; i++) {
+      var r = d.others[i].getBoundingClientRect();
+      if (y < r.top + r.height / 2) { before = d.others[i]; break; }
+    }
+    d.beforeId = before ? before.dataset.id : null;
+    if (!d.indicator) return;
+    if (!d.others.length) { d.indicator.hidden = true; return; }
+    d.indicator.hidden = false;
+    var top;
+    if (before) top = before.offsetTop - 2;
+    else {
+      var last = d.others[d.others.length - 1];
+      top = last.offsetTop + last.offsetHeight + 1;
+    }
+    d.indicator.style.top = Math.round(top) + 'px';
+  }
+
+  function onItemDragMove(e) {
+    var d = dragState;
+    if (!d) return;
+    if (e.pointerId !== undefined && e.pointerId !== d.pointerId) return;
+    if (!d.active) {
+      var dx = e.clientX - d.startX, dy = e.clientY - d.startY;
+      if (dx * dx + dy * dy < 16) return;
+      activateItemDrag();
+    }
+    e.preventDefault();
+    updateItemDrag(e.clientX, e.clientY);
+  }
+
+  function cleanupItemDrag() {
+    var d = dragState;
+    if (!d) return;
+    dragState = null;
+    document.removeEventListener('pointermove', onItemDragMove);
+    document.removeEventListener('pointerup', onItemDragEnd);
+    document.removeEventListener('pointercancel', onItemDragEnd);
+    window.removeEventListener('blur', onItemDragCancel);
+    window.removeEventListener('keydown', onItemDragKey, true);
+    document.body.classList.remove('drag-sorting');
+    if (d.li) d.li.classList.remove('dragging');
+    if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
+    if (d.indicator && d.indicator.parentNode) d.indicator.parentNode.removeChild(d.indicator);
+  }
+
+  function onItemDragEnd(e) {
+    var d = dragState;
+    if (!d) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== d.pointerId) return;
+    var wasActive = d.active;
+    var cancelled = !e || e.type === 'pointercancel';
+    var moved = wasActive && !cancelled ? applyItemReorder(d.id, d.beforeId) : false;
+    cleanupItemDrag();
+    if (wasActive) {
+      // 拖拽结束后紧随的 click 不再触发选中/勾选
+      var swallow = function (ev) { ev.preventDefault(); ev.stopPropagation(); };
+      document.addEventListener('click', swallow, true);
+      setTimeout(function () { document.removeEventListener('click', swallow, true); }, 0);
+    }
+    if (moved) {
+      setStatus('已调整排序');
+      save();
+    }
+  }
+
+  function onItemDragCancel() {
+    var d = dragState;
+    if (!d) return;
+    cleanupItemDrag();
+  }
+
+  function onItemDragKey(e) {
+    if (e.key !== 'Escape' || !dragState) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var active = dragState.active;
+    cleanupItemDrag();
+    if (active) setStatus('已取消排序');
+  }
+
+  function applyItemReorder(dragId, beforeId) {
+    if (!dragId || dragId === beforeId) return false;
+    var items = state.items;
+    var from = -1;
+    for (var i = 0; i < items.length; i++) if (items[i].id === dragId) { from = i; break; }
+    if (from < 0) return false;
+    var arr = items.slice();
+    var moved = arr.splice(from, 1)[0];
+    var insertAt;
+    if (beforeId == null) {
+      // 放到当前筛选下可见列表的末尾
+      var lastIdx = -1;
+      for (var j = 0; j < arr.length; j++) if (matchesFilter(arr[j])) lastIdx = j;
+      if (lastIdx < 0) return false;
+      insertAt = lastIdx + 1;
+    } else {
+      insertAt = -1;
+      for (var k = 0; k < arr.length; k++) if (arr[k].id === beforeId) { insertAt = k; break; }
+      if (insertAt < 0) return false;
+    }
+    arr.splice(insertAt, 0, moved);
+    var changed = false;
+    for (var m = 0; m < arr.length; m++) if (arr[m].id !== items[m].id) { changed = true; break; }
+    if (!changed) return false;
+    flushRichSave();
+    state.items = arr;
+    syncList();
+    return true;
   }
 
   // ------------------------------------------------------------------ 事件绑定
