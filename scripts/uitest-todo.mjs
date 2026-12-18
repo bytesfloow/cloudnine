@@ -412,15 +412,15 @@ async function main() {
   check('窗口标题 = 「待办事项」', attrs?.winTitle === '待办事项', attrs?.winTitle);
   check('iframe title = 插件名', attrs?.title === '待办事项', attrs?.title);
 
-  // 重设计版：安装副本版本 1.4.1 + 暖纸令牌 + 设计稿主按钮 42/r10/13.5
+  // 重设计版：安装副本版本 1.5.0 + 暖纸令牌 + 设计稿主按钮 42/r10/13.5
   const r3dEntry = await page.evaluate(async () => {
     const f = document.querySelector('.window iframe.plugin-frame');
     if (!f) return null;
     const res = await fetch(f.getAttribute('src'), { cache: 'no-store' });
     return { status: res.status, version: res.headers.get('X-Plugin-Version') };
   });
-  check('插件入口带 X-Plugin-Version=1.4.1（安装副本随启动同步刷新）',
-    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.4.1', JSON.stringify(r3dEntry));
+  check('插件入口带 X-Plugin-Version=1.5.0（安装副本随启动同步刷新）',
+    !!r3dEntry && r3dEntry.status === 200 && r3dEntry.version === '1.5.0', JSON.stringify(r3dEntry));
   if (frame) { await waitReady(frame); await sleep(200); }
   const r3dSkin = frame ? await frame.evaluate(() => {
     const btn = document.getElementById('add-btn');
@@ -484,6 +484,40 @@ async function main() {
     await waitSaved(frame) && (await frame.$eval('#new-input', (el) => el.value)) === '',
     added.status);
   await shot('插件窗口-新增3条');
+
+  // ---------- 3.2 打开即聚焦输入框 + 输入草稿时右侧显示草稿详情 ----------
+  section('聚焦输入框 / 输入中的待办草稿详情');
+  const focusInfo = await frame.evaluate(() => ({
+    activeId: document.activeElement ? document.activeElement.id : '',
+  }));
+  check('窗口打开后焦点落在添加待办的输入框', focusInfo.activeId === 'new-input', JSON.stringify(focusInfo));
+  await typeIn(frame, '#new-input', '正在输入的临时草稿');
+  await sleep(120);
+  const draftInfo = await frame.evaluate(() => ({
+    draft: document.getElementById('detail').classList.contains('is-draft'),
+    title: document.getElementById('d-title').value,
+    pill: document.getElementById('status-pill').textContent,
+    actionsHidden: getComputedStyle(document.querySelector('.detail-actions')).display === 'none',
+    activeRows: document.querySelectorAll('#list .todo-item.is-active').length,
+    detailHidden: document.getElementById('detail-body').hidden,
+  }));
+  check('输入时右侧详情面板显示正在输入的待办草稿（标题实时同步、标记草稿、不选中已有待办）',
+    draftInfo.draft && draftInfo.title === '正在输入的临时草稿' && draftInfo.pill === '草稿'
+    && draftInfo.actionsHidden && draftInfo.activeRows === 0 && !draftInfo.detailHidden,
+    JSON.stringify(draftInfo));
+  await shot('输入草稿-右侧显示草稿详情');
+  await page.keyboard.press('Escape');
+  await sleep(120);
+  const restoredInfo = await frame.evaluate(() => ({
+    draft: document.getElementById('detail').classList.contains('is-draft'),
+    title: document.getElementById('d-title').value,
+    input: document.getElementById('new-input').value,
+    activeRows: document.querySelectorAll('#list .todo-item.is-active').length,
+  }));
+  check('Esc 清空输入后退出草稿，详情回到原来的选中项',
+    !restoredInfo.draft && restoredInfo.input === '' && restoredInfo.title === '倒垃圾'
+    && restoredInfo.activeRows === 1,
+    JSON.stringify(restoredInfo));
 
   // ---------- 3.5 拖拽排序 ----------
   section('拖拽排序（整行内容区可拖 / 浮层卡片 / 实时预览 / 持久化）');

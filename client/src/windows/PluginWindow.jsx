@@ -658,6 +658,8 @@ export default function PluginWindow({ win }) {
           title={plugin?.name || '插件'}
           // ⚠️ 绝不能加 allow-same-origin：加上就等于把宿主的 cookie / DOM 交给插件
           sandbox="allow-scripts allow-forms"
+          // 沙箱 iframe 默认不允许无用户激活的脚本聚焦（打开插件时自动聚焦输入框会被拦并报策略错误）
+          allow="focus-without-user-activation"
           referrerPolicy="no-referrer"
           onLoad={onLoad}
           onError={() => setFailed('插件入口页面加载失败（entryUrl 打不开），请检查插件包或重新安装。')}

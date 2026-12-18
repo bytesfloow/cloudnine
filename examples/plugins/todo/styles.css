@@ -978,6 +978,11 @@ html[data-theme="dark"] .grain { mix-blend-mode: screen; opacity: 0.025; }
   background: rgba(46, 139, 106, 0.1);
   box-shadow: inset 0 0 0 1px rgba(46, 139, 106, 0.18);
 }
+.status-pill.is-draft {
+  color: var(--brass);
+  background: rgba(185, 130, 51, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(185, 130, 51, 0.22);
+}
 
 .detail-created {
   font-size: 11.5px;
@@ -1019,6 +1024,7 @@ html[data-theme="dark"] .grain { mix-blend-mode: screen; opacity: 0.025; }
   gap: 8px;
   margin-top: 10px;
 }
+.detail-panel.is-draft .detail-actions { display: none; }
 
 .chip-btn {
   display: inline-flex;
@@ -1559,6 +1565,7 @@ html[data-theme="dark"] .icon-btn:hover,
 html[data-theme="dark"] .drag-handle:hover { background: var(--hover, rgba(255, 255, 255, 0.06)); }
 html[data-theme="dark"] .seg-count { background: var(--hover, rgba(255, 255, 255, 0.08)); }
 html[data-theme="dark"] .status-pill.is-done { color: #8fd3a2; background: rgba(91, 181, 111, 0.14); box-shadow: inset 0 0 0 1px rgba(91, 181, 111, 0.24); }
+html[data-theme="dark"] .status-pill.is-draft { color: var(--brass); background: rgba(214, 160, 76, 0.14); box-shadow: inset 0 0 0 1px rgba(214, 160, 76, 0.26); }
 html[data-theme="dark"] .composer-input::placeholder { color: var(--ink-3); }
 html[data-theme="dark"] .link-bar { background: #19243f; }
 html[data-theme="dark"] .link-confirm { color: #0b1020; }

@@ -161,6 +161,8 @@
   var saveTimer = null;
   var savedAt = null;
   var editingId = null;
+  var draft = null;          // 输入框里正在填写、尚未添加的新待办（虚拟项）
+  var draftPreview = false;  // 列表选中态与详情面板是否正在展示这条草稿
   var richTimer = null;
   var richDirty = false;
   var lastValidHtml = '';
@@ -177,7 +179,9 @@
     for (var i = 0; i < state.items.length; i++) if (state.items[i].id === id) return state.items[i];
     return null;
   }
-  function findSelected() { return findItem(state.selectedId); }
+  function isDraftItem(item) { return !!item && item.id === '__draft__'; }
+  function isDraftActive() { return !!(draftPreview && draft); }
+  function findSelected() { return isDraftActive() ? draft : findItem(state.selectedId); }
   function visibleItems() { return state.items.filter(matchesFilter); }
 
   function setStatus(text, mode) {
@@ -490,16 +494,17 @@
 
   function renderList() {
     var vis = visibleItems();
+    var activeId = isDraftActive() ? null : state.selectedId;
     var html = '';
     for (var i = 0; i < vis.length; i++) {
       var t = vis[i];
       var cls = 'todo-item';
-      if (t.id === state.selectedId) cls += ' is-active';
+      if (t.id === activeId) cls += ' is-active';
       if (t.done) cls += ' is-done';
       if (t.id === animToggleId) cls += ' just-toggled';
       if (t.id === animNewId) cls += ' is-new';
       var hasDesc = descHasContent(t.descHtml || '');
-      html += '<li class="' + cls + '" data-id="' + esc(t.id) + '" data-done="' + (t.done ? '1' : '0') + '" data-selected="' + (t.id === state.selectedId ? '1' : '0') + '">'
+      html += '<li class="' + cls + '" data-id="' + esc(t.id) + '" data-done="' + (t.done ? '1' : '0') + '" data-selected="' + (t.id === activeId ? '1' : '0') + '">'
         + '<button class="drag-handle" type="button" aria-label="拖动排序，或使用上下方向键移动：' + esc(t.text) + '" title="拖动排序 · 方向键也可移动">' + ICON_DRAG + '</button>'
         + '<button class="check todo-check" type="button" role="checkbox" aria-checked="' + (t.done ? 'true' : 'false') + '" aria-label="' + (t.done ? '标记为未完成：' : '标记为已完成：') + esc(t.text) + '">' + ICON_CHECK + '</button>'
         + '<div class="todo-body">'
@@ -601,24 +606,28 @@
   function syncDetail(opts) {
     opts = opts || {};
     var item = findSelected();
+    var draftOn = isDraftItem(item);
     if (!item) {
       el.detailBody.hidden = true;
       el.detailEmpty.hidden = false;
       el.dTitle.value = '';
-      el.detail.classList.remove('open');
+      el.detail.classList.remove('open', 'is-draft');
+      el.statusPill.classList.remove('is-draft');
       if (!el.linkPop.hidden) closeLinkBar(false);
       if (lightbox.open) closeLightbox();
       return;
     }
     el.detailEmpty.hidden = true;
     el.detailBody.hidden = false;
+    el.detail.classList.toggle('is-draft', draftOn);
     if (document.activeElement !== el.dTitle) el.dTitle.value = item.text;
-    el.dCreated.textContent = '创建于 ' + formatDate(item.createdAt);
-    el.statusPill.textContent = item.done ? '已完成' : '进行中';
-    el.statusPill.classList.toggle('is-done', !!item.done);
-    el.detailToggleDone.classList.toggle('is-done', !!item.done);
-    el.detailToggleDone.setAttribute('aria-pressed', item.done ? 'true' : 'false');
-    el.detailToggleLabel.textContent = item.done ? '已完成 · 点击恢复' : '标记为已完成';
+    el.dCreated.textContent = draftOn ? '尚未添加' : '创建于 ' + formatDate(item.createdAt);
+    el.statusPill.textContent = draftOn ? '草稿' : (item.done ? '已完成' : '进行中');
+    el.statusPill.classList.toggle('is-done', !draftOn && !!item.done);
+    el.statusPill.classList.toggle('is-draft', draftOn);
+    el.detailToggleDone.classList.toggle('is-done', !draftOn && !!item.done);
+    el.detailToggleDone.setAttribute('aria-pressed', (!draftOn && item.done) ? 'true' : 'false');
+    el.detailToggleLabel.textContent = draftOn ? '标记为已完成' : (item.done ? '已完成 · 点击恢复' : '标记为已完成');
 
     if (opts.reloadEditor !== false) {
       if (!el.linkPop.hidden) closeLinkBar(false);
@@ -652,6 +661,8 @@
     endInlineEdit(false);
     closeLinkBar(false);
     if (lightbox.open) closeLightbox();
+    draftPreview = false;
+    draft = null;
     state.items = JSON.parse(JSON.stringify(snap.items || []));
     state.selectedId = snap.selectedId || null;
     state.filter = normalizeFilter(snap.filter);
@@ -665,6 +676,48 @@
   /* ------------------------------------------------------------------------
      待办操作
      ------------------------------------------------------------------------ */
+  function ensureDraft() {
+    if (!draft) {
+      var now = Date.now();
+      draft = { id: '__draft__', text: '', done: false, createdAt: now, updatedAt: now, descHtml: '', images: [] };
+    }
+    return draft;
+  }
+
+  function enterDraftPreview() {
+    var raw = el.input.value;
+    if (!String(raw || '').trim()) return;
+    flushRichSave();
+    closeLinkBar(false);
+    endInlineEdit(false);
+    if (lightbox.open) closeLightbox();
+    var d = ensureDraft();
+    d.text = raw.slice(0, MAX_TEXT);
+    d.updatedAt = Date.now();
+    draftPreview = true;
+    renderList();
+    syncDetail({ reloadEditor: true });
+    renderStorage();
+  }
+
+  function exitDraftPreview() {
+    if (!draftPreview && !draft) return;
+    draftPreview = false;
+    draft = null;
+    renderList();
+    syncDetail({ reloadEditor: true });
+    renderStorage();
+  }
+
+  function syncDraftText(raw) {
+    var text = String(raw || '');
+    if (!text.trim()) { exitDraftPreview(); return; }
+    if (!isDraftActive()) { enterDraftPreview(); return; }
+    draft.text = text.slice(0, MAX_TEXT);
+    draft.updatedAt = Date.now();
+    if (document.activeElement !== el.dTitle) el.dTitle.value = draft.text;
+  }
+
   function ensureActiveVisible() {
     var vis = visibleItems();
     var found = false;
@@ -689,11 +742,16 @@
     }
     flushRichSave();
     endInlineEdit(false);
+    var draftItem = (draft && draft.text.trim() === title) ? draft : null;
     var now = Date.now();
     var item = {
       id: nextId('t'), text: title.slice(0, MAX_INPUT), done: false,
-      createdAt: now, updatedAt: now, descHtml: '', images: []
+      createdAt: now, updatedAt: now,
+      descHtml: draftItem ? (draftItem.descHtml || '') : '',
+      images: draftItem ? (draftItem.images || []).slice() : []
     };
+    draft = null;
+    draftPreview = false;
     state.items.unshift(item);
     if (state.filter === 'done') state.filter = 'all';
     state.selectedId = item.id;
@@ -712,6 +770,8 @@
     var item = findItem(id);
     if (!item) return;
     flushRichSave();
+    var draftWasActive = draftPreview;
+    if (draftWasActive) draftPreview = false;
     var visBefore = visibleItems().map(function (t) { return t.id; });
     var idxBefore = visBefore.indexOf(id);
     item.done = !item.done;
@@ -728,7 +788,7 @@
     }
     renderList();
     renderChrome();
-    syncDetail({ reloadEditor: activeChanged || state.selectedId === id });
+    syncDetail({ reloadEditor: activeChanged || draftWasActive || state.selectedId === id });
     save();
     if (isMobile() && activeChanged && !state.selectedId) closeDetail();
   }
@@ -739,6 +799,7 @@
     flushRichSave();
     endInlineEdit(false);
     if (lightbox.open) closeLightbox();
+    draftPreview = false;
     var snapshot = snapshotState();
     var vis = visibleItems().map(function (t) { return t.id; });
     var idx = vis.indexOf(id);
@@ -766,6 +827,7 @@
     flushRichSave();
     endInlineEdit(false);
     if (lightbox.open) closeLightbox();
+    draftPreview = false;
     var snapshot = snapshotState();
     state.items = state.items.filter(function (t) { return !t.done; });
     if (!visibleItems().some(function (t) { return t.id === state.selectedId; })) {
@@ -790,6 +852,7 @@
     if (state.filter === f) return;
     flushRichSave();
     endInlineEdit(false);
+    draftPreview = false;
     state.filter = f;
     ensureActiveVisible();
     renderList();
@@ -801,7 +864,7 @@
 
   function setActive(id, fromUser) {
     if (!findItem(id)) return;
-    if (state.selectedId === id) {
+    if (!draftPreview && state.selectedId === id) {
       if (fromUser && isMobile()) openDetail();
       return;
     }
@@ -809,6 +872,7 @@
     closeLinkBar(false);
     endInlineEdit(false);
     if (lightbox.open) closeLightbox();
+    draftPreview = false;
     state.selectedId = id;
     renderList();
     syncDetail({ reloadEditor: true });
@@ -830,8 +894,15 @@
     if (editingId && editingId !== id) endInlineEdit(true);
     if (editingId === id) return;
     var item = findItem(id);
+    if (!item) return;
+    if (draftPreview) {
+      flushRichSave();
+      draftPreview = false;
+      renderList();
+      syncDetail({ reloadEditor: true });
+    }
     var row = getRow(id);
-    if (!item || !row) return;
+    if (!row) return;
     var titleEl = row.querySelector('.todo-title');
     if (!titleEl) return;
 
@@ -1072,6 +1143,13 @@
   el.dTitle.addEventListener('input', function () {
     var item = findSelected();
     if (!item) return;
+    if (isDraftItem(item)) {
+      var dv = el.dTitle.value.slice(0, MAX_INPUT);
+      draft.text = dv;
+      draft.updatedAt = Date.now();
+      if (el.input.value !== dv) el.input.value = dv;
+      return;
+    }
     item.text = el.dTitle.value.slice(0, MAX_TEXT);
     item.updatedAt = Date.now();
     var row = getRow(item.id);
@@ -1084,6 +1162,20 @@
   el.dTitle.addEventListener('blur', function () {
     var item = findSelected();
     if (!item) return;
+    if (isDraftItem(item)) {
+      var dvt = el.dTitle.value.trim();
+      if (!dvt) dvt = el.input.value.trim();
+      if (!dvt) {
+        el.input.value = '';
+        exitDraftPreview();
+        return;
+      }
+      if (el.dTitle.value !== dvt) el.dTitle.value = dvt;
+      if (el.input.value !== dvt) el.input.value = dvt;
+      draft.text = dvt;
+      draft.updatedAt = Date.now();
+      return;
+    }
     var v = el.dTitle.value.trim();
     if (!v) v = '未命名待办';
     if (el.dTitle.value !== v) el.dTitle.value = v;
@@ -1104,7 +1196,10 @@
     else if (e.key === 'Escape') {
       e.preventDefault();
       var item = findSelected();
-      if (item) el.dTitle.value = item.text;
+      if (item) {
+        el.dTitle.value = item.text;
+        if (isDraftItem(item)) el.input.value = item.text;
+      }
       el.dTitle.blur();
     }
   });
@@ -1225,7 +1320,8 @@
     updateRowNote(item);
     refreshCounter();
     renderStorage();
-    save();
+    if (isDraftItem(item)) restoreIdleStatus();
+    else save();
   }
   function flushRichSave() {
     if (richTimer) { clearTimeout(richTimer); richTimer = null; }
@@ -1253,7 +1349,7 @@
     updateRowNote(item);
     richDirty = true;
     refreshToolbarState();
-    setStatus('正在保存…', 'saving');
+    if (!isDraftItem(item)) setStatus('正在保存…', 'saving');
     if (richTimer) clearTimeout(richTimer);
     richTimer = setTimeout(function () {
       richTimer = null;
@@ -1910,11 +2006,19 @@
     }
     el.input.focus();
   });
+  el.input.addEventListener('input', function () {
+    syncDraftText(el.input.value);
+  });
+  el.input.addEventListener('focus', function () {
+    if (el.input.value.trim() && !draftPreview) enterDraftPreview();
+  });
   el.input.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (el.input.value) { el.input.value = ''; }
-      else el.input.blur();
+      if (el.input.value) {
+        el.input.value = '';
+        exitDraftPreview();
+      } else el.input.blur();
     }
   });
 
@@ -1991,9 +2095,11 @@
   el.detailBackdrop.addEventListener('click', closeDetail);
   el.dClose.addEventListener('click', closeDetail);
   el.detailToggleDone.addEventListener('click', function () {
+    if (isDraftActive()) return;
     if (state.selectedId) toggleTodo(state.selectedId);
   });
   el.dDelete.addEventListener('click', function () {
+    if (isDraftActive()) return;
     if (state.selectedId) deleteTodo(state.selectedId);
   });
   el.emptyNewBtn.addEventListener('click', function () {
@@ -2129,6 +2235,12 @@
     setTimeout(positionSegThumb, 150);
     setTimeout(positionSegThumb, 600);
     if (shouldUpgrade) save();
+    try { el.input.focus({ preventScroll: true }); } catch (e) { el.input.focus(); }
+    requestAnimationFrame(function () {
+      if (document.activeElement !== el.input) {
+        try { el.input.focus({ preventScroll: true }); } catch (e) { el.input.focus(); }
+      }
+    });
   }
 
   function boot() {
